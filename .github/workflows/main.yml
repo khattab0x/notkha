@@ -1,0 +1,68 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Find project folder
+        run: |
+          P=$(find . -name project.yml -not -path "./.git/*" | head -1)
+          if [ -z "$P" ]; then
+            echo "project.yml NOT FOUND"
+            exit 1
+          fi
+          echo "DIR=$(dirname "$P")" >> $GITHUB_ENV
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ${{ env.DIR }}
+        run: xcodegen generate
+
+      - name: Build unsigned archive
+        working-directory: ${{ env.DIR }}
+        run: |
+          set +e
+          xcodebuild \
+            -project iStore.xcodeproj \
+            -scheme iStore \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/iStore.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            archive > build.log 2>&1
+          S=$?
+          echo "=== ERRORS ==="
+          grep -E "error:" build.log | sort -u | head -15
+          echo "=== TAIL ==="
+          tail -15 build.log
+          exit $S
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R "$RUNNER_TEMP/iStore.xcarchive/Products/Applications/iStore.app" Payload/
+          zip -qry iStore-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iStore-unsigned-ipa
+          path: iStore-unsigned.ipa
+          if-no-files-found: error
