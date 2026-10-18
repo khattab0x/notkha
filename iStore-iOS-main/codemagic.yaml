@@ -1,0 +1,41 @@
+workflows:
+  ios-unsigned:
+    name: iStore Unsigned IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          brew install xcodegen
+      - name: Generate Xcode project
+        script: |
+          xcodegen generate
+      - name: Build unsigned archive
+        script: |
+          set -e
+          rm -rf "$CM_BUILD_DIR/build"
+          mkdir -p "$CM_BUILD_DIR/build"
+          xcodebuild \
+            -project iStore.xcodeproj \
+            -scheme iStore \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/build/iStore.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            DEVELOPMENT_TEAM='' \
+            archive
+      - name: Package IPA
+        script: |
+          set -e
+          cd "$CM_BUILD_DIR/build"
+          rm -rf Payload iStore.ipa
+          mkdir Payload
+          cp -R iStore.xcarchive/Products/Applications/iStore.app Payload/
+          zip -qry iStore.ipa Payload
+    artifacts:
+      - build/iStore.ipa
