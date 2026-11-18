@@ -2,6 +2,15 @@ import SwiftUI
 
 // MARK: - Favorites helper
 
+extension RepoApp {
+    /// Unique per catalog entry. `id` is the bundle identifier, which tweaked
+    /// variants (YouTube++, YouTube Pro, …) and copies of the same app in several
+    /// sources all share, so favoriting by `id` favorited every one of them.
+    var favoriteKey: String {
+        "\(bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    }
+}
+
 enum Favorites {
     static func ids(_ raw: String) -> Set<String> {
         Set(raw.split(separator: "\n").map(String.init))
@@ -334,21 +343,32 @@ struct FavoritesView: View {
     @Environment(\.forgeTheme) private var T
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @AppStorage("favorites.ids") private var favoritesRaw = ""
+    @State private var selectedApp: RepoApp?
 
     private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
         AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
     }
 
+    /// One entry per favorited app, even when several sources list the same app.
     private var favoriteApps: [RepoApp] {
-        let ids = Favorites.ids(favoritesRaw)
+        let keys = Favorites.ids(favoritesRaw)
+        var seen = Set<String>()
         return repositories.repositories
             .flatMap { repositories.catalog[$0.id]?.apps ?? [] }
-            .filter { ids.contains($0.id) }
+            .filter { keys.contains($0.favoriteKey) && seen.insert($0.favoriteKey).inserted }
+    }
+
+    private var cardFill: Color {
+        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(white: 0.94)
+    }
+
+    private var cardStroke: Color {
+        T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
     }
 
     var body: some View {
         ForgeScreen(title: tr("Favorites", "مفضلتي", "دڵخوازەکانم")) {
-            VStack(spacing: 12) {
+            VStack(spacing: 9) {
                 if favoriteApps.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "heart")
@@ -369,50 +389,84 @@ struct FavoritesView: View {
                     .padding(.horizontal, 20)
                     .glassSurface(.card, cornerRadius: 26)
                 } else {
-                    ForEach(favoriteApps) { app in
+                    ForEach(favoriteApps, id: \.favoriteKey) { app in
                         favoriteRow(app)
                     }
                 }
             }
             .padding(.horizontal, T.pad)
+            .sheet(item: $selectedApp) { app in
+                RepoAppDetailSheet(app: app)
+            }
         }
     }
 
     private func favoriteRow(_ app: RepoApp) -> some View {
         HStack(spacing: 12) {
-            CachedAppIcon(url: app.iconURL, size: 44, cornerRadius: 11)
-            Text(app.name)
-                .font(T.sans(15, .medium))
-                .foregroundColor(T.ink)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
             Button {
-                favoritesRaw = Favorites.toggled(app.id, in: favoritesRaw)
+                selectedApp = app
             } label: {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(Color.red.opacity(0.9))
+                HStack(spacing: 12) {
+                    CachedAppIcon(url: app.iconURL, size: 48, cornerRadius: 12)
+
+                    Text(app.name)
+                        .font(T.sans(20, .bold))
+                        .foregroundColor(T.ink)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            GlassGetButton(
-                isLoading: repositories.activeInstallID == app.id,
-                isInstalled: false,
-                disabled: app.downloadURL == nil ||
-                    (repositories.activeInstallID != nil && repositories.activeInstallID != app.id)
-            ) {
-                if repositories.activeInstallID == app.id {
-                    repositories.cancelInstallAttempt(app.id)
-                } else {
-                    repositories.clearInstalled(app.id)
-                    Task { await repositories.download(app) }
+            .contextMenu {
+                Button(role: .destructive) {
+                    favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
+                } label: {
+                    Label(tr("Remove from Favorites", "إزالة من المفضلة", "لابردن لە دڵخواز"),
+                          systemImage: "heart.slash")
                 }
             }
+
+            installButton(app)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .glassSurface(.card, cornerRadius: 18)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(cardFill))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(cardStroke, lineWidth: 1))
+    }
+
+    private func installButton(_ app: RepoApp) -> some View {
+        let isLoading = repositories.activeInstallID == app.id
+        let isArabic = AppLanguage.usesArabicScript(languageCode)
+        let isDisabled = app.downloadURL == nil ||
+            (repositories.activeInstallID != nil && repositories.activeInstallID != app.id)
+        return Button {
+            guard !isDisabled else { return }
+            ForgeInteractionFeedback.playLightHaptic()
+            if repositories.activeInstallID == app.id {
+                repositories.cancelInstallAttempt(app.id)
+            } else {
+                ForgeInteractionFeedback.playPressSound()
+                repositories.clearInstalled(app.id)
+                Task { await repositories.download(app) }
+            }
+        } label: {
+            Group {
+                if isLoading {
+                    InstallLoadingAnimation(color: .white)
+                } else {
+                    Text(isArabic ? "تثبيت" : "GET")
+                        .font(T.sans(isArabic ? 18 : 16, .bold))
+                }
+            }
+            .foregroundColor(.white)
+            .frame(width: 70, height: 32)
+            .background(Color(red: 0.15, green: 0.35, blue: 0.93), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.52 : 1)
     }
 }
