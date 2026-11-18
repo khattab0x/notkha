@@ -24,7 +24,7 @@
 "Apps & Games" = "تطبيقات وألعاب";
 "Version" = "الإصدار";
 "Size" = "الحجم";
-"Share IPA" = "مشاركة IPA";
+"Share IPA" = "مشاركة ملف";
 "Share / Save IPA" = "مشاركة / حفظ IPA";
 "Share / Save signed IPA" = "مشاركة / حفظ IPA الموقع";
 "Sign Only" = "توقيع فقط";
@@ -47,9 +47,9 @@
 "P12 selected" = "تم اختيار P12";
 "Profile selected" = "تم اختيار ملف الحماية";
 "Keychain" = "سلسلة المفاتيح";
-"Add Dylib" = "إضافة Dylib";
+"Add Dylib" = "إضافة دايلوب";
 "Remove Dylib" = "إزالة Dylib";
-"Remove App Extensions" = "إزالة امتدادات التطبيق";
+"Remove App Extensions" = "إزالة الامتداد";
 "Remove App Extensions?" = "إزالة امتدادات التطبيق؟";
 "Options" = "الخيارات";
 "Remove app extensions" = "إزالة امتدادات التطبيق";
