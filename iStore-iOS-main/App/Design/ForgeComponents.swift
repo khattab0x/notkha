@@ -91,6 +91,7 @@ struct GlassSecondaryButton: View {
     let label: String
     var systemImage: String? = nil
     var destructive: Bool = false
+    var iconTint: Color? = nil
     var action: () -> Void = {}
 
     @Environment(\.forgeTheme) private var T
@@ -101,7 +102,7 @@ struct GlassSecondaryButton: View {
                 if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(destructive ? T.bad : (T.isDark ? .white : T.ink))
+                        .foregroundColor(destructive ? T.bad : (iconTint ?? (T.isDark ? .white : T.ink)))
                         .frame(width: 40, height: 40)
                         .fClearGlass(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
