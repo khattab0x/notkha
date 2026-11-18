@@ -136,7 +136,12 @@ final class LocalInstallServer: @unchecked Sendable {
 
             let client = accept(fd, nil, nil)
             if client >= 0 {
-                handleConnection(client)
+                // One connection must never block the next: iOS opens several
+                // requests (manifest check, HEAD, IPA) and a long IPA transfer
+                // on this thread made the others time out / drop.
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    self?.handleConnection(client)
+                }
             } else {
                 Thread.sleep(forTimeInterval: 0.05)
             }
@@ -145,6 +150,11 @@ final class LocalInstallServer: @unchecked Sendable {
 
     private func handleConnection(_ fd: Int32) {
         defer { close(fd) }
+
+        // A client that disconnects mid-transfer must never raise SIGPIPE
+        // (which would terminate the app and drop every connection).
+        var noSigPipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
 
         var buffer = Data()
         var raw = [UInt8](repeating: 0, count: 4096)
