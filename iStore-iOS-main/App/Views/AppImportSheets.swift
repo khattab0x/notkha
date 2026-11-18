@@ -218,11 +218,11 @@ struct AppEditorSheet: View {
 
     private var signingAssets: some View {
         VStack(spacing: 0) {
-            GlassSecondaryButton(label: certificateName == nil ? "Certificate (.p12)" : certificateName!, systemImage: "key.fill") {
+            GlassSecondaryButton(label: certificateName == nil ? "Certificate (.p12)" : certificateName!, systemImage: "key.fill", iconTint: .orange) {
                 onChooseCertificate()
             }
             GlassRowDivider()
-            GlassSecondaryButton(label: profileName == nil ? "Provisioning Profile" : profileName!, systemImage: "checkmark.seal.fill") {
+            GlassSecondaryButton(label: profileName == nil ? "Provisioning Profile" : profileName!, systemImage: "checkmark.seal.fill", iconTint: .green) {
                 onChooseProfile()
             }
             if !hasSavedPassword {
@@ -240,7 +240,7 @@ struct AppEditorSheet: View {
 
     private var toolsSection: some View {
         VStack(spacing: 0) {
-            GlassSecondaryButton(label: dylibURL == nil ? "Add Dylib" : "Dylib Added", systemImage: "puzzlepiece.extension") {
+            GlassSecondaryButton(label: dylibURL == nil ? "Add Dylib" : "Dylib Added", systemImage: "puzzlepiece.extension", iconTint: .purple) {
                 showDylibFileImporter = true
             }
             if dylibURL != nil {
@@ -250,7 +250,7 @@ struct AppEditorSheet: View {
                 }
             }
             GlassRowDivider()
-            GlassSecondaryButton(label: "Share IPA", systemImage: "square.and.arrow.up") {
+            GlassSecondaryButton(label: "Share IPA", systemImage: "square.and.arrow.up", iconTint: Color(red: 0.25, green: 0.56, blue: 0.98)) {
                 guard let shareURL, FileManager.default.fileExists(atPath: shareURL.path) else {
                     showShareError = true
                     return
