@@ -1074,7 +1074,7 @@ struct ContentView: View {
         preflightState = .inspecting
         let temporaryDirectory = signer.workDir
 
-        Task.detached(priority: .utility) {
+        Task.detached(priority: .userInitiated) {
             let result = IPAPreflightService.inspect(ipa: localURL,
                                                       temporaryDirectory: temporaryDirectory)
             await MainActor.run {
