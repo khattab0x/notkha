@@ -253,16 +253,13 @@ struct RepoDetailSheet: View {
             if source.apps.isEmpty {
                 message(icon: "tray", "This source has no apps.")
             } else {
-                GlassSection("Apps") {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(source.apps.enumerated()), id: \.element.id) { index, app in
-                            appRow(app)
-                            if index < source.apps.count - 1 {
-                                GlassRowDivider()
-                            }
-                        }
+                LazyVStack(spacing: 0) {
+                    ForEach(source.apps) { app in
+                        appRow(app)
                     }
                 }
+                .padding(.horizontal, T.pad)
+                .padding(.top, 8)
                 if let downloadError = store.downloadError {
                     Text(downloadError)
                         .font(T.mono(10))
@@ -313,85 +310,70 @@ struct RepoDetailSheet: View {
     }
 
     private func appRow(_ app: RepoApp) -> some View {
-        HStack(spacing: 12) {
-            appIcon(app)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(app.name)
-                    .font(T.sans(15, .medium))
-                    .foregroundColor(T.ink)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    if let version = app.version {
-                        Text("v\(version)").font(T.mono(10)).foregroundColor(T.ink3)
-                    }
-                    if let size = app.size {
-                        Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
-                            .font(T.mono(10)).foregroundColor(T.ink3)
-                    }
-                    if let dev = app.developerName {
-                        Text(dev).font(T.mono(10)).foregroundColor(T.ink4)
-                            .lineLimit(1).truncationMode(.tail)
-                    }
-                    if app.versions.count > 1 {
-                        Text("\(app.versions.count) versions")
-                            .font(T.mono(9))
-                            .foregroundColor(T.accent2)
-                    }
-                    if let description = app.localizedDescription, !description.isEmpty {
-                        Text(description)
-                            .font(T.mono(9))
-                            .foregroundColor(T.ink4)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                }
-            }
-
-            Spacer(minLength: 8)
-
+        HStack(spacing: 14) {
             Button {
                 selectedApp = app
             } label: {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(T.ink3)
-                    .frame(width: 28, height: 32)
-                    .contentShape(Rectangle())
+                HStack(spacing: 14) {
+                    CachedAppIcon(url: app.iconURL, size: 54, cornerRadius: 13)
+
+                    Text(app.name)
+                        .font(T.sans(20, .bold))
+                        .foregroundColor(T.ink)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
             }
-            .buttonStyle(GlassTactileButtonStyle())
+            .buttonStyle(.plain)
 
-            getButton(app)
+            installButton(app)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) {
+            // Hairline from the button edge up to the name, inset past the icon.
+            Rectangle()
+                .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+                .frame(height: 1)
+                .padding(.leading, 13 + 54 + 11)
+                .padding(.trailing, 13)
+        }
     }
 
-    private func appIcon(_ app: RepoApp) -> some View {
-        CachedAppIcon(url: app.iconURL, size: 38, cornerRadius: 10)
-    }
-
-    @ViewBuilder
-    private func getButton(_ app: RepoApp) -> some View {
-        if store.activeDownloadID == app.id {
-            ProgressView().tint(T.accent).frame(width: 52)
-        } else {
-            Button {
+    private func installButton(_ app: RepoApp) -> some View {
+        let isLoading = store.activeInstallID == app.id
+        let isArabic = AppLanguage.usesArabicScript(languageCode)
+        let isDisabled = app.downloadURL == nil ||
+            (store.activeInstallID != nil && store.activeInstallID != app.id)
+        return Button {
+            guard !isDisabled else { return }
+            ForgeInteractionFeedback.playLightHaptic()
+            if store.activeInstallID == app.id {
+                store.cancelInstallAttempt(app.id)
+            } else {
+                ForgeInteractionFeedback.playPressSound()
+                store.clearInstalled(app.id)
                 Task { await store.download(app) }
-            } label: {
-                Text("GET")
-                    .font(T.mono(11, .semibold))
-                    .foregroundColor(app.downloadURL == nil ? T.ink4 : T.accent)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .overlay {
-                        Capsule().stroke((app.downloadURL == nil ? T.ink4 : T.accent).opacity(0.4),
-                                         lineWidth: AppStroke.hairline)
-                    }
             }
-            .buttonStyle(GlassTactileButtonStyle())
-            .disabled(app.downloadURL == nil || store.activeDownloadID != nil)
+        } label: {
+            Group {
+                if isLoading {
+                    InstallLoadingAnimation(color: .white)
+                } else {
+                    Text(isArabic ? "تثبيت" : "GET")
+                        .font(T.sans(isArabic ? 18 : 16, .bold))
+                }
+            }
+            .foregroundColor(.white)
+            .frame(width: 70, height: 32)
+            .background(Color(red: 0.15, green: 0.35, blue: 0.93), in: Capsule())
+            .contentShape(Capsule())
         }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.52 : 1)
     }
 }
 
