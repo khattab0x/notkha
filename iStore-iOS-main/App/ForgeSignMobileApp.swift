@@ -176,7 +176,7 @@ private struct ForgeRootView: View {
                 }
                 .tag(3)
         }
-        .tint(theme.accent)
+        .tint(Color(hex: "FF3B30"))
         .forgeTheme(theme)
         .forgeScaledType()
     }
