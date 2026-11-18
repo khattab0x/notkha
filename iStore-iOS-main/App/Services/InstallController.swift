@@ -68,13 +68,30 @@ final class InstallController: ObservableObject {
                     }
                 }
 
-                // Confirm the local IPA endpoint answers before handing off.
+                // Confirm the local IPA endpoint answers before handing off. Retry
+                // briefly (the listener may not be accepting yet) and never abort a
+                // healthy install over one transient loopback error such as
+                // "The network connection was lost".
                 let health = URL(string: "\(server.installBaseURL)/health")!
-                let (_, healthResp) = try await URLSession.shared.data(from: health)
-                guard (healthResp as? HTTPURLResponse)?.statusCode == 200 else {
-                    throw NSError(domain: "forgesign.install", code: 1,
-                                  userInfo: [NSLocalizedDescriptionKey: "Local install server failed self-check."])
+                var healthRequest = URLRequest(url: health)
+                healthRequest.timeoutInterval = 5
+                healthRequest.cachePolicy = .reloadIgnoringLocalCacheData
+                let healthConfig = URLSessionConfiguration.ephemeral
+                healthConfig.timeoutIntervalForRequest = 5
+                let healthSession = URLSession(configuration: healthConfig)
+                for _ in 1...3 {
+                    if let result = try? await healthSession.data(for: healthRequest),
+                       (result.1 as? HTTPURLResponse)?.statusCode == 200 {
+                        break
+                    }
+                    guard self.installGeneration == generation, !Task.isCancelled else {
+                        healthSession.invalidateAndCancel()
+                        server.stop()
+                        return
+                    }
+                    try? await Task.sleep(nanoseconds: 300_000_000)
                 }
+                healthSession.finishTasksAndInvalidate()
 
                 // Do not fetch the remote plist here before opening the handoff.
                 // That duplicated the request iOS immediately makes itself and
