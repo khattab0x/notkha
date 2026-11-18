@@ -100,7 +100,6 @@ struct AppEditorSheet: View {
     let onRemoveDylib: () -> Void
     let onSignOnly: () -> Void
     let onSign: () -> Void
-    @State private var showExtensionAlert = false
 
     var body: some View {
         NavigationStack {
@@ -176,28 +175,24 @@ struct AppEditorSheet: View {
                         .stroke(T.rule, lineWidth: AppStroke.hairline)
                 }
 
-            Text("Change Icon")
-                .font(T.sans(13, .medium))
-                .foregroundColor(T.ink2)
-
             HStack(spacing: 10) {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     Label("Photos", systemImage: "photo.on.rectangle")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.primary)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(height: 48)
+                        .background(Color(red: 0.25, green: 0.56, blue: 0.98), in: Capsule())
                 }
                 .buttonStyle(GlassTactileButtonStyle())
 
                 Button { showIconDocumentPicker = true } label: {
                     Label("Files", systemImage: "folder")
-                        .font(T.sans(13, .semibold))
-                        .foregroundColor(T.ink)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .glassSurface(.button, cornerRadius: 14)
+                        .frame(height: 48)
+                        .background(Color(red: 0.24, green: 0.50, blue: 0.28), in: Capsule())
                 }
                 .buttonStyle(GlassTactileButtonStyle())
             }
@@ -263,9 +258,7 @@ struct AppEditorSheet: View {
                 showShareSheet = true
             }
             GlassRowDivider()
-            GlassSecondaryButton(label: removeExtensions ? "Extensions Will Be Removed" : "Remove App Extensions", systemImage: "rectangle.badge.minus") {
-                showExtensionAlert = true
-            }
+            GlassToggleRow(label: "Remove App Extensions", isOn: $removeExtensions)
         }
         .glassSurface(.card, cornerRadius: 18)
         .overlay {
@@ -273,12 +266,6 @@ struct AppEditorSheet: View {
                 .stroke(T.rule, lineWidth: AppStroke.hairline)
         }
         .padding(.horizontal, T.pad)
-        .alert("Remove App Extensions?", isPresented: $showExtensionAlert) {
-            Button("Remove", role: .destructive) { removeExtensions = true }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("App extensions will be removed while the IPA is signed.")
-        }
     }
 
     private var signingOptions: some View {
@@ -306,19 +293,15 @@ struct AppEditorSheet: View {
     private func actionButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if isSigning { ProgressView().tint(T.ink) }
+                if isSigning { ProgressView().tint(.white) }
                 Image(systemName: icon)
                 Text(isSigning ? LocalizedStringKey("Signing…") : LocalizedStringKey(title))
                     .font(T.sans(14, .semibold))
             }
-            .foregroundColor(T.ink)
+            .foregroundColor(.white)
             .frame(maxWidth: .infinity)
             .frame(height: 54)
-            .glassSurface(.button, cornerRadius: 17)
-            .overlay {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .stroke(T.rule2, lineWidth: AppStroke.hairline)
-            }
+            .background(Color(red: 0.25, green: 0.56, blue: 0.98), in: Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
     }
