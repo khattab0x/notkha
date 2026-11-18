@@ -383,6 +383,7 @@ struct RepoAppDetailSheet: View {
     @Environment(\.forgeTheme) private var T
     @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+    @AppStorage("favorites.ids") private var favoritesRaw = ""
 
     @State private var isDownloading = false
     @State private var isRepeating = false
@@ -390,34 +391,34 @@ struct RepoAppDetailSheet: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                ForgeBackdrop()
-                    .ignoresSafeArea()
+            ZStack(alignment: .top) {
+                sheetBackground
 
                 ScrollView {
                     VStack(spacing: 0) {
-                        hero
-                        appSummary
+                        header
+                        fullDivider
+                        actionButtons
+                        insetDivider
+                        infoPills
+                        favoriteButton
                         if !app.screenshotURLs.isEmpty {
                             screenshotsSection
+                                .padding(.top, 24)
                         }
-                        shortDivider
-                        infoPills
                     }
-                    // Keep the hero card below the floating back control so the
-                    // sheet canvas remains visible at the top on every app.
-                    .padding(.top, 76)
+                    // Keep the content below the floating back control.
+                    .padding(.top, 150)
                     .padding(.bottom, 30)
                 }
                 .scrollIndicators(.hidden)
             }
         }
         .floatingGlassBackButton(action: { dismiss() })
-        // A compact detail layout avoids an oversized empty tail below the info cards.
-        .presentationDetents([.height(620)])
+        .presentationDetents([.large])
         .presentationCornerRadius(34)
         .presentationDragIndicator(.hidden)
-        .presentationBackground { ForgeBackdrop() }
+        .presentationBackground { flatSheetColor }
         .alert(
             AppLanguage.usesArabicScript(languageCode) ? "تكرار التطبيق" : "Repeat app",
             isPresented: $showReinstallConfirmation
@@ -433,9 +434,14 @@ struct RepoAppDetailSheet: View {
         }
     }
 
-    private var hero: some View {
-        ZStack {
-            Color.black.opacity(T.isDark ? 0.92 : 0.84)
+    private var flatSheetColor: Color {
+        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(red: 0.95, green: 0.95, blue: 0.97)
+    }
+
+    /// Flat sheet with a soft blurred glow of the app icon fading in at the top.
+    private var sheetBackground: some View {
+        ZStack(alignment: .top) {
+            flatSheetColor.ignoresSafeArea()
 
             AsyncImage(url: app.iconURL) { phase in
                 switch phase {
@@ -446,61 +452,77 @@ struct RepoAppDetailSheet: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 340)
-            .blur(radius: 24)
-            .scaleEffect(1.15)
-            .overlay(Color.black.opacity(0.22))
+            .frame(height: 300)
+            .blur(radius: 40)
+            .scaleEffect(1.3)
+            .opacity(0.55)
             .clipped()
-
-            LinearGradient(
-                colors: [.black.opacity(0.05), .black.opacity(0.52)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(maxWidth: .infinity)
-            .frame(height: 340)
-
-            VStack(spacing: 12) {
-                appIcon
-
-                Text(app.name.isEmpty ? "Untitled" : app.name)
-                    .font(T.sans(23, .bold))
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity)
-
-                HStack(spacing: 10) {
-                    getButton
-                    repeatButton
-                }
+            .mask {
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, T.pad)
-            .padding(.vertical, 24)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 340)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .stroke(Color.white.opacity(T.isDark ? 0.10 : 0.32), lineWidth: AppStroke.hairline)
-                .allowsHitTesting(false)
+    }
+
+    private var header: some View {
+        VStack(spacing: 12) {
+            appIcon
+
+            Text(app.name.isEmpty ? "Untitled" : app.name)
+                .font(T.sans(26, .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity)
         }
-        // Float the blurred art as its own card rather than letting it reach
-        // the sheet edges, keeping the surrounding glass canvas visible.
         .padding(.horizontal, T.pad)
+        .padding(.bottom, 18)
     }
 
-    private var appSummary: some View {
-        EmptyView()
-    }
-
-    private var shortDivider: some View {
+    private var fullDivider: some View {
         Rectangle()
-            .fill(Color.black.opacity(0.10))
-            .frame(width: 130, height: 1)
-            .padding(.vertical, 22)
+            .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+            .frame(height: 1)
+            .padding(.horizontal, 22)
+    }
+
+    private var insetDivider: some View {
+        Rectangle()
+            .fill(T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))
+            .frame(height: 1)
+            .padding(.horizontal, 38)
+            .padding(.top, 14)
+    }
+
+    private var actionButtons: some View {
+        HStack(spacing: 8) {
+            getButton
+            repeatButton
+        }
+        .padding(.horizontal, 56)
+        .padding(.top, 18)
+    }
+
+    private var favoriteButton: some View {
+        let isFavorite = Favorites.ids(favoritesRaw).contains(app.id)
+        return Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                favoritesRaw = Favorites.toggled(app.id, in: favoritesRaw)
+            }
+        } label: {
+            Image(systemName: isFavorite ? "heart.fill" : "heart")
+                .font(.system(size: 30, weight: .regular))
+                .foregroundColor(isFavorite ? Color.red : (T.isDark ? .white : .black))
+                .frame(width: 64, height: 64)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(isFavorite
+            ? localized("Remove from Favorites", "إزالة من المفضلة")
+            : localized("Add to Favorites", "إضافة إلى المفضلة"))
+        .padding(.top, 14)
     }
 
     private var infoPills: some View {
@@ -509,9 +531,9 @@ struct RepoAppDetailSheet: View {
             infoPill(title: localized("App Size", "حجم التطبيق"), value: localizedSizeValue)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, T.pad + 20)
-        .padding(.top, 8)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 74)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
     }
 
     private var localizedSizeValue: String {
@@ -580,54 +602,73 @@ struct RepoAppDetailSheet: View {
         .padding(.bottom, 30)
     }
 
+    private var installBlue: Color {
+        Color(red: 0.15, green: 0.35, blue: 0.93)
+    }
+
     private var getButton: some View {
         let isInstalling = isDownloading || store.activeInstallID == app.id
-        return GlassGetButton(
-            isLoading: isInstalling && !isRepeating,
-            isInstalled: false,
-            disabled: app.downloadURL == nil ||
-                (store.activeInstallID != nil && store.activeInstallID != app.id),
-            emphasizesText: true
-        ) {
+        let isDisabled = app.downloadURL == nil ||
+            (store.activeInstallID != nil && store.activeInstallID != app.id)
+        return Button {
+            guard !isDisabled else { return }
+            ForgeInteractionFeedback.playLightHaptic()
             if store.activeInstallID == app.id {
                 store.cancelInstallAttempt(app.id)
                 isDownloading = false
                 isRepeating = false
             } else {
-                // GET always means a normal installation. The second-copy path is
-                // intentionally available only through the explicit button below.
+                // Install always means a normal installation. The second-copy path
+                // is intentionally available only through the Repeat button.
+                ForgeInteractionFeedback.playPressSound()
                 store.clearInstalled(app.id)
                 startDownload()
             }
+        } label: {
+            Group {
+                if isInstalling && !isRepeating {
+                    InstallLoadingAnimation(color: .white)
+                } else {
+                    Text(localized("Install", "تثبيت"))
+                        .font(T.sans(20, .bold))
+                }
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(installBlue, in: Capsule())
+            .contentShape(Capsule())
         }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.52 : 1)
     }
 
     private var repeatButton: some View {
-        Button {
-            guard !isDownloading, store.activeInstallID == nil else { return }
+        let isBusy = isDownloading || store.activeInstallID != nil
+        return Button {
+            guard !isBusy else { return }
             ForgeInteractionFeedback.playLightHaptic()
             ForgeInteractionFeedback.playPressSound()
             showReinstallConfirmation = true
         } label: {
             Group {
                 if isRepeating {
-                    InstallLoadingAnimation(color: repeatGreen)
+                    InstallLoadingAnimation(color: .white)
                 } else {
                     Text(localized("Repeat", "تكرار"))
-                        .font(T.sans(12.5, .heavy))
+                        .font(T.sans(20, .bold))
                 }
             }
             .foregroundColor(.white)
-            .frame(width: 76, height: 34)
-            .background {
-                Capsule()
-                    .fill(repeatGreen.opacity(T.isDark ? 0.20 : 0.12))
-            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(Color(red: 0.36, green: 0.71, blue: 0.40), in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        .fPrimaryActionGlass(in: Capsule())
-        .disabled(isDownloading || store.activeInstallID != nil)
-        .opacity(isDownloading || store.activeInstallID != nil ? 0.48 : 1)
+        .disabled(isBusy)
+        .opacity(isBusy ? 0.48 : 1)
     }
 
     private var repeatGreen: Color {
@@ -680,7 +721,7 @@ struct RepoAppDetailSheet: View {
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .frame(height: 58, alignment: .center)
+        .frame(height: 52, alignment: .center)
         .padding(.horizontal, 8)
         .fClearGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: true)
         .background {
