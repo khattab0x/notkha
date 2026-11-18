@@ -107,9 +107,8 @@ struct AppEditorSheet: View {
                 VStack(spacing: 18) {
                     iconButton
                     editFields
-                    signingAssets
+                    passwordField
                     toolsSection
-                    signingOptions
                     signButton
                 }
                 .padding(.top, 18)
@@ -197,84 +196,82 @@ struct AppEditorSheet: View {
                 .buttonStyle(GlassTactileButtonStyle())
             }
         }
+        .padding(16)
+        .glassSurface(.card, cornerRadius: 22)
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(T.rule, lineWidth: AppStroke.hairline)
+        }
         .padding(.horizontal, T.pad)
     }
 
     private var editFields: some View {
         VStack(spacing: 0) {
-            GlassInputRow(icon: "textformat", label: "App Name", placeholder: "Application name", text: $appName)
-            GlassRowDivider()
-            GlassInputRow(icon: "curlybraces", label: "Bundle ID", placeholder: "com.example.app", text: $bundleID)
-            GlassRowDivider()
-            GlassInputRow(icon: "number", label: "Version", placeholder: "1.0", text: $version)
+            StackedField(label: "App Name", placeholder: "Application name", text: $appName)
+            plainDivider
+            StackedField(label: "Bundle ID", placeholder: "com.example.app", text: $bundleID)
+            plainDivider
+            StackedField(label: "Version", placeholder: "1.0", text: $version)
         }
-        .glassSurface(.card, cornerRadius: 18)
+        .padding(.horizontal, 16)
+        .glassSurface(.card, cornerRadius: 22)
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(T.rule, lineWidth: AppStroke.hairline)
         }
         .padding(.horizontal, T.pad)
     }
 
-    private var signingAssets: some View {
-        VStack(spacing: 0) {
-            GlassSecondaryButton(label: certificateName == nil ? "Certificate (.p12)" : certificateName!, systemImage: "key.fill", iconTint: .orange) {
-                onChooseCertificate()
+    private var plainDivider: some View {
+        Rectangle().fill(T.rule).frame(height: 1)
+    }
+
+    /// Certificate / profile rows were removed from this sheet (they are chosen
+    /// on the main screen). The P12 password is still asked for when none is saved.
+    @ViewBuilder
+    private var passwordField: some View {
+        if !hasSavedPassword {
+            VStack(spacing: 0) {
+                StackedField(label: "P12 Password", placeholder: "Required", text: $password, isSecure: true)
             }
-            GlassRowDivider()
-            GlassSecondaryButton(label: profileName == nil ? "Provisioning Profile" : profileName!, systemImage: "checkmark.seal.fill", iconTint: .green) {
-                onChooseProfile()
+            .padding(.horizontal, 16)
+            .glassSurface(.card, cornerRadius: 22)
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(T.rule, lineWidth: AppStroke.hairline)
             }
-            if !hasSavedPassword {
-                GlassRowDivider()
-                GlassInputRow(icon: "lock.fill", label: "P12 Password", placeholder: "Required", text: $password, isSecure: true)
-            }
+            .padding(.horizontal, T.pad)
         }
-        .glassSurface(.card, cornerRadius: 18)
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(T.rule, lineWidth: AppStroke.hairline)
-        }
-        .padding(.horizontal, T.pad)
     }
 
     private var toolsSection: some View {
         VStack(spacing: 0) {
-            GlassSecondaryButton(label: dylibURL == nil ? "Add Dylib" : "Dylib Added", systemImage: "puzzlepiece.extension", iconTint: .purple) {
+            PlainRow(label: dylibURL == nil ? "Add Dylib" : "Dylib Added") {
                 showDylibFileImporter = true
             }
             if dylibURL != nil {
-                GlassRowDivider()
-                GlassSecondaryButton(label: "Remove Dylib", systemImage: "minus.circle", destructive: true) {
+                plainDivider
+                PlainRow(label: "Remove Dylib", destructive: true) {
                     onRemoveDylib()
                 }
             }
-            GlassRowDivider()
-            GlassSecondaryButton(label: "Share IPA", systemImage: "square.and.arrow.up", iconTint: Color(red: 0.25, green: 0.56, blue: 0.98)) {
+            plainDivider
+            PlainRow(label: "Share IPA") {
                 guard let shareURL, FileManager.default.fileExists(atPath: shareURL.path) else {
                     showShareError = true
                     return
                 }
                 showShareSheet = true
             }
-            GlassRowDivider()
+            plainDivider
             GlassToggleRow(label: "Remove App Extensions", isOn: $removeExtensions)
-        }
-        .glassSurface(.card, cornerRadius: 18)
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(T.rule, lineWidth: AppStroke.hairline)
-        }
-        .padding(.horizontal, T.pad)
-    }
-
-    private var signingOptions: some View {
-        VStack(spacing: 0) {
+            plainDivider
             GlassToggleRow(label: "Enable Files import / sharing", isOn: $enableDocuments)
         }
-        .glassSurface(.card, cornerRadius: 18)
+        .padding(.horizontal, 2)
+        .glassSurface(.card, cornerRadius: 22)
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(T.rule, lineWidth: AppStroke.hairline)
         }
         .padding(.horizontal, T.pad)
@@ -282,26 +279,82 @@ struct AppEditorSheet: View {
 
     private var signButton: some View {
         HStack(spacing: 10) {
-            actionButton(title: "Sign Only", icon: "signature", action: onSignOnly)
-            actionButton(title: "Sign & Install", icon: "arrow.down.app", action: onSign)
+            actionButton(title: "Sign Only", action: onSignOnly)
+            actionButton(title: "Sign & Install", action: onSign)
         }
         .disabled(!canSign || isSigning)
         .opacity(canSign && !isSigning ? 1 : 0.45)
         .padding(.horizontal, T.pad)
     }
 
-    private func actionButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func actionButton(title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if isSigning { ProgressView().tint(.white) }
-                Image(systemName: icon)
                 Text(isSigning ? LocalizedStringKey("Signing…") : LocalizedStringKey(title))
-                    .font(T.sans(14, .semibold))
+                    .font(T.sans(17, .bold))
             }
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: 54)
+            .frame(height: 58)
             .background(Color(red: 0.25, green: 0.56, blue: 0.98), in: Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+    }
+}
+
+
+/// Small gray label above a larger value (matches the Sign tab layout).
+struct StackedField: View {
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    var isSecure: Bool = false
+
+    @Environment(\.forgeTheme) private var T
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(LocalizedStringKey(label))
+                .font(T.sans(14, .medium))
+                .foregroundColor(T.ink3)
+            Group {
+                if isSecure {
+                    SecureField(LocalizedStringKey(placeholder), text: $text)
+                } else {
+                    TextField(LocalizedStringKey(placeholder), text: $text)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                }
+            }
+            .textFieldStyle(.plain)
+            .font(T.sans(19, .semibold))
+            .foregroundColor(T.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14)
+    }
+}
+
+/// Plain full-width text row, no icon.
+struct PlainRow: View {
+    let label: String
+    var destructive: Bool = false
+    var action: () -> Void
+
+    @Environment(\.forgeTheme) private var T
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(LocalizedStringKey(label))
+                    .font(T.sans(18, .semibold))
+                    .foregroundColor(destructive ? T.bad : T.ink)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 60)
+            .contentShape(Rectangle())
         }
         .buttonStyle(GlassTactileButtonStyle())
     }
