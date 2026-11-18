@@ -33,48 +33,33 @@ struct CertificatesSheet: View {
                             verifyCard(pendingURL)
                         }
 
-                        if store.certificates.isEmpty && pendingURL == nil {
-                            emptyState
-                        } else if !store.certificates.isEmpty {
-                            GlassSection(localized("Saved", "المحفوظة")) {
-                                VStack(spacing: 0) {
-                                    ForEach(Array(store.certificates.enumerated()), id: \.element.id) { index, cert in
-                                        row(cert)
-                                        if index < store.certificates.count - 1 {
-                                            GlassRowDivider()
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        importButtons
 
-                        GlassSecondaryButton(label: localized("Import P12 Certificate", "استيراد شهادة P12")) {
-                            importMode = .p12
-                            DispatchQueue.main.async {
-                                showImporter = true
-                            }
-                        }
-                        .padding(.horizontal, T.pad)
-                        .padding(.top, 24)
-
-                        GlassSecondaryButton(label: localized("Import Provisioning Profile", "استيراد ملف الحماية")) {
-                            importMode = .provisioningProfile
-                            DispatchQueue.main.async {
-                                showImporter = true
-                            }
-                        }
-                        .padding(.horizontal, T.pad)
-                        .padding(.top, 12)
-
-                        if let profileError {
-                            Text(profileError)
+                        if let message = profileError ?? (pendingURL == nil ? error : nil) {
+                            Text(message)
                                 .font(T.mono(10))
                                 .foregroundColor(T.bad)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, T.pad)
                                 .padding(.top, 10)
                         }
+
+                        if store.certificates.isEmpty && profileStore.profiles.isEmpty && pendingURL == nil {
+                            emptyState
+                        } else {
+                            VStack(spacing: 9) {
+                                ForEach(store.certificates) { cert in
+                                    certificateCard(cert)
+                                }
+                                ForEach(profileStore.profiles) { profile in
+                                    profileCard(profile)
+                                }
+                            }
+                            .padding(.horizontal, T.pad)
+                            .padding(.top, 18)
+                        }
                     }
+                    .padding(.top, 22)
                     .padding(.bottom, 30)
                 }
                 .scrollIndicators(.hidden)
@@ -153,113 +138,182 @@ struct CertificatesSheet: View {
         .padding(.top, 24)
     }
 
-    private func row(_ cert: CertificateRecord) -> some View {
-        let expiry = P12Inspector.expiry(cert.notAfter, languageCode: languageCode)
+    // MARK: - Shared styling
 
-        return HStack(spacing: 12) {
-            Image(systemName: "key.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(T.accent2)
-                .frame(width: 38, height: 38)
-                .fClearGlass(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(AppLanguage.usesArabicScript(languageCode) ? "الشهادة" : "Certificate")
-                    .font(T.sans(16, .bold))
-                    .foregroundColor(T.ink)
-                    .lineLimit(1)
-
-                HStack(spacing: 8) {
-                    certificateAction(
-                        title: expiry.text,
-                        systemImage: "calendar",
-                        tint: expiry.tone.color(in: T)
-                    )
-
-                    certificateAction(
-                        title: localized("Delete Certificate", "حذف الشهادة"),
-                        systemImage: "trash",
-                        tint: T.bad
-                    ) {
-                        store.delete(cert)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            store.selectedID = cert.id
-        }
-        .contextMenu {
-            Button(localized("Delete", "حذف"), role: .destructive) { store.delete(cert) }
-        }
+    private var cardFill: Color {
+        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(white: 0.94)
     }
 
-    private func certificateAction(
-        title: String,
-        systemImage: String,
-        tint: Color,
-        action: @escaping () -> Void = {}
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 10, weight: .bold))
-                Text(title)
-                    .font(T.mono(9, .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+    private var cardStroke: Color {
+        T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+    }
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    // MARK: - Import buttons
+
+    private var importButtons: some View {
+        VStack(spacing: 9) {
+            importRow(localized("Import P12 Certificate", "استيراد شهادة P12")) {
+                importMode = .p12
+                DispatchQueue.main.async { showImporter = true }
             }
-            .foregroundColor(tint)
-            .frame(maxWidth: .infinity)
-            .frame(height: 30)
-            .padding(.horizontal, 7)
-            .fClearGlass(in: Capsule(), interactive: true)
+            importRow(localized("Import Provisioning Profile", "استيراد ملف الحماية")) {
+                importMode = .provisioningProfile
+                DispatchQueue.main.async { showImporter = true }
+            }
+        }
+        .padding(.horizontal, T.pad)
+        .padding(.top, pendingURL == nil ? 0 : 12)
+    }
+
+    private func importRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(T.sans(20, .bold))
+                .foregroundColor(T.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
+                .frame(height: 54)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(cardFill))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(cardStroke, lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(GlassTactileButtonStyle())
     }
 
+    // MARK: - Saved certificate / profile cards
+
+    private func certificateCard(_ cert: CertificateRecord) -> some View {
+        let expiry = P12Inspector.expiry(cert.notAfter, languageCode: languageCode)
+        return fileCard(
+            title: cert.filename,
+            subtitle: cert.commonName,
+            expiryText: expiry.text,
+            expiryColor: expiry.tone.color(in: T),
+            isSelected: store.selectedID == cert.id,
+            onSelect: { store.selectedID = cert.id },
+            onDelete: { store.delete(cert) }
+        )
+    }
+
+    private func profileCard(_ profile: ProfileRecord) -> some View {
+        let expiry = P12Inspector.expiry(profile.notAfter, languageCode: languageCode)
+        return fileCard(
+            title: profile.displayName,
+            subtitle: nil,
+            expiryText: expiry.text,
+            expiryColor: expiry.tone.color(in: T),
+            isSelected: profileStore.selectedID == profile.id,
+            onSelect: { profileStore.selectedID = profile.id },
+            onDelete: { profileStore.delete(profile) }
+        )
+    }
+
+    private func fileCard(
+        title: String,
+        subtitle: String?,
+        expiryText: String,
+        expiryColor: Color,
+        isSelected: Bool,
+        onSelect: @escaping () -> Void,
+        onDelete: @escaping () -> Void
+    ) -> some View {
+        let deleteColor = Color(red: 0.86, green: 0.42, blue: 0.43)
+        return VStack(alignment: .leading, spacing: 10) {
+            Button(action: onSelect) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title)
+                        .font(T.sans(22, .bold))
+                        .foregroundColor(T.ink)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(T.sans(17, .semibold))
+                            .foregroundColor(T.ink3)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 9) {
+                tintedButton(title: expiryText, color: expiryColor, action: onSelect)
+                tintedButton(title: localized("Delete", "حذف"), color: deleteColor, action: onDelete)
+            }
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(cardFill))
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(isSelected ? T.accent.opacity(0.9) : cardStroke, lineWidth: isSelected ? 1.5 : 1)
+        )
+    }
+
+    /// Dark tinted button (soft fill + hairline) used for the remaining-days and delete actions.
+    private func tintedButton(title: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(T.sans(17, .bold))
+                .foregroundColor(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(color.opacity(0.16)))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(color.opacity(0.22), lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+    }
+
+    // MARK: - Password card
 
     private func verifyCard(_ url: URL) -> some View {
-        VStack(spacing: T.gap) {
+        let saveButton = solidButton(
+            title: localized("Save", "حفظ"),
+            color: Color(red: 0.25, green: 0.56, blue: 0.98)
+        ) { verify(url) }
+        let cancelButton = solidButton(
+            title: localized("Cancel", "إلغاء"),
+            color: Color(red: 0.83, green: 0.42, blue: 0.44)
+        ) {
+            pendingURL = nil
+            pendingPassword = ""
+            error = nil
+        }
+
+        return VStack(spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "key.fill")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(T.accent2)
                 Text(url.lastPathComponent)
-                    .font(T.mono(11))
+                    .font(T.mono(14, .medium))
                     .foregroundColor(T.ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text("P12")
+                    .font(T.sans(14, .bold))
+                    .foregroundColor(Color(red: 0.25, green: 0.56, blue: 0.98))
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .background(Capsule().fill(Color(red: 0.25, green: 0.56, blue: 0.98).opacity(0.14)))
             }
 
-            SecureField(localized("P12 password", "كلمة مرور P12"), text: $pendingPassword)
+            SecureField(localized("Password", "كلمة المرور"), text: $pendingPassword)
                 .textFieldStyle(.plain)
-                .font(T.mono(13))
+                .font(T.sans(18, .semibold))
                 .foregroundColor(T.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(T.surface3)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(T.rule, lineWidth: AppStroke.hairline)
-                }
-
-            HStack(spacing: 12) {
-                Text(localized("Remember password in Keychain", "حفظ كلمة المرور في سلسلة المفاتيح"))
-                    .font(T.sans(13, .medium))
-                    .foregroundColor(T.ink)
-                Spacer(minLength: 8)
-                GlassToggle(isOn: $rememberPassword)
-            }
+                .padding(.horizontal, 18)
+                .frame(height: 48)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(T.isDark ? Color(white: 0.18) : Color(white: 0.88))
+                )
 
             if let error {
                 Text(error)
@@ -268,25 +322,34 @@ struct CertificatesSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            HStack(spacing: 10) {
-                GlassSecondaryButton(label: localized("Cancel", "إلغاء")) {
-                    pendingURL = nil
-                    pendingPassword = ""
-                    error = nil
-                }
-                GlassPrimaryButton(label: localized("Verify & Save", "تحقق وحفظ"), systemImage: "checkmark.seal") {
-                    verify(url)
+            // Primary action sits on the leading edge in Arabic (right side), like the design.
+            HStack(spacing: 9) {
+                if isArabic {
+                    saveButton
+                    cancelButton
+                } else {
+                    cancelButton
+                    saveButton
                 }
             }
         }
         .padding(16)
-        .fGlass(cornerRadius: 16)
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(T.rule, lineWidth: AppStroke.hairline)
-        }
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(cardFill))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(cardStroke, lineWidth: 1))
         .padding(.horizontal, T.pad)
-        .padding(.top, 24)
+    }
+
+    private func solidButton(title: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(T.sans(20, .bold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(color))
+                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(GlassTactileButtonStyle())
     }
 
     private func verify(_ url: URL) {
