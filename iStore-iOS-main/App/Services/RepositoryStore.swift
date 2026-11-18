@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 // MARK: - Persisted repository record
 
@@ -367,6 +368,7 @@ final class RepositoryStore: ObservableObject {
     func completeInstallAttempt(_ appID: String?, error: String? = nil) {
         if let error, !error.isEmpty {
             installError = error
+            InstallKeepAlive.shared.stop()
         }
         if activeInstallID == appID {
             activeInstallID = nil
@@ -382,6 +384,7 @@ final class RepositoryStore: ObservableObject {
 
     func cancelInstallAttempt(_ appID: String) {
         guard activeInstallID == appID else { return }
+        InstallKeepAlive.shared.stop()
         activeInstallID = nil
         activeDownloadID = nil
         pendingAppID = nil
@@ -438,12 +441,63 @@ final class RepositoryStore: ObservableObject {
     }
 
     /// Honors the "Cellular" switch in App Settings (on by default).
+    /// A fresh session per attempt avoids re-using a stale keep-alive connection
+    /// (a common cause of "The network connection was lost") and waits for the
+    /// network to come back instead of failing immediately.
     private static func downloadSession() -> URLSession {
         let allowed = UserDefaults.standard.object(forKey: "settings.allowCellular") as? Bool ?? true
-        guard !allowed else { return URLSession.shared }
         let configuration = URLSessionConfiguration.default
-        configuration.allowsCellularAccess = false
+        configuration.allowsCellularAccess = allowed
+        configuration.waitsForConnectivity = true
+        configuration.timeoutIntervalForRequest = 120
+        configuration.timeoutIntervalForResource = 60 * 60
+        configuration.httpShouldUsePipelining = false
+        configuration.httpAdditionalHeaders = [
+            "Accept": "*/*",
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        ]
         return URLSession(configuration: configuration)
+    }
+
+    private static let transientDownloadErrors: Set<URLError.Code> = [
+        .networkConnectionLost, .timedOut, .notConnectedToInternet,
+        .cannotConnectToHost, .dnsLookupFailed, .cannotFindHost
+    ]
+
+    /// Retries transient network failures (up to 3 attempts) before giving up.
+    private static func downloadWithRetry(_ request: URLRequest) async throws -> (URL, URLResponse) {
+        let maxAttempts = 3
+        for attempt in 1...maxAttempts {
+            let session = downloadSession()
+            defer { session.finishTasksAndInvalidate() }
+            do {
+                return try await session.download(for: request)
+            } catch let error as URLError {
+                guard transientDownloadErrors.contains(error.code),
+                      attempt < maxAttempts,
+                      !Task.isCancelled else { throw error }
+                try await Task.sleep(nanoseconds: UInt64(attempt) * 1_500_000_000)
+            }
+        }
+        throw URLError(.networkConnectionLost)
+    }
+
+    private static func friendlyDownloadMessage(_ error: Error) -> String {
+        let code = UserDefaults.standard.string(forKey: "app.language") ?? ""
+        let arabic = AppLanguage.usesArabicScript(code)
+        guard let urlError = error as? URLError else { return error.localizedDescription }
+        switch urlError.code {
+        case .networkConnectionLost:
+            return arabic
+                ? "انقطع الاتصال أثناء تنزيل التطبيق. تأكد من الإنترنت وابقَ داخل التطبيق ثم أعد المحاولة. إذا تكرر ذلك فقد تكون المشكلة من سيرفر المصدر."
+                : "The connection dropped while downloading. Check your internet, stay in the app and try again. If it keeps happening, the source's server may be the problem."
+        case .notConnectedToInternet:
+            return arabic ? "لا يوجد اتصال بالإنترنت." : "You are not connected to the internet."
+        case .timedOut:
+            return arabic ? "انتهت مهلة التنزيل. حاول مرة أخرى." : "The download timed out. Please try again."
+        default:
+            return error.localizedDescription
+        }
     }
 
     func download(_ app: RepoApp, asAdditionalCopy: Bool = false) async {
@@ -457,12 +511,30 @@ final class RepositoryStore: ObservableObject {
         pendingAppName = app.name
         pendingInstallAsAdditionalCopy = asAdditionalCopy
         downloadError = nil
-        defer { if activeDownloadID == app.id { activeDownloadID = nil } }
+
+        // Keep downloading if the user leaves the app or the screen locks: a plain
+        // URLSession task is suspended in the background and the connection drops.
+        var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "istore.download") {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+        InstallKeepAlive.shared.start()
+        var downloadSucceeded = false
+        defer {
+            if activeDownloadID == app.id { activeDownloadID = nil }
+            if backgroundTask != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+                backgroundTask = .invalid
+            }
+            // On success the signing/install flow takes over the keep-alive.
+            if !downloadSucceeded { InstallKeepAlive.shared.stop() }
+        }
         do {
             // Streams to a temp file — safe for large IPAs (no full in-memory load).
             var request = URLRequest(url: url)
             request.timeoutInterval = 300
-            let (tempURL, resp) = try await Self.downloadSession().download(for: request)
+            let (tempURL, resp) = try await Self.downloadWithRetry(request)
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
                 let message = "Download failed — the server returned an error."
                 downloadError = message
@@ -483,6 +555,7 @@ final class RepositoryStore: ObservableObject {
                 try? fileManager.removeItem(at: destination)
                 try fileManager.moveItem(at: tempURL, to: destination)
             }.value
+            downloadSucceeded = true
             pendingIPA = destination
             LocalNotifier.postIfEnabled(
                 title: app.name,
@@ -491,7 +564,7 @@ final class RepositoryStore: ObservableObject {
                     : "اكتمل التنزيل."
             )
         } catch {
-            let message = error.localizedDescription
+            let message = Self.friendlyDownloadMessage(error)
             downloadError = message
             completeInstallAttempt(app.id, error: message)
         }
