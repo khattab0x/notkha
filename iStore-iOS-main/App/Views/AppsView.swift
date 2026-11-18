@@ -149,7 +149,7 @@ struct AppsView: View {
     private var titleHeader: some View {
         let isArabic = AppLanguage.usesArabicScript(languageCode)
         return Text(isArabic ? "التطبيقات" : "Apps")
-            .font(T.sans(32, .bold))
+            .font(T.sans(40, .bold))
             .foregroundColor(T.ink)
             // Use the selected language as the source of truth. The parent
             // layout direction can be LTR while the app language is Arabic.
@@ -192,12 +192,15 @@ struct AppsView: View {
         }
         // Keep the explicit semantic order above from being mirrored a second time.
         .environment(\.layoutDirection, .leftToRight)
-        .padding(.horizontal, 12)
-        .frame(height: 40)
-        .fMilkGlass(
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous),
-            interactive: true
+        .padding(.horizontal, 16)
+        .frame(height: 46)
+        .background(
+            Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93))
         )
+        .overlay(
+            Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
+        )
+        .contentShape(Capsule())
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: languageCode)
     }
 
@@ -206,9 +209,9 @@ struct AppsView: View {
             searchFieldFocused = false
         } label: {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 30, height: 30, alignment: .center)
+                .frame(width: 32, height: 32, alignment: .center)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -223,15 +226,15 @@ struct AppsView: View {
         return ZStack(alignment: frameAlignment) {
             if searchText.isEmpty {
                 Text(placeholder)
-                    .font(T.sans(15, .bold))
-                    .foregroundColor(T.isDark ? .white.opacity(0.48) : .black.opacity(0.28))
+                    .font(T.sans(18, .bold))
+                    .foregroundColor(T.isDark ? .white.opacity(0.48) : .black.opacity(0.35))
                     .frame(maxWidth: .infinity, alignment: frameAlignment)
                     .allowsHitTesting(false)
             }
 
             TextField("", text: $searchText)
                 .textFieldStyle(.plain)
-                .font(T.sans(15, .bold))
+                .font(T.sans(18, .bold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .multilineTextAlignment(textAlignment)
                 .frame(maxWidth: .infinity, alignment: frameAlignment)
@@ -275,10 +278,10 @@ struct AppsView: View {
                 selectedApp = app
             } label: {
                 HStack(spacing: 14) {
-                    CachedAppIcon(url: app.iconURL, size: 56, cornerRadius: 13)
+                    CachedAppIcon(url: app.iconURL, size: 54, cornerRadius: 13)
 
                     Text(app.name)
-                        .font(T.sans(17, .bold))
+                        .font(T.sans(20, .bold))
                         .foregroundColor(T.ink)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -303,34 +306,53 @@ struct AppsView: View {
 
             getButton(app)
         }
+        .padding(.horizontal, 13)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) {
-            // App Store-style hairline, inset past the icon.
+            // Hairline from the button edge up to the name, inset past the icon.
             Rectangle()
-                .fill(T.rule)
-                .frame(height: AppStroke.hairline)
-                .padding(.leading, 56 + 14)
+                .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+                .frame(height: 1)
+                .padding(.leading, 13 + 54 + 11)
+                .padding(.trailing, 13)
         }
     }
 
     private func getButton(_ app: RepoApp) -> some View {
         let isLoading = repositories.activeInstallID == app.id
-        return GlassGetButton(
-            isLoading: isLoading,
-            isInstalled: false,
-            disabled: app.downloadURL == nil ||
-                (repositories.activeInstallID != nil && repositories.activeInstallID != app.id)
-        ) {
+        let isArabic = AppLanguage.usesArabicScript(languageCode)
+        let isDisabled = app.downloadURL == nil ||
+            (repositories.activeInstallID != nil && repositories.activeInstallID != app.id)
+        return Button {
+            guard !isDisabled else { return }
+            ForgeInteractionFeedback.playLightHaptic()
             if repositories.activeInstallID == app.id {
                 repositories.cancelInstallAttempt(app.id)
             } else {
                 // The primary button always means a normal installation. The
                 // explicit second-copy action lives in the detail sheet so a stale
                 // local record can never change this button's meaning.
+                ForgeInteractionFeedback.playPressSound()
                 repositories.clearInstalled(app.id)
                 Task { await repositories.download(app) }
             }
+        } label: {
+            Group {
+                if isLoading {
+                    InstallLoadingAnimation(color: .white)
+                } else {
+                    Text(isArabic ? "تثبيت" : "GET")
+                        .font(T.sans(isArabic ? 18 : 16, .bold))
+                }
+            }
+            .foregroundColor(.white)
+            .frame(width: 70, height: 32)
+            .background(Color(red: 0.15, green: 0.35, blue: 0.93), in: Capsule())
+            .contentShape(Capsule())
         }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.52 : 1)
     }
 }
