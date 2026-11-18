@@ -63,18 +63,61 @@ struct SourcesView: View {
         .floatingGlassBackButton(action: { dismiss() })
     }
 
+    private var cardFill: Color {
+        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(white: 0.94)
+    }
+
+    private var cardStroke: Color {
+        T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+    }
+
     private var addSection: some View {
-        VStack(spacing: 0) {
-            GlassSection("Add Repository") {
-                GlassInputRow(icon: "link", label: "URL",
-                              placeholder: "https://…/repos.json", text: $newRepoURL)
-            }
-            GlassPrimaryButton(label: "Save Source", systemImage: "square.and.arrow.down",
-                               action: add,
-                               disabled: newRepoURL.trimmingCharacters(in: .whitespaces).isEmpty)
+        let isEmpty = newRepoURL.trimmingCharacters(in: .whitespaces).isEmpty
+        return VStack(spacing: 0) {
+            TextField(LocalizedStringKey("https://…"), text: $newRepoURL)
+                .textFieldStyle(.plain)
+                .font(T.sans(18, .semibold))
+                .foregroundColor(T.ink)
+                .multilineTextAlignment(.leading)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .padding(.horizontal, 18)
+                .frame(height: 46)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(cardFill))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(cardStroke, lineWidth: 1))
                 .padding(.horizontal, T.pad)
-                .padding(.top, 16)
+                .padding(.top, 20)
+
+            Button(action: add) {
+                Text(LocalizedStringKey("Save Source"))
+                    .font(T.sans(17, .bold))
+                    .foregroundColor(.white.opacity(isEmpty ? 0.45 : 1))
+                    .frame(width: 148, height: 42)
+                    .background(
+                        Capsule().fill(Color(red: 0.0, green: 0.35, blue: 0.85).opacity(isEmpty ? 0.30 : 1))
+                    )
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(GlassTactileButtonStyle())
+            .disabled(isEmpty)
+            .padding(.top, 14)
         }
+    }
+
+    private var sectionTitle: some View {
+        HStack(spacing: 14) {
+            Rectangle().fill(cardStroke).frame(height: 1)
+            Text(LocalizedStringKey("Repositories"))
+                .font(T.sans(22, .bold))
+                .foregroundColor(T.ink)
+                .fixedSize()
+            Rectangle().fill(cardStroke).frame(height: 1)
+        }
+        .padding(.horizontal, T.pad)
+        .padding(.top, 26)
+        .padding(.bottom, 14)
     }
 
     @ViewBuilder
@@ -82,15 +125,14 @@ struct SourcesView: View {
         if store.repositories.isEmpty {
             emptyState
         } else {
-            GlassSection("Repositories") {
-                VStack(spacing: 0) {
-                    ForEach(Array(store.repositories.enumerated()), id: \.element.id) { index, repo in
+            VStack(spacing: 0) {
+                sectionTitle
+                VStack(spacing: 9) {
+                    ForEach(store.repositories) { repo in
                         repoRow(repo)
-                        if index < store.repositories.count - 1 {
-                            GlassRowDivider()
-                        }
                     }
                 }
+                .padding(.horizontal, T.pad)
             }
         }
     }
@@ -117,64 +159,43 @@ struct SourcesView: View {
         .padding(.top, 24)
     }
 
-        private func repoRow(_ repo: Repository) -> some View {
+    private func repoRow(_ repo: Repository) -> some View {
         HStack(spacing: 10) {
             Button {
                 selectedRepo = repo
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "shippingbox.fill")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(T.accent2)
-                        .frame(width: 38, height: 38)
-                        .fClearGlass(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(repo.name)
-                            .font(T.sans(15, .medium))
-                            .foregroundColor(T.ink)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Text(repo.url.host ?? repo.url.absoluteString)
-                            .font(T.mono(10))
-                            .foregroundColor(T.ink3)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
+                Text(repo.name)
+                    .font(T.sans(20, .bold))
+                    .foregroundColor(T.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if let count = store.catalog[repo.id]?.apps.count {
-                        GlassStatusPill(text: "\(count) apps", color: T.accent)
-                    }
-                    if repo.url.scheme?.lowercased() == "http" {
-                        GlassStatusPill(text: "HTTP", color: T.warn)
-                    }
-                }
-                .contentShape(Rectangle())
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(GlassTactileButtonStyle())
+            .buttonStyle(.plain)
 
             Button {
                 repoPendingDeletion = repo
                 showDeleteConfirmation = true
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 10, weight: .bold))
-                    Text(LocalizedStringKey("Delete"))
-                        .font(T.mono(9, .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                .foregroundColor(T.bad)
-                .frame(width: 82, height: 36)
-                .fClearGlass(in: Capsule(), interactive: true)
+                Text(LocalizedStringKey("Delete"))
+                    .font(T.sans(17, .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .foregroundColor(.white)
+                    .frame(width: 82, height: 32)
+                    .background(Capsule().fill(Color(red: 1.0, green: 0.26, blue: 0.30)))
+                    .contentShape(Capsule())
             }
             .buttonStyle(GlassTactileButtonStyle())
             .accessibilityLabel(LocalizedStringKey("Delete"))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 18)
+        .frame(height: 52)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(cardFill))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(cardStroke, lineWidth: 1))
     }
-
 
     private func add() {
         switch store.add(urlString: newRepoURL) {
