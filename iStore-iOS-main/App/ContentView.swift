@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Foundation
 import PhotosUI
 import UniformTypeIdentifiers
@@ -16,6 +17,8 @@ struct ContentView: View {
 
     @State private var ipaURL: URL?
     @State private var importedAppURLs: [URL] = []
+    /// Icon + name read from each imported IPA, keyed by the staged file path.
+    @State private var importedMeta: [String: ImportedAppMeta] = [:]
     @State private var password = ""
     @State private var bundleId = ""
     @State private var removeExtensions = false
@@ -319,6 +322,43 @@ struct ContentView: View {
         .contentShape(Rectangle())
     }
 
+    private func importedAppRow(_ url: URL) -> some View {
+        let isActive = url.path == ipaURL?.path
+        let title = isActive && !appDisplayName.isEmpty
+            ? appDisplayName
+            : url.deletingPathExtension().lastPathComponent
+        return Button {
+            if url.path != ipaURL?.path { stageIPA(url) }
+            showAppEditor = true
+        } label: {
+            HStack(spacing: 12) {
+                ImportedAppIcon(url: importedMeta[url.path]?.iconURL, size: 40)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(T.sans(20, .bold))
+                        .foregroundColor(T.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(localized("Imported application", "تطبيق مستورد"))
+                        .font(T.sans(17, .semibold))
+                        .foregroundColor(T.ink3)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "chevron.forward")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(T.ink3)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+    }
+
     private var appsSection: some View {
         VStack(spacing: 16) {
             HStack(spacing: 14) {
@@ -357,34 +397,18 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
                 .glassSurface(.card, cornerRadius: 22)
             } else {
-                ForEach(importedAppURLs, id: \.path) { url in
-                    Button {
-                        if url.path != ipaURL?.path { stageIPA(url) }
-                        showAppEditor = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "app.fill")
-                                .font(.system(size: 22, weight: .medium))
-                                .foregroundColor(T.accent2)
-                            Text(url.path == ipaURL?.path && !appDisplayName.isEmpty
-                                 ? appDisplayName
-                                 : url.deletingPathExtension().lastPathComponent)
-                                .font(T.sans(17, .semibold))
-                                .foregroundColor(T.ink)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.forward")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(T.ink3)
+                VStack(spacing: 0) {
+                    ForEach(Array(importedAppURLs.enumerated()), id: \.element.path) { index, url in
+                        importedAppRow(url)
+                        if index < importedAppURLs.count - 1 {
+                            Rectangle()
+                                .fill(T.rule)
+                                .frame(height: AppStroke.hairline)
+                                .padding(.leading, 16)
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 50)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(GlassTactileButtonStyle())
-                    .glassSurface(.card, cornerRadius: 22)
                 }
+                .glassSurface(.card, cornerRadius: 26)
             }
 
             if case .failed(let message) = preflightState, ipaURL == nil {
@@ -1054,6 +1078,10 @@ struct ContentView: View {
             let result = IPAPreflightService.inspect(ipa: localURL,
                                                       temporaryDirectory: temporaryDirectory)
             await MainActor.run {
+                if case .success(let inspection) = result {
+                    importedMeta[localURL.path] = ImportedAppMeta(name: inspection.appName,
+                                                                  iconURL: inspection.iconURL)
+                }
                 guard ipaURL == localURL else { return }
                 switch result {
                 case .success(let inspection):
@@ -1324,4 +1352,45 @@ struct ShareSheet: UIViewControllerRepresentable {
         UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+
+/// Name and icon read from an imported IPA.
+struct ImportedAppMeta: Equatable {
+    var name: String
+    var iconURL: URL?
+}
+
+/// App icon extracted from an IPA (a local PNG file); falls back to a placeholder.
+struct ImportedAppIcon: View {
+    let url: URL?
+    let size: CGFloat
+
+    @Environment(\.forgeTheme) private var T
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "app.fill")
+                    .font(.system(size: size * 0.5, weight: .medium))
+                    .foregroundColor(T.accent2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.white.opacity(0.06))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+        .task(id: url) {
+            guard let url else {
+                image = nil
+                return
+            }
+            image = UIImage(contentsOfFile: url.path)
+        }
+    }
 }
