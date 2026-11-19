@@ -1210,6 +1210,7 @@ struct ContentView: View {
         let certCN = cert.commonName
 
         signer.phase = .signing
+        TopBannerCenter.shared.show(localized("Signing…", "جاري التوقيع…"), autoHide: nil)
 	        signedIPA = nil
 	        lastRecordID = nil
 	        install.installStatus = ""
@@ -1248,6 +1249,7 @@ struct ContentView: View {
                         automaticInstallAppID = nil
                         automaticInstallAsAdditionalCopy = false
                         signer.phase = .failed(error.localizedDescription)
+                        TopBannerCenter.shared.show(error.localizedDescription, autoHide: 4)
                     }
                     return
                 }
@@ -1283,6 +1285,7 @@ struct ContentView: View {
                         "تم توقيع التطبيق وتجهيزه للتثبيت."
                     ))
                     showAppEditor = false
+                    TopBannerCenter.shared.show(localized("Signed.", "تم التوقيع."))
                     let record = history.append(inputName: ipa.lastPathComponent,
                                                 outputName: outName,
                                                 bundleId: result.signedBundleId,
@@ -1305,6 +1308,7 @@ struct ContentView: View {
                     automaticInstallAppID = nil
                     automaticInstallAsAdditionalCopy = false
                     signer.phase = .failed(message)
+                    TopBannerCenter.shared.show(message, autoHide: 4)
                 }
             }
         }
