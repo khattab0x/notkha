@@ -82,7 +82,7 @@ struct AppEditorSheet: View {
     let preflightState: IPAPreflightState
     let isSigning: Bool
     let canSign: Bool
-    let dylibURL: URL?
+    let dylibURLs: [URL]
     let iconURL: URL?
     let shareURL: URL?
     @Binding var removeExtensions: Bool
@@ -92,11 +92,13 @@ struct AppEditorSheet: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var showIconDocumentPicker = false
     @State private var showDylibFileImporter = false
+    @State private var showDylibError = false
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @State private var showShareSheet = false
     @State private var showShareError = false
     let onChooseCertificate: () -> Void
     let onChooseProfile: () -> Void
-    let onChooseDylib: (URL) -> Void
+    let onChooseDylibs: ([URL]) -> Void
     let onRemoveDylib: () -> Void
     let onSignOnly: () -> Void
     let onSign: () -> Void
@@ -115,6 +117,11 @@ struct AppEditorSheet: View {
                 .padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
+            .alert("Invalid file", isPresented: $showDylibError) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Choose a file that ends with .dylib")
+            }
             .background { ForgeBackdrop() }
             .navigationTitle(appName.isEmpty ? "Application" : appName)
             .navigationBarTitleDisplayMode(.inline)
@@ -129,11 +136,21 @@ struct AppEditorSheet: View {
             })
             .ignoresSafeArea()
         }
-        .fileImporter(isPresented: $showDylibFileImporter,
-                      allowedContentTypes: [UTType(filenameExtension: "dylib") ?? .data]) { result in
-            if case .success(let url) = result {
-                onChooseDylib(url)
-            }
+        .sheet(isPresented: $showDylibFileImporter) {
+            // Same picker as the icon, P12 and IPA: it asks Files for any item,
+            // so .dylib files are not greyed out, then checks the extension here.
+            ForgeDocumentPicker(contentTypes: [.item], allowsMultipleSelection: true, onPick: { urls in
+                showDylibFileImporter = false
+                let dylibs = urls.filter { $0.pathExtension.lowercased() == "dylib" }
+                if !dylibs.isEmpty {
+                    onChooseDylibs(dylibs)
+                } else if !urls.isEmpty {
+                    showDylibError = true
+                }
+            }, onCancel: {
+                showDylibFileImporter = false
+            })
+            .ignoresSafeArea()
         }
         .floatingGlassBackButton(action: { dismiss() })
         .sheet(isPresented: $showShareSheet) {
@@ -246,10 +263,14 @@ struct AppEditorSheet: View {
 
     private var toolsSection: some View {
         VStack(spacing: 0) {
-            PlainRow(label: dylibURL == nil ? "Add Dylib" : "Dylib Added") {
+            PlainRow(label: dylibURLs.isEmpty
+                        ? "Add Dylib"
+                        : (AppLanguage.usesArabicScript(languageCode)
+                            ? "إضافة دايلوب (\(dylibURLs.count))"
+                            : "Add Dylib (\(dylibURLs.count))")) {
                 showDylibFileImporter = true
             }
-            if dylibURL != nil {
+            if !dylibURLs.isEmpty {
                 plainDivider
                 PlainRow(label: "Remove Dylib", destructive: true) {
                     onRemoveDylib()
