@@ -23,7 +23,7 @@ struct ContentView: View {
     @State private var bundleId = ""
     @State private var removeExtensions = false
     @State private var enableDocuments = false
-    @State private var dylibURL: URL?
+    @State private var dylibURLs: [URL] = []
     @State private var injectIntoExtensions = false
     @State private var preflightState: IPAPreflightState = .idle
     @State private var signedIPA: URL?
@@ -132,7 +132,7 @@ struct ContentView: View {
                                    preflightState: preflightState,
                                    isSigning: signer.phase == .signing,
                                    canSign: canSign,
-                                   dylibURL: dylibURL,
+                                   dylibURLs: dylibURLs,
                                    iconURL: selectedIconURL,
                                    shareURL: signedIPA ?? ipaURL,
                                    removeExtensions: $removeExtensions,
@@ -152,9 +152,9 @@ struct ContentView: View {
                                    },
                                    onChooseCertificate: { showCertSheet = true },
                                    onChooseProfile: { showProfileSheet = true },
-                                   onChooseDylib: { url in stageDylib(url) },
+                                   onChooseDylibs: { urls in stageDylibs(urls) },
                                    onRemoveDylib: {
-                                       dylibURL = nil
+                                       dylibURLs = []
                                        injectIntoExtensions = false
                                    },
                                    onSignOnly: { sign(installAfter: false) },
@@ -1099,8 +1099,13 @@ struct ContentView: View {
         }
     }
 
-    private func stageDylib(_ source: URL) {
-        dylibURL = signer.stage(source, as: source.lastPathComponent)
+    private func stageDylibs(_ sources: [URL]) {
+        for source in sources {
+            guard let staged = signer.stage(source, as: source.lastPathComponent) else { continue }
+            if !dylibURLs.contains(where: { $0.lastPathComponent == staged.lastPathComponent }) {
+                dylibURLs.append(staged)
+            }
+        }
     }
 
     private var effectivePassword: String? {
@@ -1210,7 +1215,6 @@ struct ContentView: View {
         let certCN = cert.commonName
 
         signer.phase = .signing
-        TopBannerCenter.shared.show(localized("Signing…", "جاري التوقيع…"), autoHide: nil)
 	        signedIPA = nil
 	        lastRecordID = nil
 	        install.installStatus = ""
@@ -1226,17 +1230,17 @@ struct ContentView: View {
         let bid = bundleId.trimmingCharacters(in: .whitespaces)
         let rmExt = removeExtensions
         let enDocs = enableDocuments
-        let selectedDylib = dylibURL
+        let selectedDylibs = dylibURLs
         let injectExt = injectIntoExtensions
         let shouldInstall = installAfter
 
         Task.detached(priority: .userInitiated) {
             let signingIPA: URL
             var preparedIPA: URL?
-            if let selectedDylib {
+            if !selectedDylibs.isEmpty {
                 let prepared = tempDir.appendingPathComponent("fs-injected-\(UUID().uuidString).ipa")
                 switch DylibInjectionService.prepare(ipa: ipa,
-                                                      dylib: selectedDylib,
+                                                      dylibs: selectedDylibs,
                                                       output: prepared,
                                                       temporaryDirectory: tempDir,
                                                       injectIntoExtensions: injectExt) {
@@ -1249,7 +1253,6 @@ struct ContentView: View {
                         automaticInstallAppID = nil
                         automaticInstallAsAdditionalCopy = false
                         signer.phase = .failed(error.localizedDescription)
-                        TopBannerCenter.shared.show(error.localizedDescription, autoHide: 4)
                     }
                     return
                 }
@@ -1285,7 +1288,6 @@ struct ContentView: View {
                         "تم توقيع التطبيق وتجهيزه للتثبيت."
                     ))
                     showAppEditor = false
-                    TopBannerCenter.shared.show(localized("Signed.", "تم التوقيع."))
                     let record = history.append(inputName: ipa.lastPathComponent,
                                                 outputName: outName,
                                                 bundleId: result.signedBundleId,
@@ -1308,7 +1310,6 @@ struct ContentView: View {
                     automaticInstallAppID = nil
                     automaticInstallAsAdditionalCopy = false
                     signer.phase = .failed(message)
-                    TopBannerCenter.shared.show(message, autoHide: 4)
                 }
             }
         }
