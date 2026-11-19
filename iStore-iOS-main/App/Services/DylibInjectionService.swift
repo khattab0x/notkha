@@ -9,6 +9,44 @@ enum DylibInjectionService {
         var errorDescription: String? { message }
     }
 
+    /// Injects several dylibs by running the single-dylib injector once per
+    /// file, each pass feeding its output IPA into the next one.
+    static func prepare(ipa: URL,
+                        dylibs: [URL],
+                        output: URL,
+                        temporaryDirectory: URL,
+                        injectIntoExtensions: Bool) -> Result<Void, Error> {
+        guard !dylibs.isEmpty else {
+            return .failure(BridgeError(message: "No dylib selected."))
+        }
+        var currentInput = ipa
+        var intermediates: [URL] = []
+        defer {
+            for url in intermediates {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        for (index, dylib) in dylibs.enumerated() {
+            let isLast = index == dylibs.count - 1
+            let target = isLast
+                ? output
+                : temporaryDirectory.appendingPathComponent("fs-inject-step-\(UUID().uuidString).ipa")
+            switch prepare(ipa: currentInput,
+                           dylib: dylib,
+                           output: target,
+                           temporaryDirectory: temporaryDirectory,
+                           injectIntoExtensions: injectIntoExtensions) {
+            case .success:
+                if !isLast { intermediates.append(target) }
+                currentInput = target
+            case .failure(let error):
+                try? FileManager.default.removeItem(at: target)
+                return .failure(error)
+            }
+        }
+        return .success(())
+    }
+
     static func prepare(ipa: URL,
                         dylib: URL,
                         output: URL,
