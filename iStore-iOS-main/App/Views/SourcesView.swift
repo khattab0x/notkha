@@ -514,6 +514,9 @@ struct RepoAppDetailSheet: View {
             withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
                 favoritesRaw = Favorites.toggled(app.id, in: favoritesRaw)
             }
+            TopBannerCenter.shared.show(isFavorite
+                ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
+                : localized("Added to Favorites", "تمت الإضافة إلى المفضلة"))
         } label: {
             Image(systemName: isFavorite ? "heart.fill" : "heart")
                 .font(.system(size: 30, weight: .regular))
