@@ -7,20 +7,24 @@ import UIKit
 /// receiving screen, so Files does not grey out P12, mobileprovision, or IPA.
 struct ForgeDocumentPicker: UIViewControllerRepresentable {
     let contentTypes: [UTType]
+    let allowsMultipleSelection: Bool
     let onPick: ([URL]) -> Void
     let onCancel: () -> Void
 
     init(onPick: @escaping ([URL]) -> Void,
          onCancel: @escaping () -> Void) {
         self.contentTypes = [.item]
+        self.allowsMultipleSelection = false
         self.onPick = onPick
         self.onCancel = onCancel
     }
 
     init(contentTypes: [UTType],
+         allowsMultipleSelection: Bool = false,
          onPick: @escaping ([URL]) -> Void,
          onCancel: @escaping () -> Void) {
         self.contentTypes = contentTypes
+        self.allowsMultipleSelection = allowsMultipleSelection
         self.onPick = onPick
         self.onCancel = onCancel
     }
@@ -34,7 +38,7 @@ struct ForgeDocumentPicker: UIViewControllerRepresentable {
             forOpeningContentTypes: contentTypes,
             asCopy: true
         )
-        picker.allowsMultipleSelection = false
+        picker.allowsMultipleSelection = allowsMultipleSelection
         picker.delegate = context.coordinator
         return picker
     }
