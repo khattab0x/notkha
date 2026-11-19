@@ -43,7 +43,7 @@ struct AboutView: View {
                 .shadow(color: .black.opacity(0.12), radius: 10, y: 5)
                 .padding(.bottom, 14)
 
-            Text("iStore")
+            Text(verbatim: "Ksign")
                 .font(T.display(28))
                 .foregroundColor(T.ink)
                 .multilineTextAlignment(.center)
