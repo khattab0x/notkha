@@ -294,6 +294,9 @@ struct AppsView: View {
                 // storefront look; favorites stay available on long press.
                 Button {
                     favoritesRaw = Favorites.toggled(app.id, in: favoritesRaw)
+                    TopBannerCenter.shared.show(isFavorite
+                        ? (isArabic ? "تمت الإزالة من المفضلة" : "Removed from Favorites")
+                        : (isArabic ? "تمت الإضافة إلى المفضلة" : "Added to Favorites"))
                 } label: {
                     Label(
                         isFavorite
