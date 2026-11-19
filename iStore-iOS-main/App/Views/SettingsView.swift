@@ -421,6 +421,7 @@ struct FavoritesView: View {
             .contextMenu {
                 Button(role: .destructive) {
                     favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
+                    TopBannerCenter.shared.show(tr("Removed from Favorites", "تمت الإزالة من المفضلة"))
                 } label: {
                     Label(tr("Remove from Favorites", "إزالة من المفضلة", "لابردن لە دڵخواز"),
                           systemImage: "heart.slash")
