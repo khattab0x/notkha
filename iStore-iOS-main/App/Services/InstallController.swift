@@ -115,6 +115,11 @@ final class InstallController: ObservableObject {
                         guard let self else { return }
                         if opened {
                             self.installStatus = "Install prompted. Accept the iOS dialog and keep the app open."
+                            let languageCode = UserDefaults.standard.string(forKey: "app.language") ?? AppLanguage.english.rawValue
+                            TopBannerCenter.shared.show(
+                                AppLanguage.usesArabicScript(languageCode) ? "اضغط موافق للتثبيت." : "Tap Install to continue.",
+                                autoHide: 8
+                            )
                         } else {
                             self.installStatus = "Direct open gated — opening Safari install page…"
                             if let page = URL(string: "\(server.installBaseURL)/install") {
