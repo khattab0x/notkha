@@ -51,6 +51,7 @@ jobs:
           S=$?
           echo "=== ERRORS ==="
           grep -E "error:" build.log | sort -u | head -15
+          grep -E "error:" build.log | sort -u | head -8 | while IFS= read -r line; do echo "::error::${line}"; done
           echo "=== TAIL ==="
           tail -15 build.log
           exit $S
