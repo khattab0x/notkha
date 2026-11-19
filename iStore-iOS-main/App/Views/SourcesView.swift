@@ -508,11 +508,11 @@ struct RepoAppDetailSheet: View {
     }
 
     private var favoriteButton: some View {
-        let isFavorite = Favorites.ids(favoritesRaw).contains(app.id)
+        let isFavorite = Favorites.ids(favoritesRaw).contains(app.favoriteKey)
         return Button {
             ForgeInteractionFeedback.playLightHaptic()
             withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-                favoritesRaw = Favorites.toggled(app.id, in: favoritesRaw)
+                favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
             }
             TopBannerCenter.shared.show(isFavorite
                 ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
