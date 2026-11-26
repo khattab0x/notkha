@@ -6,10 +6,10 @@ struct TopActionPill: View {
     let onSettings: () -> Void
     let onLibrary: () -> Void
     /// Width of each of the two buttons, total height and icon size.
-    /// Defaults give the reference size (about 113 x 44 pt).
-    var buttonWidth: CGFloat = 52.5
-    var height: CGFloat = 44
-    var iconSize: CGFloat = 20
+    /// Defaults give the bigger reference size (about 132 x 52 pt).
+    var buttonWidth: CGFloat = 62
+    var height: CGFloat = 52
+    var iconSize: CGFloat = 24
 
     @Environment(\.forgeTheme) private var T
 
@@ -20,7 +20,7 @@ struct TopActionPill: View {
         }
         .padding(.horizontal, 4)
         .frame(height: height)
-        .fNavigationGlass(in: Capsule())
+        .fTranslucentGlass(in: Capsule())
         // Keep gear on the physical left and grid on the physical right in
         // every language.
         .environment(\.layoutDirection, .leftToRight)
@@ -67,5 +67,61 @@ private struct TopActionSheetsModifier: ViewModifier {
 extension View {
     func topActionSheets(showSettings: Binding<Bool>, showLibrary: Binding<Bool>) -> some View {
         modifier(TopActionSheetsModifier(showSettings: showSettings, showLibrary: showLibrary))
+    }
+}
+
+
+// MARK: - Translucent gray glass (top buttons)
+
+/// Translucent gray glass like the reference: a thin material with a soft
+/// white tint, a light sheen at the top and a thin bright rim. Used by the
+/// Settings / Library pill and the "+" button.
+private struct TranslucentGlassModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.forgeTheme) private var T
+
+    func body(content: Content) -> some View {
+        let dark = T.isDark
+        content
+            .background {
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.fill(Color.white.opacity(dark ? 0.10 : 0.35)))
+                    .overlay(
+                        shape.fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .white.opacity(dark ? 0.10 : 0.20), location: 0.0),
+                                    .init(color: .clear, location: 0.6)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    )
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                shape
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(dark ? 0.32 : 0.55),
+                                .white.opacity(dark ? 0.06 : 0.12),
+                                .white.opacity(dark ? 0.16 : 0.28)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(dark ? 0.30 : 0.10), radius: 8, y: 3)
+    }
+}
+
+extension View {
+    func fTranslucentGlass<S: InsettableShape>(in shape: S) -> some View {
+        modifier(TranslucentGlassModifier(shape: shape))
     }
 }
