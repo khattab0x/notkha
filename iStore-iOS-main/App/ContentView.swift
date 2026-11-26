@@ -51,164 +51,621 @@ struct ContentView: View {
     @State private var cleanupMessage: String?
     @State private var showCleanupConfirmation = false
 
+    // Library screen
+    @EnvironmentObject private var router: LibraryRouter
+    @StateObject private var importProgress = ImportProgressModel()
+    @State private var searchText = ""
+    @State private var isEditing = false
+    @State private var showURLScreen = false
+    @State private var activeRecord: SigningRecord?
+    @State private var shareRecord: SigningRecord?
+    @FocusState private var searchFocused: Bool
+
+    // MARK: - Body (Library host)
+
+    /// ContentView no longer draws a tab. It stays mounted at the root so the
+    /// GET / auto-sign engine keeps running, and it presents the Library
+    /// full-screen whenever `LibraryRouter.isPresented` is set.
     var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .fullScreenCover(isPresented: $router.isPresented) {
+                libraryScreen
+            }
+            .onChange(of: install.installStatus, perform: { status in
+                if status.hasPrefix("Install failed") {
+                    if let id = lastRecordID {
+                        history.setInstallState(.failed, for: id)
+                    }
+                    repoStore.completeInstallAttempt(automaticInstallAppID, error: status)
+                    automaticInstallAppID = nil
+                    automaticInstallAsAdditionalCopy = false
+                }
+            })
+            .task {
+                if let pendingIPA = repoStore.pendingIPA {
+                    await receiveDownloadedRepositoryIPA(pendingIPA)
+                }
+            }
+            .onChange(of: repoStore.pendingIPA) { pendingIPA in
+                guard let pendingIPA else { return }
+                Task {
+                    await receiveDownloadedRepositoryIPA(pendingIPA)
+                }
+            }
+    }
+
+    // MARK: - Library screen
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+    private let libraryRed = Color(hex: "FF3B30")
+
+    private var query: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredImported: [URL] {
+        guard !query.isEmpty else { return importedAppURLs }
+        return importedAppURLs.filter { url in
+            let meta = importedMeta[url.path]
+            return url.lastPathComponent.localizedCaseInsensitiveContains(query) ||
+                (meta?.name ?? "").localizedCaseInsensitiveContains(query) ||
+                (meta?.bundleId ?? "").localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var filteredSigned: [SigningRecord] {
+        guard !query.isEmpty else { return history.records }
+        return history.records.filter {
+            $0.inputName.localizedCaseInsensitiveContains(query) ||
+            $0.bundleId.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var libraryBody: some View {
         NavigationStack {
-            ZStack {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        importRows
-                        appsSection
+            ScrollView {
+                VStack(spacing: 0) {
+                    if isDownloadingImport {
+                        downloadBanner
                     }
-                    .padding(.top, 30)
-                    .padding(.bottom, 40)
+                    topButtonsRow
+                    libraryTitle
+                    librarySearchBar
+                        .padding(.horizontal, T.pad)
+                        .padding(.bottom, 8)
+                    libraryContent
                 }
-                .scrollIndicators(.hidden)
-                .scrollContentBackground(.hidden)
-                .background { ForgeBackdrop() }
+                .padding(.bottom, 40)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+            .scrollContentBackground(.hidden)
+            .background { ForgeBackdrop() }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showURLScreen) {
+                ImportURLScreen(urlText: $importURLText) {
+                    importFromURL()
+                }
                 .toolbar(.hidden, for: .navigationBar)
-                .sheet(isPresented: $showIPAImporter) {
-                    ForgeDocumentPicker { urls in
-                        showIPAImporter = false
-                        guard let url = urls.first else { return }
-                        let ext = url.pathExtension.lowercased()
-                        guard ext == "ipa" || ext == "zip" else { return }
-                        stageIPA(url)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
-                            showAppEditor = true
-                        }
-                    } onCancel: {
-                        showIPAImporter = false
+            }
+        }
+    }
+
+    private var libraryScreen: some View {
+        libraryBody
+            .sheet(isPresented: $showIPAImporter) {
+                ForgeDocumentPicker { urls in
+                    showIPAImporter = false
+                    guard let url = urls.first else { return }
+                    let ext = url.pathExtension.lowercased()
+                    guard ext == "ipa" || ext == "zip" else {
+                        TopBannerCenter.shared.show(localized("Choose an IPA file.", "اختر ملف IPA."))
+                        return
                     }
-                    .ignoresSafeArea()
+                    stageIPA(url)
+                } onCancel: {
+                    showIPAImporter = false
                 }
-                .sheet(isPresented: $showImportSheet) {
-                    ImportApplicationSheet(
-                        importURLText: $importURLText,
-                        isDownloadingURL: isDownloadingImport,
-                        onImportURL: importFromURL,
-                        ipaURL: ipaURL,
-                        appName: appDisplayName,
-                        bundleID: bundleId,
-                        preflightState: preflightState,
-                        importedURLs: importedAppURLs,
-                        onIPA: { selectedURL in
-                            stageIPA(selectedURL)
-                            showImportSheet = false
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                                showAppEditor = true
-                            }
-                        },
-                        onOpenApp: { selectedURL in
-                            if selectedURL != ipaURL {
-                                stageIPA(selectedURL)
-                            }
-                            presentAfterImportDismiss { showAppEditor = true }
-                        }
-                    )
+                .ignoresSafeArea()
+            }
+            .sheet(isPresented: $showProfileSheet) {
+                ProfilesSheet()
+            }
+            .sheet(isPresented: $showCertSheet) {
+                CertificatesSheet()
                     .liquidGlassSheet()
-                }
-                .sheet(isPresented: $showProfileSheet) {
-                    ProfilesSheet()
-                }
-                .sheet(isPresented: $showCertSheet) {
-                    CertificatesSheet()
-                        .liquidGlassSheet()
-                }
-                .sheet(isPresented: $showShare) {
-                    if let signedIPA { ShareSheet(items: [signedIPA]) }
-                }
-                .sheet(isPresented: $showSources) {
-                    SourcesView()
-                        .liquidGlassSheet()
-                }
-                .sheet(isPresented: $showAppEditor) {
-                    AppEditorSheet(appName: $appDisplayName,
-                                   bundleID: $bundleId,
-                                   version: $appVersion,
-                                   password: $password,
-                                   hasSavedPassword: certStore.selected.flatMap { certStore.savedPassword(for: $0) } != nil,
-                                   certificateName: certStore.selected == nil ? nil : localized("Certificate", "الشهادة"),
-                                   profileName: profileStore.selected?.displayName,
-                                   preflightState: preflightState,
-                                   isSigning: signer.phase == .signing,
-                                   canSign: canSign,
-                                   dylibURLs: dylibURLs,
-                                   iconURL: selectedIconURL,
-                                   shareURL: signedIPA ?? ipaURL,
-                                   removeExtensions: $removeExtensions,
-                                   enableDocuments: $enableDocuments,
-                                   onChooseIcon: { url in
-                                       selectedIconURL = signer.stage(url, as: "custom-icon-\(url.lastPathComponent)")
-                                   },
-                                   onChoosePhoto: { item in
-                                       guard let item else { return }
-                                       Task { @MainActor in
-                                           if let data = try? await item.loadTransferable(type: Data.self) {
-                                               let iconURL = signer.workDir.appendingPathComponent("custom-icon.png")
-                                               try? data.write(to: iconURL, options: .atomic)
-                                               selectedIconURL = iconURL
-                                           }
+            }
+            .sheet(isPresented: $showShare) {
+                if let signedIPA { ShareSheet(items: [signedIPA]) }
+            }
+            .sheet(item: $shareRecord) { record in
+                ShareSheet(items: [history.outputURL(for: record)])
+            }
+            .sheet(isPresented: $showAppEditor) {
+                AppEditorSheet(appName: $appDisplayName,
+                               bundleID: $bundleId,
+                               version: $appVersion,
+                               password: $password,
+                               hasSavedPassword: certStore.selected.flatMap { certStore.savedPassword(for: $0) } != nil,
+                               certificateName: certStore.selected == nil ? nil : localized("Certificate", "الشهادة"),
+                               profileName: profileStore.selected?.displayName,
+                               preflightState: preflightState,
+                               isSigning: signer.phase == .signing,
+                               canSign: canSign,
+                               dylibURLs: dylibURLs,
+                               iconURL: selectedIconURL,
+                               shareURL: signedIPA ?? ipaURL,
+                               removeExtensions: $removeExtensions,
+                               enableDocuments: $enableDocuments,
+                               onChooseIcon: { url in
+                                   selectedIconURL = signer.stage(url, as: "custom-icon-\(url.lastPathComponent)")
+                               },
+                               onChoosePhoto: { item in
+                                   guard let item else { return }
+                                   Task { @MainActor in
+                                       if let data = try? await item.loadTransferable(type: Data.self) {
+                                           let iconURL = signer.workDir.appendingPathComponent("custom-icon.png")
+                                           try? data.write(to: iconURL, options: .atomic)
+                                           selectedIconURL = iconURL
                                        }
-                                   },
-                                   onChooseCertificate: { showCertSheet = true },
-                                   onChooseProfile: { showProfileSheet = true },
-                                   onChooseDylibs: { urls in stageDylibs(urls) },
-                                   onRemoveDylib: {
-                                       dylibURLs = []
-                                       injectIntoExtensions = false
-                                   },
-                                   onSignOnly: { sign(installAfter: false) },
-                                   onSign: { sign(installAfter: true) })
-                }
-                .sheet(isPresented: $showLibrary) {
-                    LibraryView { record in
-                        install.install(ipa: history.outputURL(for: record),
-                                        bundleId: record.bundleId,
-                                        version: record.version)
+                                   }
+                               },
+                               onChooseCertificate: { showCertSheet = true },
+                               onChooseProfile: { showProfileSheet = true },
+                               onChooseDylibs: { urls in stageDylibs(urls) },
+                               onRemoveDylib: {
+                                   dylibURLs = []
+                                   injectIntoExtensions = false
+                               },
+                               onSignOnly: { sign(installAfter: false) },
+                               onSign: { sign(installAfter: true) })
+            }
+            .confirmationDialog(
+                activeRecord?.outputName ?? "",
+                isPresented: Binding(get: { activeRecord != nil },
+                                     set: { if !$0 { activeRecord = nil } }),
+                presenting: activeRecord
+            ) { record in
+                if history.fileExists(for: record) {
+                    Button(localized("Install on Device", "تثبيت على الجهاز")) {
+                        installRecord(record)
                     }
-                    .liquidGlassSheet()
-                }
-                .sheet(isPresented: $showUpdates) {
-                    UpdatesSheet()
-                        .liquidGlassSheet()
-                }
-                .onChange(of: install.installStatus, perform: { status in
-                    if status.hasPrefix("Install failed") {
-                        if let id = lastRecordID {
-                            history.setInstallState(.failed, for: id)
-                        }
-                        repoStore.completeInstallAttempt(automaticInstallAppID, error: status)
-                        automaticInstallAppID = nil
-                        automaticInstallAsAdditionalCopy = false
-                    }
-                })
-                .task {
-                    if let pendingIPA = repoStore.pendingIPA {
-                        await receiveDownloadedRepositoryIPA(pendingIPA)
+                    Button(localized("Share / Save IPA", "مشاركة / حفظ IPA")) {
+                        shareRecord = record
                     }
                 }
-                .onChange(of: repoStore.pendingIPA) { pendingIPA in
-                    guard let pendingIPA else { return }
-                    Task {
-                        await receiveDownloadedRepositoryIPA(pendingIPA)
-                    }
+                Button(localized("Delete", "حذف"), role: .destructive) {
+                    history.delete(record)
                 }
-                .alert(
-                    localized("Delete signed library?", "حذف مكتبة التطبيقات الموقعة؟"),
-                    isPresented: $showCleanupConfirmation
-                ) {
-                    Button(localized("Cancel", "إلغاء"), role: .cancel) {}
-                    Button(localized("Delete and Clean", "حذف وتنضيف"), role: .destructive) {
-                        cleanFilesAndLibrary()
-                    }
-                } message: {
-                    Text(localized(
-                        "This removes signed IPA files and their library records. Certificates, profiles, and sources stay safe.",
-                        "سيتم حذف ملفات IPA الموقعة وسجلات المكتبة. الشهادات وملفات الحماية والمصادر لن تتأثر."
-                    ))
+            }
+    }
+
+    // MARK: Top row, title, search
+
+    @ViewBuilder
+    private var importMenuButtons: some View {
+        Button {
+            showIPAImporter = true
+        } label: {
+            Label(localized("Import from Files", "استيراد من الملفات"), systemImage: "folder")
+        }
+        Button {
+            showURLScreen = true
+        } label: {
+            Label(localized("Import from URL", "استيراد من رابط"), systemImage: "globe")
+        }
+    }
+
+    /// [+] on one side, Edit + Back on the other (mirrored in English).
+    private var topButtonsRow: some View {
+        let glyph: Color = T.isDark ? .white : .black
+        let plus = Menu {
+            importMenuButtons
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundColor(glyph)
+                .frame(width: 44, height: 44)
+                .fTranslucentGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .accessibilityLabel(localized("Import", "استيراد"))
+
+        let edit = Button {
+            withAnimation(.easeInOut(duration: 0.2)) { isEditing.toggle() }
+        } label: {
+            Text(isEditing ? localized("Done", "تم") : localized("Edit", "تعديل"))
+                .font(T.sans(isArabic ? 20 : 17, .bold))
+                .foregroundColor(glyph)
+                .padding(.horizontal, 22)
+                .frame(minWidth: 76)
+                .frame(height: 44)
+                .fTranslucentGlass(in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+
+        let back = Button {
+            isEditing = false
+            searchFocused = false
+            router.isPresented = false
+        } label: {
+            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(glyph)
+                .frame(width: 44, height: 44)
+                .fTranslucentGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(localized("Back", "رجوع"))
+
+        return HStack(spacing: 12) {
+            if isArabic {
+                plus
+                Spacer(minLength: 8)
+                edit
+                back
+            } else {
+                back
+                edit
+                Spacer(minLength: 8)
+                plus
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, T.pad)
+        .padding(.top, 8)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var libraryTitle: some View {
+        Text(localized("Library", "المكتبة"))
+            .font(T.sans(40, .bold))
+            .foregroundColor(T.ink)
+            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            .padding(.horizontal, T.pad)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var librarySearchBar: some View {
+        let icon = Button {
+            searchFocused = false
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        let field = ZStack(alignment: isArabic ? .trailing : .leading) {
+            if searchText.isEmpty {
+                Text(localized("Search", "بحث"))
+                    .font(T.sans(18, .bold))
+                    .foregroundColor(T.isDark ? .white.opacity(0.48) : .black.opacity(0.35))
+                    .allowsHitTesting(false)
+            }
+            TextField("", text: $searchText)
+                .font(T.sans(18, .bold))
+                .foregroundColor(T.ink)
+                .multilineTextAlignment(isArabic ? .trailing : .leading)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($searchFocused)
+        }
+        .frame(maxWidth: .infinity)
+
+        return HStack(spacing: 8) {
+            if isArabic {
+                field
+                icon
+            } else {
+                icon
+                field
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 16)
+        .frame(height: 46)
+        .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93)))
+        .overlay(
+            Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
+        )
+        .contentShape(Capsule())
+    }
+
+    // MARK: Download progress (import from URL)
+
+    private var downloadBanner: some View {
+        let fraction = min(max(importProgress.fraction, 0), 1)
+        return VStack(spacing: 8) {
+            Text(importProgress.fileName)
+                .font(T.sans(20, .semibold))
+                .foregroundColor(T.ink3)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            GeometryReader { geo in
+                ZStack(alignment: isArabic ? .trailing : .leading) {
+                    Capsule().fill(Color.white.opacity(0.10))
+                    Capsule()
+                        .fill(libraryRed.opacity(0.85))
+                        .frame(width: geo.size.width * CGFloat(fraction))
+                }
+            }
+            .frame(height: 5)
+            Text("\(Int((fraction * 100).rounded()))%")
+                .font(T.sans(18, .medium))
+                .foregroundColor(T.ink3)
+                .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+        }
+        .padding(.horizontal, T.pad)
+        .padding(.top, 14)
+        .animation(.linear(duration: 0.15), value: fraction)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    // MARK: Content
+
+    @ViewBuilder
+    private var libraryContent: some View {
+        let imported = filteredImported
+        let signed = filteredSigned
+        if importedAppURLs.isEmpty && history.records.isEmpty {
+            if !isDownloadingImport {
+                emptyLibraryState
+            }
+        } else if imported.isEmpty && signed.isEmpty {
+            Text(localized("No apps found.", "لا توجد تطبيقات."))
+                .font(T.sans(16, .medium))
+                .foregroundColor(T.ink3)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 40)
+        } else {
+            if !imported.isEmpty {
+                librarySectionHeader(localized("Imported", "المستورد"), count: imported.count)
+                ForEach(imported, id: \.path) { url in
+                    importedRow(url)
+                }
+            }
+            if !signed.isEmpty {
+                librarySectionHeader(localized("Signed", "الموقّعة"), count: signed.count)
+                ForEach(signed) { record in
+                    signedRow(record)
                 }
             }
         }
+    }
+
+    private func librarySectionHeader(_ title: String, count: Int) -> some View {
+        HStack {
+            Text(title)
+                .font(T.sans(30, .bold))
+                .foregroundColor(T.ink)
+            Spacer()
+            Text("\(count)")
+                .font(T.sans(16, .semibold))
+                .foregroundColor(T.ink3)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 36, minHeight: 30)
+                .background(Capsule().fill(T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07)))
+        }
+        .padding(.horizontal, T.pad)
+        .padding(.top, 24)
+        .padding(.bottom, 8)
+    }
+
+    private var emptyLibraryState: some View {
+        VStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(white: 0.56))
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Image(systemName: "questionmark")
+                        .font(.system(size: 20, weight: .heavy))
+                        .foregroundColor(.black)
+                }
+                .padding(.bottom, 8)
+            Text(localized("No Apps", "لا توجد تطبيقات"))
+                .font(T.sans(22, .bold))
+                .foregroundColor(T.ink)
+            Text(localized("Start by importing your first IPA file.",
+                           "ابدأ عن طريق استيراد ملف IPA الأول."))
+                .font(T.sans(19, .medium))
+                .foregroundColor(T.ink3)
+                .multilineTextAlignment(.center)
+            Menu {
+                importMenuButtons
+            } label: {
+                Text(localized("Import", "استيراد"))
+                    .font(T.sans(isArabic ? 20 : 17, .bold))
+                    .foregroundColor(libraryRed)
+                    .padding(.horizontal, 20)
+                    .frame(minWidth: 66)
+                    .frame(height: 34)
+                    .background(Capsule().fill(Color(white: 0.12)))
+                    .contentShape(Capsule())
+            }
+            .padding(.top, 14)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, T.pad)
+        .padding(.top, 220)
+    }
+
+    // MARK: Rows
+
+    private func rowSubtitle(version: String, detail: String) -> String {
+        let parts = [version, detail].filter { !$0.isEmpty }
+        if parts.isEmpty { return localized("Imported application", "تطبيق مستورد") }
+        return parts.joined(separator: " \u{2022} ")
+    }
+
+    private func capsuleButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(T.sans(isArabic ? 20 : 17, .bold))
+                .foregroundColor(libraryRed)
+                .lineLimit(1)
+                .padding(.horizontal, 18)
+                .frame(minWidth: 66)
+                .frame(height: 34)
+                .background(Capsule().fill(Color(white: 0.12)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+    }
+
+    private func rowSeparator() -> some View {
+        Rectangle()
+            .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+            .frame(height: 1)
+            .padding(.leading, 13 + T.pad + 54 + 11)
+            .padding(.trailing, T.pad)
+    }
+
+    private func importedRow(_ url: URL) -> some View {
+        let meta = importedMeta[url.path]
+        let metaName = meta?.name ?? ""
+        let title = metaName.isEmpty ? url.deletingPathExtension().lastPathComponent : metaName
+        let subtitle = rowSubtitle(version: meta?.version ?? "", detail: meta?.bundleId ?? "")
+        return HStack(spacing: 14) {
+            if isEditing {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { removeImported(url) }
+                } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(libraryRed)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(localized("Delete", "حذف"))
+            }
+            Button {
+                openEditor(for: url)
+            } label: {
+                HStack(spacing: 14) {
+                    ImportedAppIcon(url: meta?.iconURL, size: 54)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(T.sans(20, .bold))
+                            .foregroundColor(T.ink)
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(T.sans(16, .medium))
+                            .foregroundColor(T.ink3)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if !isEditing {
+                capsuleButton(localized("Sign", "توقيع")) {
+                    openEditor(for: url)
+                }
+            }
+        }
+        .padding(.horizontal, 13 + T.pad)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) { rowSeparator() }
+        .contextMenu {
+            Button(role: .destructive) {
+                removeImported(url)
+            } label: {
+                Label(localized("Delete", "حذف"), systemImage: "trash")
+            }
+        }
+    }
+
+    private func signedRow(_ record: SigningRecord) -> some View {
+        let name = (record.inputName as NSString).deletingPathExtension
+        let subtitle = rowSubtitle(version: record.version, detail: record.bundleId)
+        let exists = history.fileExists(for: record)
+        return HStack(spacing: 14) {
+            if isEditing {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { history.delete(record) }
+                } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(libraryRed)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(localized("Delete", "حذف"))
+            }
+            Button {
+                activeRecord = record
+            } label: {
+                HStack(spacing: 14) {
+                    ImportedAppIcon(url: nil, size: 54)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(name.isEmpty ? record.outputName : name)
+                            .font(T.sans(20, .bold))
+                            .foregroundColor(T.ink)
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(T.sans(16, .medium))
+                            .foregroundColor(T.ink3)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if !isEditing && exists {
+                capsuleButton(localized("Install", "تثبيت")) {
+                    installRecord(record)
+                }
+            }
+        }
+        .padding(.horizontal, 13 + T.pad)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) { rowSeparator() }
+    }
+
+    // MARK: Library actions
+
+    private func openEditor(for url: URL) {
+        // Imported files are already inside iStore storage, so reuse them
+        // directly instead of copying the file onto itself.
+        if url.path != ipaURL?.path { stageIPA(url, alreadyStaged: true) }
+        showAppEditor = true
+    }
+
+    private func removeImported(_ url: URL) {
+        importedAppURLs.removeAll { $0.path == url.path }
+        importedMeta[url.path] = nil
+        if ipaURL?.path == url.path {
+            ipaURL = nil
+            preflightState = .idle
+            appDisplayName = ""
+            bundleId = ""
+            appVersion = ""
+            selectedIconURL = nil
+        }
+        // Only delete copies that live in iStore's own staging folder.
+        if url.path.hasPrefix(signer.workDir.path) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        if importedAppURLs.isEmpty && history.records.isEmpty { isEditing = false }
+    }
+
+    private func installRecord(_ record: SigningRecord) {
+        install.install(ipa: history.outputURL(for: record),
+                        bundleId: record.bundleId,
+                        version: record.version)
     }
 
     /// Claims one completed repository download, stages it for signing, and
@@ -1027,22 +1484,41 @@ struct ContentView: View {
 
     private func importFromURL() {
         let raw = importURLText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              !isDownloadingImport else {
             return
         }
 
+        var name = url.lastPathComponent
+        if name.isEmpty || name == "/" { name = url.host ?? "app" }
+        let lowered = name.lowercased()
+        let fileName = (lowered.hasSuffix(".ipa") || lowered.hasSuffix(".zip")) ? name : name + ".ipa"
+
         isDownloadingImport = true
+        importProgress.fileName = fileName
+        importProgress.fraction = 0
+        let progressModel = importProgress
+        let downloader = ImportDownloader()
+
         Task { @MainActor in
-            defer {
-                isDownloadingImport = false
-            }
+            defer { isDownloadingImport = false }
             do {
-                let (downloadedURL, response) = try await URLSession.shared.download(from: url)
-                guard (response as? HTTPURLResponse)?.statusCode ?? 200 < 400 else { return }
-                stageIPA(downloadedURL)
-                showAppEditor = true
+                let (downloaded, response) = try await downloader.download(from: url) { fraction in
+                    Task { @MainActor in progressModel.fraction = fraction }
+                }
+                if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+                    try? FileManager.default.removeItem(at: downloaded)
+                    throw URLError(.badServerResponse)
+                }
+                stageIPA(downloaded, as: fileName)
+                try? FileManager.default.removeItem(at: downloaded)
             } catch {
-                preflightState = .failed("Could not download the IPA from this URL.")
+                TopBannerCenter.shared.show(localized(
+                    "Could not download the IPA from this URL.",
+                    "تعذر تنزيل ملف IPA من هذا الرابط."
+                ))
             }
         }
     }
@@ -1050,11 +1526,12 @@ struct ContentView: View {
     // MARK: - Logic
 
     private func stageIPA(_ source: URL,
+                          as stagedName: String? = nil,
                           fallbackToSource: Bool = false,
                           alreadyStaged: Bool = false) {
         let localURL = alreadyStaged
             ? source
-            : (signer.stage(source) ?? (fallbackToSource ? source : nil))
+            : (signer.stage(source, as: stagedName) ?? (fallbackToSource ? source : nil))
         guard let localURL else {
             ipaURL = nil
             preflightState = .failed("The IPA could not be copied into iStore storage.")
@@ -1080,7 +1557,9 @@ struct ContentView: View {
             await MainActor.run {
                 if case .success(let inspection) = result {
                     importedMeta[localURL.path] = ImportedAppMeta(name: inspection.appName,
-                                                                  iconURL: inspection.iconURL)
+                                                                  iconURL: inspection.iconURL,
+                                                                  version: inspection.shortVersion,
+                                                                  bundleId: inspection.bundleIdentifier)
                 }
                 guard ipaURL == localURL else { return }
                 switch result {
@@ -1364,6 +1843,8 @@ struct ShareSheet: UIViewControllerRepresentable {
 struct ImportedAppMeta: Equatable {
     var name: String
     var iconURL: URL?
+    var version: String = ""
+    var bundleId: String = ""
 }
 
 /// App icon extracted from an IPA (a local PNG file); falls back to a placeholder.
