@@ -141,12 +141,6 @@ struct SettingsView: View {
 
                     VStack(spacing: 0) {
                         NavigationLink {
-                            SourcesView().toolbar(.hidden, for: .navigationBar)
-                        } label: {
-                            row(tr("App Sources", "مصادر التطبيقات", "سەرچاوەکان"))
-                        }
-                        divider
-                        NavigationLink {
                             UpdatesSheet().toolbar(.hidden, for: .navigationBar)
                         } label: {
                             row(tr("Updates", "التحديثات", "نوێکارییەکان"))
