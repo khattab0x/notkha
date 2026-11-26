@@ -12,14 +12,54 @@ extension RepoApp {
 }
 
 enum Favorites {
+    /// UserDefaults key holding `[favoriteKey: timeIntervalSince1970]` so the
+    /// Favorites screen can sort by the date each app was added.
+    static let addedAtKey = "favorites.addedAt"
+
     static func ids(_ raw: String) -> Set<String> {
         Set(raw.split(separator: "\n").map(String.init))
     }
 
+    static func addedDates() -> [String: Double] {
+        guard let data = UserDefaults.standard.data(forKey: addedAtKey),
+              let dict = try? JSONDecoder().decode([String: Double].self, from: data)
+        else { return [:] }
+        return dict
+    }
+
+    private static func saveAddedDates(_ dict: [String: Double]) {
+        if let data = try? JSONEncoder().encode(dict) {
+            UserDefaults.standard.set(data, forKey: addedAtKey)
+        }
+    }
+
     static func toggled(_ id: String, in raw: String) -> String {
         var set = ids(raw)
-        if set.contains(id) { set.remove(id) } else { set.insert(id) }
+        var dates = addedDates()
+        if set.contains(id) {
+            set.remove(id)
+            dates[id] = nil
+        } else {
+            set.insert(id)
+            dates[id] = Date().timeIntervalSince1970
+        }
+        saveAddedDates(dates)
         return set.sorted().joined(separator: "\n")
+    }
+
+    /// Removes several favorites at once (Edit mode → trash).
+    static func removed(_ keys: Set<String>, from raw: String) -> String {
+        let set = ids(raw).subtracting(keys)
+        var dates = addedDates()
+        keys.forEach { dates[$0] = nil }
+        saveAddedDates(dates)
+        return set.sorted().joined(separator: "\n")
+    }
+
+    /// "Delete all favorites".
+    static func cleared() -> String {
+        saveAddedDates([:])
+        return ""
     }
 }
 
@@ -340,15 +380,50 @@ struct FavoritesView: View {
     /// true when shown as its own bottom tab (hides the back button).
     var isRootTab: Bool = false
 
+    private enum SortField: String {
+        case added, updated
+    }
+
     @EnvironmentObject private var repositories: RepositoryStore
     @Environment(\.forgeTheme) private var T
+    @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @AppStorage("favorites.ids") private var favoritesRaw = ""
+    @AppStorage("favorites.sortField") private var sortFieldRaw = SortField.added.rawValue
+    @AppStorage("favorites.sortAscending") private var sortAscending = true
+
     @State private var selectedApp: RepoApp?
+    @State private var isEditing = false
+    @State private var selection = Set<String>()
+    @State private var confirmDeleteAll = false
+    @State private var confirmDeleteSelected = false
+
+    /// Soft purple used for the download button (matches the tab tint).
+    private let tint = Color(red: 0.72, green: 0.62, blue: 0.91)
 
     private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
         AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
     }
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    private var direction: LayoutDirection {
+        (AppLanguage(rawValue: languageCode) ?? .english).layoutDirection
+    }
+
+    private var cardFill: Color {
+        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(white: 0.94)
+    }
+
+    private var buttonFill: Color {
+        T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.06)
+    }
+
+    private var rowHighlight: Color {
+        T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
+    }
+
+    // MARK: Data
 
     /// One entry per favorited app, even when several sources list the same app.
     private var favoriteApps: [RepoApp] {
@@ -359,67 +434,287 @@ struct FavoritesView: View {
             .filter { keys.contains($0.favoriteKey) && seen.insert($0.favoriteKey).inserted }
     }
 
-    private var cardFill: Color {
-        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(white: 0.94)
-    }
-
-    private var cardStroke: Color {
-        T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
-    }
-
-    var body: some View {
-        ForgeScreen(title: tr("Favorites", "مفضلتي", "دڵخوازەکانم"), showsBackButton: !isRootTab) {
-            VStack(spacing: 9) {
-                if favoriteApps.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "heart")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundColor(T.ink3)
-                        Text(tr("No favorite apps yet", "ماكو تطبيقات بالمفضلة بعد", "هیچ بەرنامەیەکی دڵخواز نییە"))
-                            .font(T.sans(18, .bold))
-                            .foregroundColor(T.ink)
-                        Text(tr("Open an app and tap the heart to save it here.",
-                                "افتح التطبيق واضغط القلب حتى تحفظه هنا.",
-                                "بەرنامەکە بکەرەوە و دڵ دابگرە بۆ پاشەکەوتکردنی لێرە."))
-                            .font(T.sans(14, .medium))
-                            .foregroundColor(T.ink3)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
-                    .padding(.horizontal, 20)
-                    .glassSurface(.card, cornerRadius: 26)
-                } else {
-                    ForEach(favoriteApps, id: \.favoriteKey) { app in
-                        favoriteRow(app)
-                    }
-                }
+    private var sortedApps: [RepoApp] {
+        let field = SortField(rawValue: sortFieldRaw) ?? .added
+        let added = Favorites.addedDates()
+        func value(_ app: RepoApp) -> Double {
+            switch field {
+            case .added: return added[app.favoriteKey] ?? 0
+            case .updated: return app.updatedDate?.timeIntervalSince1970 ?? 0
             }
-            .padding(.horizontal, T.pad)
-            .sheet(item: $selectedApp) { app in
-                RepoAppDetailSheet(app: app)
-            }
+        }
+        return favoriteApps.sorted { a, b in
+            let va = value(a), vb = value(b)
+            if va != vb { return sortAscending ? va < vb : va > vb }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
     }
 
-    private func favoriteRow(_ app: RepoApp) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                selectedApp = app
-            } label: {
-                HStack(spacing: 12) {
-                    CachedAppIcon(url: app.iconURL, size: 48, cornerRadius: 12)
+    // MARK: Body
 
-                    Text(app.name)
-                        .font(T.sans(20, .bold))
-                        .foregroundColor(T.ink)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+    var body: some View {
+        let apps = sortedApps
+        return NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    header(hasItems: !apps.isEmpty)
+                    if apps.isEmpty {
+                        emptyState
+                    } else {
+                        listCard(apps)
+                    }
                 }
-                .contentShape(Rectangle())
+                .padding(.bottom, 40)
             }
-            .buttonStyle(.plain)
-            .contextMenu {
+            .scrollIndicators(.hidden)
+            .scrollContentBackground(.hidden)
+            .background { ForgeBackdrop() }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(item: $selectedApp) { app in
+                RepoAppDetailSheet(app: app)
+            }
+            .confirmationDialog(
+                tr("Delete all favorites?", "حذف كل المفضلة؟", "هەموو دڵخوازەکان بسڕدرێنەوە؟"),
+                isPresented: $confirmDeleteAll,
+                titleVisibility: .visible
+            ) {
+                Button(tr("Delete All", "حذف الكل", "سڕینەوەی هەموو"), role: .destructive) {
+                    favoritesRaw = Favorites.cleared()
+                    exitEditing()
+                }
+                Button(tr("Cancel", "إلغاء", "هەڵوەشاندنەوە"), role: .cancel) {}
+            }
+            .confirmationDialog(
+                tr("Remove selected apps from Favorites?",
+                   "إزالة التطبيقات المحددة من المفضلة؟",
+                   "بەرنامە دیاریکراوەکان لە دڵخواز لابدرێن؟"),
+                isPresented: $confirmDeleteSelected,
+                titleVisibility: .visible
+            ) {
+                Button(tr("Remove", "إزالة", "لابردن"), role: .destructive) {
+                    favoritesRaw = Favorites.removed(selection, from: favoritesRaw)
+                    exitEditing()
+                }
+                Button(tr("Cancel", "إلغاء", "هەڵوەشاندنەوە"), role: .cancel) {}
+            }
+        }
+        .environment(\.layoutDirection, direction)
+    }
+
+    private func exitEditing() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isEditing = false
+            selection.removeAll()
+        }
+    }
+
+    // MARK: Header
+
+    private func header(hasItems: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                if !isRootTab {
+                    GlassBackButton(action: { dismiss() })
+                }
+                Spacer(minLength: 0)
+                if hasItems {
+                    if isEditing { editControls } else { moreMenu }
+                }
+            }
+            .padding(.horizontal, T.pad)
+            .padding(.top, 12)
+            .frame(minHeight: 56)
+
+            Text(tr("Favorites", "المفضلة", "دڵخوازەکان"))
+                .font(T.sans(40, .bold))
+                .foregroundColor(T.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, T.pad)
+                .padding(.top, 24)
+                .padding(.bottom, 16)
+        }
+    }
+
+    /// "…" button: sort field, direction, Edit, delete all.
+    private var moreMenu: some View {
+        Menu {
+            Menu {
+                Picker(selection: $sortFieldRaw) {
+                    Text(tr("Date Added", "تاريخ الإضافة", "بەرواری زیادکردن"))
+                        .tag(SortField.added.rawValue)
+                    Text(tr("Date Updated", "تاريخ التحديث", "بەرواری نوێکردنەوە"))
+                        .tag(SortField.updated.rawValue)
+                } label: { EmptyView() }
+            } label: {
+                Label(tr("Sort By", "الفرز حسب", "ڕیزکردن بەپێی"), systemImage: "arrow.up.arrow.down")
+            }
+
+            Menu {
+                Picker(selection: $sortAscending) {
+                    Text(tr("Ascending", "تصاعدي", "بەرەوژوور")).tag(true)
+                    Text(tr("Descending", "تنازلي", "بەرەوخوار")).tag(false)
+                } label: { EmptyView() }
+            } label: {
+                Label(tr("Direction", "الاتجاه", "ئاراستە"),
+                      systemImage: sortAscending ? "arrow.up" : "arrow.down")
+            }
+
+            Divider()
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    selection.removeAll()
+                    isEditing = true
+                }
+            } label: {
+                Text(tr("Edit", "تعديل", "دەستکاری"))
+            }
+
+            Button(role: .destructive) {
+                confirmDeleteAll = true
+            } label: {
+                Label(tr("Delete All Favorites", "حذف كل المفضلة", "سڕینەوەی هەموو دڵخوازەکان"),
+                      systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 44, height: 44)
+                .fNavigationGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .accessibilityLabel(tr("More", "المزيد", "زیاتر"))
+    }
+
+    /// Edit mode: "Done" + trash (removes the selected apps).
+    private var editControls: some View {
+        HStack(spacing: 18) {
+            Button {
+                exitEditing()
+            } label: {
+                Text(tr("Done", "تم", "تەواو"))
+                    .font(T.sans(17, .semibold))
+                    .foregroundColor(T.isDark ? .white : .black)
+            }
+            Button {
+                guard !selection.isEmpty else { return }
+                confirmDeleteSelected = true
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(T.isDark ? .white : .black)
+                    .opacity(selection.isEmpty ? 0.35 : 1)
+            }
+            .disabled(selection.isEmpty)
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 44)
+        .fNavigationGlass(in: Capsule())
+    }
+
+    // MARK: Content
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "heart")
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundColor(T.ink3)
+            Text(tr("No favorite apps yet", "ماكو تطبيقات بالمفضلة بعد", "هیچ بەرنامەیەکی دڵخواز نییە"))
+                .font(T.sans(18, .bold))
+                .foregroundColor(T.ink)
+            Text(tr("Open an app and tap the heart to save it here.",
+                    "افتح التطبيق واضغط القلب حتى تحفظه هنا.",
+                    "بەرنامەکە بکەرەوە و دڵ دابگرە بۆ پاشەکەوتکردنی لێرە."))
+                .font(T.sans(14, .medium))
+                .foregroundColor(T.ink3)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+        .padding(.horizontal, 20)
+        .glassSurface(.card, cornerRadius: 26)
+        .padding(.horizontal, T.pad)
+    }
+
+    /// All favorites live in one rounded card, separated by hairlines.
+    private func listCard(_ apps: [RepoApp]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(apps.enumerated()), id: \.element.favoriteKey) { index, app in
+                favoriteRow(app, showsDivider: index < apps.count - 1)
+            }
+        }
+        .background(cardFill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, T.pad)
+    }
+
+    private func subtitle(for app: RepoApp) -> String {
+        var parts: [String] = []
+        if let v = app.version, !v.isEmpty { parts.append(v) }
+        if let d = app.localizedDescription?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty {
+            parts.append(d.replacingOccurrences(of: "\n", with: " "))
+        }
+        return parts.joined(separator: " • ")
+    }
+
+    private func detailLine(for app: RepoApp) -> String? {
+        let text = (app.category ?? app.developerName)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (text?.isEmpty == false) ? text : nil
+    }
+
+    private func favoriteRow(_ app: RepoApp, showsDivider: Bool) -> some View {
+        let isSelected = selection.contains(app.favoriteKey)
+        return HStack(spacing: 12) {
+            if isEditing {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 26, weight: .regular))
+                    .foregroundColor(isSelected ? tint : T.ink3)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+
+            CachedAppIcon(url: app.iconURL, size: 54, cornerRadius: 13)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(app.name)
+                    .font(T.sans(20, .bold))
+                    .foregroundColor(T.ink)
+                    .lineLimit(1)
+                let sub = subtitle(for: app)
+                if !sub.isEmpty {
+                    Text(sub)
+                        .font(T.sans(15, .medium))
+                        .foregroundColor(T.ink3)
+                        .lineLimit(1)
+                }
+                if let line = detailLine(for: app) {
+                    Text(line)
+                        .font(T.sans(13, .medium))
+                        .foregroundColor(T.ink3)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            installButton(app)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(isEditing && isSelected ? rowHighlight : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isEditing {
+                ForgeInteractionFeedback.playLightHaptic()
+                if isSelected { selection.remove(app.favoriteKey) } else { selection.insert(app.favoriteKey) }
+            } else {
+                selectedApp = app
+            }
+        }
+        .contextMenu {
+            if !isEditing {
                 Button(role: .destructive) {
                     favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
                     TopBannerCenter.shared.show(tr("Removed from Favorites", "تمت الإزالة من المفضلة"))
@@ -428,20 +723,20 @@ struct FavoritesView: View {
                           systemImage: "heart.slash")
                 }
             }
-
-            installButton(app)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(cardFill))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(cardStroke, lineWidth: 1))
+        .overlay(alignment: .bottom) {
+            if showsDivider {
+                Rectangle()
+                    .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+                    .frame(height: 1)
+                    .padding(.horizontal, 16)
+            }
+        }
     }
 
     private func installButton(_ app: RepoApp) -> some View {
         let isLoading = repositories.activeInstallID == app.id
-        let isArabic = AppLanguage.usesArabicScript(languageCode)
-        let isDisabled = app.downloadURL == nil ||
+        let isDisabled = isEditing || app.downloadURL == nil ||
             (repositories.activeInstallID != nil && repositories.activeInstallID != app.id)
         return Button {
             guard !isDisabled else { return }
@@ -456,19 +751,19 @@ struct FavoritesView: View {
         } label: {
             Group {
                 if isLoading {
-                    InstallLoadingAnimation(color: .white)
+                    InstallLoadingAnimation(color: tint)
                 } else {
-                    Text(isArabic ? "تثبيت" : "GET")
+                    Text(tr("Download", "تنزيل", "داگرتن"))
                         .font(T.sans(isArabic ? 18 : 16, .bold))
+                        .foregroundColor(tint)
                 }
             }
-            .foregroundColor(.white)
-            .frame(width: 70, height: 32)
-            .background(Color(red: 0.15, green: 0.35, blue: 0.93), in: Capsule())
+            .frame(width: 84, height: 34)
+            .background(buttonFill, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isDisabled)
-        .opacity(isDisabled ? 0.52 : 1)
+        .opacity(app.downloadURL == nil ? 0.52 : 1)
     }
 }
