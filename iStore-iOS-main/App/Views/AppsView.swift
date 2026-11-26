@@ -2,6 +2,8 @@ import SwiftUI
 /// Apps tab — a compact storefront for apps discovered from connected sources.
 struct AppsView: View {
     @EnvironmentObject private var repositories: RepositoryStore
+    @EnvironmentObject private var history: HistoryStore
+    @EnvironmentObject private var installer: InstallController
     @Environment(\.forgeTheme) private var T
     @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
@@ -9,6 +11,8 @@ struct AppsView: View {
     @AppStorage("settings.autoRefreshSources") private var autoRefresh = true
     @AppStorage("favorites.ids") private var favoritesRaw = ""
     @State private var selectedApp: RepoApp?
+    @State private var showSettings = false
+    @State private var showLibrary = false
     @State private var searchText = ""
     @State private var displayedApps: [RepoApp] = []
     @State private var didInitialRefresh = false
@@ -113,6 +117,18 @@ struct AppsView: View {
             .sheet(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
+            .sheet(isPresented: $showSettings) {
+                SettingsView(showsCloseButton: true)
+                    .liquidGlassSheet()
+            }
+            .sheet(isPresented: $showLibrary) {
+                LibraryView { record in
+                    installer.install(ipa: history.outputURL(for: record),
+                                      bundleId: record.bundleId,
+                                      version: record.version)
+                }
+                .liquidGlassSheet()
+            }
             .alert(
                 AppLanguage.usesArabicScript(languageCode) ? "تعذر تثبيت التطبيق" : "App Installation Failed",
                 isPresented: Binding(
@@ -148,12 +164,28 @@ struct AppsView: View {
 
     private var titleHeader: some View {
         let isArabic = AppLanguage.usesArabicScript(languageCode)
-        return Text(isArabic ? "التطبيقات" : "Apps")
+        let title = Text(isArabic ? "التطبيقات" : "Apps")
             .font(T.sans(40, .bold))
             .foregroundColor(T.ink)
+        let pill = TopActionPill(
+            onSettings: { showSettings = true },
+            onLibrary: { showLibrary = true }
+        )
+        return HStack(spacing: 12) {
+            // Arabic: pill on the left, title on the right. English: mirrored.
+            if isArabic {
+                pill
+                Spacer(minLength: 8)
+                title
+            } else {
+                title
+                Spacer(minLength: 8)
+                pill
+            }
+        }
             // Use the selected language as the source of truth. The parent
             // layout direction can be LTR while the app language is Arabic.
-            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, T.pad)
             .padding(.top, 24)
             .padding(.bottom, 16)
