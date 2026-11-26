@@ -1,212 +1,673 @@
 import SwiftUI
 import UIKit
 
-/// Sources tab — add AltStore-style repository URLs, browse their apps, and
-/// download an IPA. A finished download is handed to the Sign tab (via
-/// `RepositoryStore.pendingIPA`) so the user signs + installs exactly as today.
+/// A suggested source shown under "Your Sources" with a + button.
+/// Fill `all` with your own entries (name, subtitle, AltStore URL).
+struct FeaturedSource: Identifiable {
+    let id = UUID()
+    let name: String
+    let subtitleEN: String
+    let subtitleAR: String
+    let iconURL: URL?
+    let url: String
+
+    static let all: [FeaturedSource] = [
+        // FeaturedSource(name: "MySource",
+        //                subtitleEN: "See all apps from MySource",
+        //                subtitleAR: "عرض كل التطبيقات من MySource",
+        //                iconURL: nil,
+        //                url: "https://example.com/source.json"),
+    ]
+}
+
+/// Sources tab — repository list in the same storefront style as the Apps tab.
+/// Adding a source (and import / export) lives in `AddSourceSheet`.
 struct SourcesView: View {
     @EnvironmentObject private var store: RepositoryStore
     @Environment(\.forgeTheme) private var T
     @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
-    @State private var newRepoURL = ""
-    @State private var addError: String?
+    /// Called when "Your Sources" is tapped (switches to the Apps tab).
+    var onShowAllApps: () -> Void = {}
+
+    @State private var searchText = ""
     @State private var selectedRepo: Repository?
     @State private var repoPendingDeletion: Repository?
     @State private var showDeleteConfirmation = false
+    @State private var showAddSheet = false
+    @State private var showSettings = false
+    @State private var showLibrary = false
+    @FocusState private var searchFocused: Bool
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
+        AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
+    }
+
+    private var query: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredRepos: [Repository] {
+        guard !query.isEmpty else { return store.repositories }
+        return store.repositories.filter {
+            $0.name.localizedCaseInsensitiveContains(query) ||
+            $0.url.absoluteString.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var filteredFeatured: [FeaturedSource] {
+        let notAdded = FeaturedSource.all.filter { item in
+            !store.repositories.contains { $0.url.absoluteString == item.url }
+        }
+        guard !query.isEmpty else { return notAdded }
+        return notAdded.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        addSection
-                        if let addError {
-                            Text(addError)
-                                .font(T.mono(10))
-                                .foregroundColor(T.bad)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView {
+                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        if query.isEmpty {
+                            yourSourcesRow
+                        }
+                        ForEach(filteredFeatured) { featuredRow($0) }
+                        repositoriesHeader
+                        if filteredRepos.isEmpty {
+                            emptyState
+                        } else {
+                            ForEach(filteredRepos) { repoRow($0) }
+                        }
+                    } header: {
+                        VStack(spacing: 0) {
+                            titleHeader
+                            searchBar
                                 .padding(.horizontal, T.pad)
-                                .padding(.top, 12)
+                                .padding(.vertical, 8)
                         }
-                        reposSection
+                        .background(T.bg.opacity(T.isDark ? 0.90 : 0.94))
+                        .zIndex(2)
                     }
-                    .padding(.bottom, 40)
                 }
-                .scrollIndicators(.hidden)
-                .scrollContentBackground(.hidden)
-                .background { ForgeBackdrop() }
-                .navigationTitle("Sources")
-                .navigationBarTitleDisplayMode(.inline)
-                .sheet(item: $selectedRepo) { repo in
-                    RepoDetailSheet(repo: repo)
+                .padding(.bottom, 40)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+            .scrollContentBackground(.hidden)
+            .background { ForgeBackdrop() }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(item: $selectedRepo) { repo in
+                RepoDetailSheet(repo: repo)
+            }
+            .sheet(isPresented: $showAddSheet) {
+                AddSourceSheet()
+                    .liquidGlassSheet()
+            }
+            .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
+            .alert(
+                tr("Delete source?", "حذف المصدر؟", "سەرچاوە بسڕدرێتەوە؟"),
+                isPresented: $showDeleteConfirmation
+            ) {
+                Button(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"), role: .cancel) {
+                    repoPendingDeletion = nil
                 }
-                .alert(
-                    "Delete source?",
-                    isPresented: $showDeleteConfirmation
-                ) {
-                    Button("Cancel", role: .cancel) {
-                        repoPendingDeletion = nil
+                Button(tr("Delete", "حذف", "سڕینەوە"), role: .destructive) {
+                    if let repoPendingDeletion {
+                        store.remove(repoPendingDeletion)
                     }
-                    Button("Delete", role: .destructive) {
-                        if let repoPendingDeletion {
-                            store.remove(repoPendingDeletion)
-                        }
-                        self.repoPendingDeletion = nil
-                    }
-                } message: {
-                    Text("This source and its cached apps will be removed from the store.")
+                    self.repoPendingDeletion = nil
                 }
+            } message: {
+                Text(tr("This source and its cached apps will be removed from the store.",
+                        "سيتم حذف هذا المصدر وتطبيقاته المخزنة من المتجر.",
+                        "ئەم سەرچاوەیە و بەرنامە پاشەکەوتکراوەکانی لە فرۆشگا دەسڕدرێنەوە."))
             }
         }
-        .floatingGlassBackButton(action: { dismiss() })
+    }
+
+    // MARK: Header
+
+    private var titleHeader: some View {
+        let title = Text(tr("Sources", "المصادر", "سەرچاوەکان"))
+            .font(T.sans(40, .bold))
+            .foregroundColor(T.ink)
+        let plus = Button {
+            showAddSheet = true
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 44, height: 44)
+                .fNavigationGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
+        let pill = TopActionPill(
+            onSettings: { showSettings = true },
+            onLibrary: { showLibrary = true }
+        )
+        return HStack(spacing: 8) {
+            // Arabic: [+] [pill] … title (right). English: mirrored.
+            if isArabic {
+                plus
+                pill
+                Spacer(minLength: 8)
+                title
+            } else {
+                title
+                Spacer(minLength: 8)
+                pill
+                plus
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, T.pad)
+        .padding(.top, 24)
+        .padding(.bottom, 16)
+        .background {
+            LinearGradient(
+                colors: [
+                    T.bg.opacity(T.isDark ? 0.96 : 0.92),
+                    T.bg.opacity(T.isDark ? 0.68 : 0.56),
+                    .clear
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .blur(radius: 14)
+            .padding(.horizontal, -22)
+            .padding(.top, -12)
+            .padding(.bottom, -8)
+            .allowsHitTesting(false)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            if isArabic {
+                searchField
+                searchIcon
+            } else {
+                searchIcon
+                searchField
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 16)
+        .frame(height: 46)
+        .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93)))
+        .overlay(
+            Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
+        )
+        .contentShape(Capsule())
+    }
+
+    private var searchIcon: some View {
+        Button {
+            searchFocused = false
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var searchField: some View {
+        ZStack(alignment: isArabic ? .trailing : .leading) {
+            if searchText.isEmpty {
+                Text(tr("Search", "بحث", "گەڕان"))
+                    .font(T.sans(18, .bold))
+                    .foregroundColor(T.isDark ? .white.opacity(0.48) : .black.opacity(0.35))
+                    .allowsHitTesting(false)
+            }
+            TextField("", text: $searchText)
+                .font(T.sans(18, .bold))
+                .foregroundColor(T.ink)
+                .multilineTextAlignment(isArabic ? .trailing : .leading)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($searchFocused)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Rows
+
+    private var yourSourcesRow: some View {
+        sourceRowShell(
+            icon: AnyView(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(Color.gray.opacity(0.55))
+                    .frame(width: 54, height: 54)
+                    .overlay {
+                        Image(systemName: "globe")
+                            .font(.system(size: 28, weight: .regular))
+                            .foregroundColor(.white.opacity(0.9))
+                    }
+            ),
+            title: tr("Your Sources", "مصادرك", "سەرچاوەکانت"),
+            subtitle: tr("View all apps from your sources",
+                         "عرض جميع التطبيقات من مصادرك",
+                         "پیشاندانی هەموو بەرنامەکان لە سەرچاوەکانت"),
+            showsPlus: false,
+            onPlus: {},
+            action: {
+                onShowAllApps()
+                dismiss() // no-op in the tab, closes the sheet opened from Sign
+            }
+        )
+    }
+
+    private func featuredRow(_ item: FeaturedSource) -> some View {
+        sourceRowShell(
+            icon: AnyView(CachedAppIcon(url: item.iconURL, size: 54, cornerRadius: 13)),
+            title: item.name,
+            subtitle: isArabic ? item.subtitleAR : item.subtitleEN,
+            showsPlus: true,
+            onPlus: { addFeatured(item) },
+            action: { addFeatured(item) }
+        )
+    }
+
+    private func repoRow(_ repo: Repository) -> some View {
+        let iconURL = store.catalog[repo.id]?.iconURL
+        return sourceRowShell(
+            icon: AnyView(CachedAppIcon(url: iconURL, size: 54, cornerRadius: 13)),
+            title: repo.name,
+            subtitle: tr("See all apps from \(repo.name)",
+                         "عرض كل التطبيقات من \(repo.name)",
+                         "پیشاندانی هەموو بەرنامەکان لە \(repo.name)"),
+            showsPlus: false,
+            onPlus: {},
+            action: { selectedRepo = repo }
+        )
+        .contextMenu {
+            Button(role: .destructive) {
+                repoPendingDeletion = repo
+                showDeleteConfirmation = true
+            } label: {
+                Label(tr("Delete", "حذف", "سڕینەوە"), systemImage: "trash")
+            }
+        }
+    }
+
+    private func sourceRowShell(
+        icon: AnyView,
+        title: String,
+        subtitle: String,
+        showsPlus: Bool,
+        onPlus: @escaping () -> Void,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 14) {
+            Button(action: action) {
+                HStack(spacing: 14) {
+                    icon
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(T.sans(20, .bold))
+                            .foregroundColor(T.ink)
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(T.sans(16, .medium))
+                            .foregroundColor(T.ink3)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(T.ink3)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showsPlus {
+                Button(action: onPlus) {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 30, weight: .regular))
+                        .foregroundColor(T.ink3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
+            }
+        }
+        .padding(.horizontal, 13 + T.pad)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+                .frame(height: 1)
+                .padding(.leading, 13 + T.pad + 54 + 11)
+                .padding(.trailing, T.pad)
+        }
+    }
+
+    private var repositoriesHeader: some View {
+        HStack {
+            Text(tr("Repositories", "المستودعات", "کۆگاکان"))
+                .font(T.sans(30, .bold))
+                .foregroundColor(T.ink)
+            Spacer()
+            Text("\(store.repositories.count)")
+                .font(T.sans(16, .semibold))
+                .foregroundColor(T.ink3)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 36, minHeight: 30)
+                .background(Capsule().fill(T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07)))
+        }
+        .padding(.horizontal, T.pad)
+        .padding(.top, 28)
+        .padding(.bottom, 8)
+    }
+
+    private var emptyState: some View {
+        Text(tr("Tap + to add a source.",
+                "اضغط + لإضافة مصدر.",
+                "بۆ زیادکردنی سەرچاوە + دابگرە."))
+            .font(T.sans(15, .medium))
+            .foregroundColor(T.ink3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, T.pad)
+            .padding(.top, 12)
+    }
+
+    private func addFeatured(_ item: FeaturedSource) {
+        switch store.add(urlString: item.url) {
+        case .success(let repo):
+            Task { await store.refresh(repo) }
+            TopBannerCenter.shared.show(tr("Source added", "تمت إضافة المصدر", "سەرچاوە زیادکرا"))
+        case .failure(let failure):
+            TopBannerCenter.shared.show(failure.errorDescription ?? "")
+        }
+    }
+}
+
+// MARK: - Add source sheet
+
+/// "Add Source" sheet: URL field + Save, plus Import / Export of the source list.
+struct AddSourceSheet: View {
+    @EnvironmentObject private var store: RepositoryStore
+    @Environment(\.forgeTheme) private var T
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    @State private var urlText = ""
+    @State private var errorText: String?
+    @State private var showImporter = false
+    @State private var exportFile: ExportFile?
+    @FocusState private var fieldFocused: Bool
+
+    private let peach = Color(hex: "F4B8A0")
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+    private var isEmpty: Bool { urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
+        AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
     }
 
     private var cardFill: Color {
-        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(white: 0.94)
+        T.isDark ? Color(red: 0.17, green: 0.17, blue: 0.18) : Color(white: 0.93)
     }
 
-    private var cardStroke: Color {
-        T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(tr("Source URL", "رابط المصدر", "بەستەری سەرچاوە"))
+                        .font(T.sans(26, .bold))
+                        .foregroundColor(T.ink)
+                        .padding(.horizontal, 6)
+                        .padding(.top, 14)
+
+                    urlField
+
+                    if let errorText {
+                        Text(errorText)
+                            .font(T.sans(14, .medium))
+                            .foregroundColor(T.bad)
+                            .padding(.horizontal, 6)
+                    }
+
+                    footnote(tr("The only supported repositories are AltStore repositories.",
+                                "المستودعات المدعومة الوحيدة هي مستودعات AltStore.",
+                                "تەنها کۆگاکانی AltStore پشتگیری دەکرێن."))
+
+                    actionsCard
+                        .padding(.top, 14)
+
+                    footnote(tr("Import is supported from KravaSign/MapleSign and ESign.",
+                                "يدعم الاستيراد من KravaSign/MapleSign و ESign.",
+                                "هاوردەکردن لە KravaSign/MapleSign و ESign پشتگیری دەکرێت."))
+                }
+                .padding(.horizontal, T.pad)
+                .padding(.bottom, 40)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .background { ForgeBackdrop() }
+        .sheet(isPresented: $showImporter) {
+            ForgeDocumentPicker(contentTypes: [.item], onPick: { urls in
+                showImporter = false
+                if let url = urls.first { importSources(from: url) }
+            }, onCancel: {
+                showImporter = false
+            })
+            .ignoresSafeArea()
+        }
+        .sheet(item: $exportFile) { file in
+            ShareSheet(items: [file.url])
+        }
     }
 
-    private var addSection: some View {
-        let isEmpty = newRepoURL.trimmingCharacters(in: .whitespaces).isEmpty
-        return VStack(spacing: 0) {
-            TextField(LocalizedStringKey("https://…"), text: $newRepoURL)
-                .textFieldStyle(.plain)
+    // MARK: Pieces
+
+    private var topBar: some View {
+        ZStack {
+            Text(tr("Add Source", "اضافة مصدر", "زیادکردنی سەرچاوە"))
+                .font(T.sans(20, .bold))
+                .foregroundColor(T.ink)
+
+            HStack {
+                if isArabic {
+                    saveButton
+                    Spacer()
+                    closeButton
+                } else {
+                    closeButton
+                    Spacer()
+                    saveButton
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 8)
+    }
+
+    private var closeButton: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 46, height: 46)
+                .fNavigationGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(tr("Close", "إغلاق", "داخستن"))
+    }
+
+    private var saveButton: some View {
+        Button(action: save) {
+            Text(tr("Save", "حفظ", "پاشەکەوتکردن"))
+                .font(T.sans(18, .bold))
+                .foregroundColor((T.isDark ? Color.white : Color.black).opacity(isEmpty ? 0.35 : 1))
+                .padding(.horizontal, 26)
+                .frame(height: 46)
+                .fNavigationGlass(in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(isEmpty)
+    }
+
+    private var urlField: some View {
+        ZStack(alignment: .leading) {
+            if urlText.isEmpty {
+                Text(tr("Enter source URL", "أدخل رابط المصدر", "بەستەری سەرچاوە بنووسە"))
+                    .font(T.sans(19, .medium))
+                    .foregroundColor(T.ink3)
+                    .allowsHitTesting(false)
+            }
+            TextField("", text: $urlText)
                 .font(T.sans(18, .semibold))
                 .foregroundColor(T.ink)
-                .multilineTextAlignment(.leading)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
-                .padding(.horizontal, 18)
-                .frame(height: 46)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(cardFill))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(cardStroke, lineWidth: 1))
-                .padding(.horizontal, T.pad)
-                .padding(.top, 20)
+                .focused($fieldFocused)
+                .onSubmit { if !isEmpty { save() } }
+                .onChange(of: urlText) { _ in errorText = nil }
+        }
+        .padding(.horizontal, 22)
+        .frame(height: 54)
+        .background(Capsule().fill(cardFill))
+    }
 
-            Button(action: add) {
-                Text(LocalizedStringKey("Save Source"))
-                    .font(T.sans(17, .bold))
-                    .foregroundColor(.white.opacity(isEmpty ? 0.45 : 1))
-                    .frame(width: 148, height: 42)
-                    .background(
-                        Capsule().fill(Color(red: 0.0, green: 0.35, blue: 0.85).opacity(isEmpty ? 0.30 : 1))
-                    )
-                    .contentShape(Capsule())
+    private var actionsCard: some View {
+        VStack(spacing: 0) {
+            actionRow(symbol: "square.and.arrow.down",
+                      title: tr("Import", "استيراد", "هاوردەکردن")) {
+                fieldFocused = false
+                showImporter = true
             }
-            .buttonStyle(GlassTactileButtonStyle())
-            .disabled(isEmpty)
-            .padding(.top, 14)
-        }
-    }
-
-    private var sectionTitle: some View {
-        HStack(spacing: 14) {
-            Rectangle().fill(cardStroke).frame(height: 1)
-            Text(LocalizedStringKey("Repositories"))
-                .font(T.sans(22, .bold))
-                .foregroundColor(T.ink)
-                .fixedSize()
-            Rectangle().fill(cardStroke).frame(height: 1)
-        }
-        .padding(.horizontal, T.pad)
-        .padding(.top, 26)
-        .padding(.bottom, 14)
-    }
-
-    @ViewBuilder
-    private var reposSection: some View {
-        if store.repositories.isEmpty {
-            emptyState
-        } else {
-            VStack(spacing: 0) {
-                sectionTitle
-                VStack(spacing: 9) {
-                    ForEach(store.repositories) { repo in
-                        repoRow(repo)
-                    }
-                }
-                .padding(.horizontal, T.pad)
+            Rectangle()
+                .fill(T.rule)
+                .frame(height: 1)
+                .padding(.leading, 22 + 30 + 14)
+            actionRow(symbol: "doc.on.doc",
+                      title: tr("Export", "تصدير", "هەناردەکردن")) {
+                fieldFocused = false
+                exportSources()
             }
         }
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(cardFill))
     }
 
-    private var emptyState: some View {
-        VStack(spacing: T.gap) {
-            Image(systemName: "square.stack.3d.up")
-                .font(.system(size: 20))
-                .foregroundColor(T.ink3)
-            Text("No repositories yet")
-                .font(T.sans(15))
-                .foregroundColor(T.ink)
-            MonoText(text: "Add a source URL to browse and download apps.", size: 10, color: T.ink3)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-        .padding(.horizontal, T.pad)
-        .fGlass(cornerRadius: 16)
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(T.rule, lineWidth: AppStroke.hairline)
-        }
-        .padding(.horizontal, T.pad)
-        .padding(.top, 24)
-    }
-
-    private func repoRow(_ repo: Repository) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                selectedRepo = repo
-            } label: {
-                Text(repo.name)
-                    .font(T.sans(20, .bold))
-                    .foregroundColor(T.ink)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
+    private func actionRow(symbol: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 27, weight: .regular))
+                    .foregroundColor(peach)
+                    .frame(width: 30)
+                Text(title)
+                    .font(T.sans(22, .semibold))
+                    .foregroundColor(peach)
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-
-            Button {
-                repoPendingDeletion = repo
-                showDeleteConfirmation = true
-            } label: {
-                Text(LocalizedStringKey("Delete"))
-                    .font(T.sans(17, .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .foregroundColor(.white)
-                    .frame(width: 82, height: 32)
-                    .background(Capsule().fill(Color(red: 1.0, green: 0.26, blue: 0.30)))
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(GlassTactileButtonStyle())
-            .accessibilityLabel(LocalizedStringKey("Delete"))
+            .padding(.horizontal, 22)
+            .frame(height: 72)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 18)
-        .frame(height: 52)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(cardFill))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(cardStroke, lineWidth: 1))
+        .buttonStyle(.plain)
     }
 
-    private func add() {
-        switch store.add(urlString: newRepoURL) {
+    private func footnote(_ text: String) -> some View {
+        Text(text)
+            .font(T.sans(15, .medium))
+            .foregroundColor(T.ink3)
+            .padding(.horizontal, 6)
+    }
+
+    // MARK: Actions
+
+    private func save() {
+        switch store.add(urlString: urlText) {
         case .success(let repo):
-            newRepoURL = ""
-            addError = nil
             Task { await store.refresh(repo) }
+            dismiss()
         case .failure(let failure):
-            addError = failure.errorDescription
+            errorText = failure.errorDescription
         }
     }
+
+    /// Pulls every http(s) link out of the chosen file (works for the JSON /
+    /// text exports of ESign, KravaSign, MapleSign and this app) and adds them.
+    private func importSources(from fileURL: URL) {
+        guard let data = try? Data(contentsOf: fileURL),
+              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+        else {
+            TopBannerCenter.shared.show(tr("Could not read the file", "تعذرت قراءة الملف", "فایلەکە نەخوێندرایەوە"))
+            return
+        }
+        let skipped: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "ico", "ipa"]
+        var found: [String] = []
+        if let regex = try? NSRegularExpression(pattern: "https?://[^\\s\"'<>\\\\),\\]\\}]+") {
+            let range = NSRange(text.startIndex..., in: text)
+            for match in regex.matches(in: text, range: range) {
+                guard let r = Range(match.range, in: text) else { continue }
+                let link = String(text[r])
+                let ext = URL(string: link)?.pathExtension.lowercased() ?? ""
+                if skipped.contains(ext) { continue }
+                if !found.contains(link) { found.append(link) }
+            }
+        }
+        var added = 0
+        for link in found {
+            if case .success(let repo) = store.add(urlString: link) {
+                added += 1
+                Task { await store.refresh(repo) }
+            }
+        }
+        TopBannerCenter.shared.show(
+            added > 0
+                ? tr("Imported \(added) sources", "تم استيراد \(added) مصدر", "\(added) سەرچاوە هاوردە کرا")
+                : tr("No new sources found", "لم يتم العثور على مصادر جديدة", "هیچ سەرچاوەیەکی نوێ نەدۆزرایەوە")
+        )
+        if added > 0 { dismiss() }
+    }
+
+    private func exportSources() {
+        guard !store.repositories.isEmpty else {
+            TopBannerCenter.shared.show(tr("No sources to export", "لا توجد مصادر للتصدير", "هیچ سەرچاوەیەک نییە بۆ هەناردەکردن"))
+            return
+        }
+        let payload: [String: Any] = [
+            "sources": store.repositories.map { ["name": $0.name, "url": $0.url.absoluteString] }
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload,
+                                                     options: [.prettyPrinted, .sortedKeys]) else { return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("istore-sources.json")
+        do {
+            try data.write(to: file, options: .atomic)
+            exportFile = ExportFile(url: file)
+        } catch {
+            TopBannerCenter.shared.show(tr("Export failed", "فشل التصدير", "هەناردەکردن سەرنەکەوت"))
+        }
+    }
+}
+
+private struct ExportFile: Identifiable {
+    let id = UUID()
+    let url: URL
 }
 
 // MARK: - Repo detail (apps list)
