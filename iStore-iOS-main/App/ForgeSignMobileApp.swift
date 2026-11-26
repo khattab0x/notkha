@@ -125,6 +125,10 @@ private struct ForgeRootView: View {
     @EnvironmentObject private var repositories: RepositoryStore
     @State private var tab = 0
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
+    @AppStorage("favorites.ids") private var favoritesRaw = ""
+
+    /// The Favorites tab only exists while at least one app is favorited.
+    private var hasFavorites: Bool { !Favorites.ids(favoritesRaw).isEmpty }
 
     private var theme: ForgeTheme { colorScheme == .dark ? .dark : .light }
 
@@ -157,15 +161,17 @@ private struct ForgeRootView: View {
                 }
                 .tag(1)
 
-            FavoritesView(isRootTab: true)
-                .tabItem {
-                    Label {
-                        Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
-                    } icon: {
-                        Image(systemName: "heart.fill")
+            if hasFavorites {
+                FavoritesView(isRootTab: true)
+                    .tabItem {
+                        Label {
+                            Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
+                        } icon: {
+                            Image(systemName: "heart.fill")
+                        }
                     }
-                }
-                .tag(2)
+                    .tag(2)
+            }
 
             SettingsView()
                 .tabItem {
@@ -186,6 +192,14 @@ private struct ForgeRootView: View {
                     }
                 }
                 .tag(4)
+        }
+        .onChange(of: favoritesRaw) { _ in
+            // Last favorite removed while on the Favorites tab → go back to Apps.
+            if !hasFavorites && tab == 2 {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
+                    tab = 0
+                }
+            }
         }
         .tint(Color(hex: "FF3B30"))
         .forgeTheme(theme)
