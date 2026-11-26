@@ -173,16 +173,6 @@ private struct ForgeRootView: View {
                     .tag(2)
             }
 
-            SettingsView()
-                .tabItem {
-                    Label {
-                        Text("Settings")
-                    } icon: {
-                        Image("TabSettings")
-                    }
-                }
-                .tag(3)
-
             AboutView()
                 .tabItem {
                     Label {
