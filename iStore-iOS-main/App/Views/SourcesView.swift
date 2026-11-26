@@ -678,7 +678,8 @@ private struct ExportFile: Identifiable {
 
 // MARK: - Repo detail (apps list)
 
-/// Sheet listing one repository's apps with a per-app download ("Get") action.
+/// Sheet listing one repository's apps: title, search, filter menu (Default /
+/// Name / Date), "..." menu, and a per-app download action.
 struct RepoDetailSheet: View {
     let repo: Repository
 
@@ -687,26 +688,107 @@ struct RepoDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
+    private enum SortMode: String, CaseIterable {
+        case standard, name, date
+    }
+
+    private struct DateGroup: Identifiable {
+        let id: String
+        let day: Date?
+        let apps: [RepoApp]
+    }
+
     @State private var selectedApp: RepoApp?
+    @State private var searchText = ""
+    @State private var sortMode: SortMode = .standard
+    @FocusState private var searchFocused: Bool
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
+        AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
+    }
+
+    private var query: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: Data
+
+    private var allApps: [RepoApp] {
+        store.catalog[repo.id]?.apps ?? []
+    }
+
+    private var filteredApps: [RepoApp] {
+        guard !query.isEmpty else { return allApps }
+        return allApps.filter {
+            $0.name.localizedCaseInsensitiveContains(query) ||
+            $0.bundleIdentifier.localizedCaseInsensitiveContains(query) ||
+            ($0.developerName ?? "").localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var sortedByName: [RepoApp] {
+        filteredApps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Newest first, grouped by day (same order as the reference screenshot).
+    /// Apps without a date go in a last group. Flip `newestFirst` to reverse.
+    private var dateGroups: [DateGroup] {
+        let newestFirst = true
+        let calendar = Calendar.current
+        let dated = filteredApps.compactMap { app -> (Date, RepoApp)? in
+            guard let d = app.updatedDate else { return nil }
+            return (d, app)
+        }
+        let undated = filteredApps.filter { $0.updatedDate == nil }
+
+        let grouped = Dictionary(grouping: dated) { calendar.startOfDay(for: $0.0) }
+        let days = grouped.keys.sorted { newestFirst ? $0 > $1 : $0 < $1 }
+        var groups: [DateGroup] = days.map { day in
+            let apps = (grouped[day] ?? [])
+                .sorted { newestFirst ? $0.0 > $1.0 : $0.0 < $1.0 }
+                .map(\.1)
+            return DateGroup(id: "\(day.timeIntervalSince1970)", day: day, apps: apps)
+        }
+        if !undated.isEmpty {
+            groups.append(DateGroup(id: "undated", day: nil, apps: undated))
+        }
+        return groups
+    }
+
+    private func dateTitle(_ day: Date?) -> String {
+        guard let day else { return tr("Unknown date", "تاريخ غير معروف", "بەروار نەزانراوە") }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: isArabic ? "ar" : "en_US")
+        formatter.dateFormat = "MMMM d, yyyy"
+        return formatter.string(from: day)
+    }
+
+    // MARK: Body
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        content
-                    }
-                    .padding(.bottom, 30)
+            ScrollView {
+                VStack(spacing: 0) {
+                    titleHeader
+                    searchBar
+                        .padding(.horizontal, T.pad)
+                        .padding(.bottom, 10)
+                    content
                 }
-                .scrollIndicators(.hidden)
-                .scrollContentBackground(.hidden)
-                .background { ForgeBackdrop() }
-                .navigationTitle(repo.name)
-                .navigationBarTitleDisplayMode(.inline)
-                .refreshable { await store.refresh(repo) }
-                .sheet(item: $selectedApp) { app in
-                    RepoAppDetailSheet(app: app)
-                }
+                .padding(.top, 70)
+                .padding(.bottom, 40)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+            .scrollContentBackground(.hidden)
+            .background { ForgeBackdrop() }
+            .overlay(alignment: .top) { topButtons }
+            .toolbar(.hidden, for: .navigationBar)
+            .refreshable { await store.refresh(repo) }
+            .sheet(item: $selectedApp) { app in
+                RepoAppDetailSheet(app: app)
             }
         }
         .floatingGlassBackButton(action: { dismiss() })
@@ -714,19 +796,146 @@ struct RepoDetailSheet: View {
         .task { if store.catalog[repo.id] == nil { await store.refresh(repo) } }
     }
 
+    // MARK: Header pieces
+
+    /// Filter button on the left, "..." button next to the back button on the
+    /// right. The back button itself is added by `floatingGlassBackButton`.
+    private var topButtons: some View {
+        HStack {
+            filterMenu
+            Spacer()
+            moreMenu
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 12 + 64 + 8)
+        .padding(.top, 12)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            Section(tr("Filter by", "تصفية حسب", "فلتەر بە پێی")) {
+                Picker(selection: $sortMode) {
+                    Text(tr("Default", "افتراضي", "بنەڕەتی")).tag(SortMode.standard)
+                    Text(tr("Name", "الاسم", "ناو")).tag(SortMode.name)
+                    Text(tr("Date", "التاريخ", "بەروار")).tag(SortMode.date)
+                } label: {
+                    EmptyView()
+                }
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.system(size: 19, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 48, height: 48)
+                .fNavigationGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .accessibilityLabel(tr("Filter", "تصفية", "فلتەر"))
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                Task { await store.refresh(repo) }
+            } label: {
+                Label(tr("Refresh", "تحديث", "نوێکردنەوە"), systemImage: "arrow.clockwise")
+            }
+            Button {
+                UIPasteboard.general.string = repo.url.absoluteString
+                TopBannerCenter.shared.show(tr("Link copied", "تم نسخ الرابط", "بەستەر کۆپی کرا"))
+            } label: {
+                Label(tr("Copy source link", "نسخ رابط المصدر", "کۆپیکردنی بەستەری سەرچاوە"),
+                      systemImage: "doc.on.doc")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 19, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 48, height: 48)
+                .fNavigationGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .accessibilityLabel(tr("More", "المزيد", "زیاتر"))
+    }
+
+    private var titleHeader: some View {
+        Text(repo.name)
+            .font(T.sans(40, .bold))
+            .foregroundColor(T.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            .padding(.horizontal, T.pad)
+            .padding(.top, 8)
+            .padding(.bottom, 14)
+            .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            if isArabic {
+                searchField
+                searchIcon
+            } else {
+                searchIcon
+                searchField
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 16)
+        .frame(height: 46)
+        .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93)))
+        .overlay(
+            Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
+        )
+        .contentShape(Capsule())
+    }
+
+    private var searchIcon: some View {
+        Button {
+            searchFocused = false
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var searchField: some View {
+        ZStack(alignment: isArabic ? .trailing : .leading) {
+            if searchText.isEmpty {
+                Text(tr("Search", "بحث", "گەڕان"))
+                    .font(T.sans(18, .bold))
+                    .foregroundColor(T.isDark ? .white.opacity(0.48) : .black.opacity(0.35))
+                    .allowsHitTesting(false)
+            }
+            TextField("", text: $searchText)
+                .font(T.sans(18, .bold))
+                .foregroundColor(T.ink)
+                .multilineTextAlignment(isArabic ? .trailing : .leading)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($searchFocused)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Content
+
     @ViewBuilder
     private var content: some View {
-        if let source = store.catalog[repo.id] {
-            if source.apps.isEmpty {
-                message(icon: "tray", "This source has no apps.")
+        if store.catalog[repo.id] != nil {
+            if allApps.isEmpty {
+                message(icon: "tray", tr("This source has no apps.", "هذا المصدر لا يحتوي على تطبيقات.", "ئەم سەرچاوەیە بەرنامەی تێدا نییە."))
+            } else if filteredApps.isEmpty {
+                message(icon: "magnifyingglass", tr("No apps found.", "لا توجد تطبيقات.", "هیچ بەرنامەیەک نەدۆزرایەوە."))
             } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(source.apps) { app in
-                        appRow(app)
-                    }
-                }
-                .padding(.horizontal, T.pad)
-                .padding(.top, 8)
+                appsList
                 if let downloadError = store.downloadError {
                     Text(downloadError)
                         .font(T.mono(10))
@@ -741,6 +950,47 @@ struct RepoDetailSheet: View {
         } else if let error = store.fetchError[repo.id] {
             message(icon: "exclamationmark.triangle", error)
         }
+    }
+
+    @ViewBuilder
+    private var appsList: some View {
+        switch sortMode {
+        case .standard:
+            sectionHeader(countTitle)
+            LazyVStack(spacing: 0) {
+                ForEach(filteredApps) { appRow($0) }
+            }
+            .padding(.horizontal, T.pad)
+        case .name:
+            sectionHeader(countTitle)
+            LazyVStack(spacing: 0) {
+                ForEach(sortedByName) { appRow($0) }
+            }
+            .padding(.horizontal, T.pad)
+        case .date:
+            LazyVStack(spacing: 0) {
+                ForEach(dateGroups) { group in
+                    sectionHeader(dateTitle(group.day))
+                    ForEach(group.apps) { appRow($0) }
+                }
+            }
+            .padding(.horizontal, T.pad)
+        }
+    }
+
+    private var countTitle: String {
+        let n = filteredApps.count
+        return tr(n == 1 ? "1 App" : "\(n) Apps", "\(n) تطبيقات", "\(n) بەرنامە")
+    }
+
+    private func sectionHeader(_ text: String) -> some View {
+        Text(text)
+            .font(T.sans(22, .bold))
+            .foregroundColor(T.ink3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 13)
+            .padding(.top, 26)
+            .padding(.bottom, 4)
     }
 
     private var loadingState: some View {
@@ -776,6 +1026,22 @@ struct RepoDetailSheet: View {
         .padding(.top, 24)
     }
 
+    // MARK: Row
+
+    private func rowSubtitle(_ app: RepoApp) -> String {
+        let firstLine = (app.localizedDescription ?? "")
+            .split(whereSeparator: \.isNewline)
+            .first
+            .map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        let detail = !firstLine.isEmpty ? firstLine : (app.developerName ?? app.category ?? "")
+        let version = app.version ?? ""
+        switch (version.isEmpty, detail.isEmpty) {
+        case (false, false): return "\(version) \u{2022} \(detail)"
+        case (false, true): return version
+        default: return detail
+        }
+    }
+
     private func appRow(_ app: RepoApp) -> some View {
         HStack(spacing: 14) {
             Button {
@@ -783,12 +1049,21 @@ struct RepoDetailSheet: View {
             } label: {
                 HStack(spacing: 14) {
                     CachedAppIcon(url: app.iconURL, size: 54, cornerRadius: 13)
+                        .overlay(alignment: isArabic ? .bottomTrailing : .bottomLeading) {
+                            sourceBadge
+                        }
 
-                    Text(app.name)
-                        .font(T.sans(20, .bold))
-                        .foregroundColor(T.ink)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(app.name)
+                            .font(T.sans(20, .bold))
+                            .foregroundColor(T.ink)
+                            .lineLimit(1)
+                        Text(rowSubtitle(app))
+                            .font(T.sans(16, .medium))
+                            .foregroundColor(T.ink3)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -809,11 +1084,20 @@ struct RepoDetailSheet: View {
         }
     }
 
+    /// Small round source icon on the corner of every app icon.
+    private var sourceBadge: some View {
+        CachedAppIcon(url: store.catalog[repo.id]?.iconURL, size: 26, cornerRadius: 13)
+            .background(Circle().fill(Color.white))
+            .clipShape(Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1.5))
+            .offset(x: -6, y: 6)
+    }
+
     private func installButton(_ app: RepoApp) -> some View {
         let isLoading = store.activeInstallID == app.id
-        let isArabic = AppLanguage.usesArabicScript(languageCode)
         let isDisabled = app.downloadURL == nil ||
             (store.activeInstallID != nil && store.activeInstallID != app.id)
+        let blue = Color(red: 0.25, green: 0.52, blue: 1.0)
         return Button {
             guard !isDisabled else { return }
             ForgeInteractionFeedback.playLightHaptic()
@@ -827,15 +1111,18 @@ struct RepoDetailSheet: View {
         } label: {
             Group {
                 if isLoading {
-                    InstallLoadingAnimation(color: .white)
+                    InstallLoadingAnimation(color: blue)
                 } else {
-                    Text(isArabic ? "تثبيت" : "GET")
-                        .font(T.sans(isArabic ? 18 : 16, .bold))
+                    Text(tr("Download", "تنزيل", "داگرتن"))
+                        .font(T.sans(isArabic ? 21 : 17, .bold))
+                        .lineLimit(1)
                 }
             }
-            .foregroundColor(.white)
-            .frame(width: 70, height: 32)
-            .background(Color(red: 0.15, green: 0.35, blue: 0.93), in: Capsule())
+            .foregroundColor(blue)
+            .padding(.horizontal, 18)
+            .frame(minWidth: 86)
+            .frame(height: 40)
+            .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.92)))
             .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
