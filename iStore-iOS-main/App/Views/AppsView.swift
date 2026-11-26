@@ -2,8 +2,6 @@ import SwiftUI
 /// Apps tab — a compact storefront for apps discovered from connected sources.
 struct AppsView: View {
     @EnvironmentObject private var repositories: RepositoryStore
-    @EnvironmentObject private var history: HistoryStore
-    @EnvironmentObject private var installer: InstallController
     @Environment(\.forgeTheme) private var T
     @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
@@ -117,18 +115,7 @@ struct AppsView: View {
             .sheet(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
-            .sheet(isPresented: $showSettings) {
-                SettingsView(showsCloseButton: true)
-                    .liquidGlassSheet()
-            }
-            .sheet(isPresented: $showLibrary) {
-                LibraryView { record in
-                    installer.install(ipa: history.outputURL(for: record),
-                                      bundleId: record.bundleId,
-                                      version: record.version)
-                }
-                .liquidGlassSheet()
-            }
+            .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
             .alert(
                 AppLanguage.usesArabicScript(languageCode) ? "تعذر تثبيت التطبيق" : "App Installation Failed",
                 isPresented: Binding(
