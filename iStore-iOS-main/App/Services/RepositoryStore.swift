@@ -56,24 +56,28 @@ struct RepoVersion: Codable, Equatable, Identifiable, Sendable {
     let version: String?
     let downloadURL: URL?
     let size: Int64?
+    /// Release date string as published by the source (ISO-8601 or yyyy-MM-dd).
+    let date: String?
 
     var id: String {
         "\(version ?? "")|\(downloadURL?.absoluteString ?? "")"
     }
 
-    init(version: String?, downloadURL: URL?, size: Int64?) {
+    init(version: String?, downloadURL: URL?, size: Int64?, date: String? = nil) {
         self.version = version
         self.downloadURL = downloadURL
         self.size = size
+        self.date = date
     }
 
-    private enum CodingKeys: String, CodingKey { case version, downloadURL, size }
+    private enum CodingKeys: String, CodingKey { case version, downloadURL, size, date }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try? c.decodeIfPresent(String.self, forKey: .version)
         downloadURL = LenientDecode.url(c, .downloadURL)
         size = LenientDecode.int64(c, .size)
+        date = try? c.decodeIfPresent(String.self, forKey: .date)
     }
 }
 
@@ -92,13 +96,19 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
     let version: String?
     let downloadURL: URL?
     let size: Int64?
+    let versionDate: String?
     let versions: [RepoVersion]
 
     var id: String { bundleIdentifier.isEmpty ? name : bundleIdentifier }
 
+    /// When the current version was released, if the source says so.
+    var updatedDate: Date? {
+        RepoDateParser.parse(versions.first?.date ?? versionDate)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case name, bundleIdentifier, developerName, localizedDescription, category
-        case iconURL, urlSchemes, urlScheme, screenshotURLs, screenshots, version, downloadURL, size, versions
+        case iconURL, urlSchemes, urlScheme, screenshotURLs, screenshots, version, downloadURL, size, versions, versionDate
     }
 
     init(from decoder: Decoder) throws {
@@ -127,6 +137,7 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
         let flatVersion = try? c.decodeIfPresent(String.self, forKey: .version)
         let flatURL = LenientDecode.url(c, .downloadURL)
         let flatSize = LenientDecode.int64(c, .size)
+        let flatDate = try? c.decodeIfPresent(String.self, forKey: .versionDate)
         let decodedVersions = (try? c.decodeIfPresent([RepoVersion].self, forKey: .versions)) ?? []
         var uniqueVersions: [RepoVersion] = []
         var seenVersionIDs = Set<String>()
@@ -135,11 +146,12 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
         }
         let first = uniqueVersions.first
         versions = uniqueVersions.isEmpty && (flatVersion != nil || flatURL != nil || flatSize != nil)
-            ? [RepoVersion(version: flatVersion, downloadURL: flatURL, size: flatSize)]
+            ? [RepoVersion(version: flatVersion, downloadURL: flatURL, size: flatSize, date: flatDate)]
             : uniqueVersions
         version = flatVersion ?? first?.version
         downloadURL = flatURL ?? first?.downloadURL
         size = flatSize ?? first?.size
+        versionDate = flatDate ?? first?.date
     }
 
     func encode(to encoder: Encoder) throws {
@@ -155,6 +167,7 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
         try c.encodeIfPresent(version, forKey: .version)
         try c.encodeIfPresent(downloadURL?.absoluteString, forKey: .downloadURL)
         try c.encodeIfPresent(size, forKey: .size)
+        try c.encodeIfPresent(versionDate, forKey: .versionDate)
         try c.encode(versions, forKey: .versions)
     }
 }
@@ -654,3 +667,25 @@ extension RepoSource {
     }
 }
 #endif
+
+/// Parses the loosely formatted release dates found in AltStore-style feeds.
+enum RepoDateParser {
+    static func parse(_ raw: String?) -> Date? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = iso.date(from: raw) { return d }
+        iso.formatOptions = [.withInternetDateTime]
+        if let d = iso.date(from: raw) { return d }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "yyyy/MM/dd", "MM/dd/yyyy"] {
+            formatter.dateFormat = format
+            if let d = formatter.date(from: raw) { return d }
+        }
+        return nil
+    }
+}
