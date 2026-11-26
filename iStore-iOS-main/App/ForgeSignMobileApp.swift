@@ -116,13 +116,15 @@ struct ForgeSignMobileApp: App {
     }
 }
 
-/// Root: Apps + Sign + About tabs, theme injection + Dynamic Type cap.
+/// Root: Apps + Sources + Favorites + About tabs, theme injection + Dynamic Type cap.
+/// Signing lives in the full-screen Library, hosted by `ContentView`.
 /// The ambient glass backdrop is mounted inside each tab's NavigationStack.
 private struct ForgeRootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var installer: InstallController
     @EnvironmentObject private var repositories: RepositoryStore
+    @StateObject private var libraryRouter = LibraryRouter()
     @State private var tab = 0
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
     @AppStorage("favorites.ids") private var favoritesRaw = ""
@@ -132,7 +134,7 @@ private struct ForgeRootView: View {
 
     private var theme: ForgeTheme { colorScheme == .dark ? .dark : .light }
 
-    var body: some View {
+    private var tabs: some View {
         TabView(selection: Binding(
             get: { tab },
             set: { newValue in
@@ -165,16 +167,6 @@ private struct ForgeRootView: View {
                 }
                 .tag(5)
 
-            ContentView()
-                .tabItem {
-                    Label {
-                        Text("Sign")
-                    } icon: {
-                        Image("TabSign")
-                    }
-                }
-                .tag(1)
-
             if hasFavorites {
                 FavoritesView(isRootTab: true)
                     .tabItem {
@@ -205,9 +197,18 @@ private struct ForgeRootView: View {
                 }
             }
         }
+    }
+
+    var body: some View {
+        ZStack {
+            tabs
+            // Invisible host: keeps the GET / signing engine alive and presents
+            // the Library when the top "grid" button is tapped.
+            ContentView()
+        }
+        .environmentObject(libraryRouter)
         .tint(Color(hex: "FF3B30"))
         .forgeTheme(theme)
         .forgeScaledType()
     }
-
 }
