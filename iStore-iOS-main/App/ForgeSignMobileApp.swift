@@ -124,6 +124,7 @@ private struct ForgeRootView: View {
     @EnvironmentObject private var installer: InstallController
     @EnvironmentObject private var repositories: RepositoryStore
     @State private var tab = 0
+    @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
 
     private var theme: ForgeTheme { colorScheme == .dark ? .dark : .light }
 
@@ -156,6 +157,16 @@ private struct ForgeRootView: View {
                 }
                 .tag(1)
 
+            FavoritesView(isRootTab: true)
+                .tabItem {
+                    Label {
+                        Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
+                    } icon: {
+                        Image(systemName: "heart.fill")
+                    }
+                }
+                .tag(2)
+
             SettingsView()
                 .tabItem {
                     Label {
@@ -164,7 +175,7 @@ private struct ForgeRootView: View {
                         Image("TabSettings")
                     }
                 }
-                .tag(2)
+                .tag(3)
 
             AboutView()
                 .tabItem {
@@ -174,7 +185,7 @@ private struct ForgeRootView: View {
                         Image("TabAbout")
                     }
                 }
-                .tag(3)
+                .tag(4)
         }
         .tint(Color(hex: "FF3B30"))
         .forgeTheme(theme)
