@@ -96,14 +96,6 @@ struct SettingsView: View {
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface()
 
-                    NavigationLink {
-                        FavoritesView().toolbar(.hidden, for: .navigationBar)
-                    } label: {
-                        row(tr("Favorites", "مفضلتي", "دڵخوازەکانم"))
-                    }
-                    .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface()
-
                     VStack(spacing: 0) {
                         NavigationLink {
                             SourcesView().toolbar(.hidden, for: .navigationBar)
@@ -222,11 +214,13 @@ struct SettingsView: View {
 /// (same look as Sources / Library / Updates).
 struct ForgeScreen<Content: View>: View {
     let title: String
+    var showsBackButton: Bool = true
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
 
+    @ViewBuilder
     var body: some View {
-        NavigationStack {
+        let screen = NavigationStack {
             ScrollView {
                 content()
                     .padding(.top, 20)
@@ -238,7 +232,11 @@ struct ForgeScreen<Content: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
         }
-        .floatingGlassBackButton(action: { dismiss() })
+        if showsBackButton {
+            screen.floatingGlassBackButton(action: { dismiss() })
+        } else {
+            screen
+        }
     }
 }
 
@@ -339,6 +337,9 @@ struct AppSettingsView: View {
 // MARK: - Favorites
 
 struct FavoritesView: View {
+    /// true when shown as its own bottom tab (hides the back button).
+    var isRootTab: Bool = false
+
     @EnvironmentObject private var repositories: RepositoryStore
     @Environment(\.forgeTheme) private var T
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
@@ -367,7 +368,7 @@ struct FavoritesView: View {
     }
 
     var body: some View {
-        ForgeScreen(title: tr("Favorites", "مفضلتي", "دڵخوازەکانم")) {
+        ForgeScreen(title: tr("Favorites", "مفضلتي", "دڵخوازەکانم"), showsBackButton: !isRootTab) {
             VStack(spacing: 9) {
                 if favoriteApps.isEmpty {
                     VStack(spacing: 10) {
