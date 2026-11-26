@@ -104,7 +104,6 @@ struct SourcesView: View {
             }
             .sheet(isPresented: $showAddSheet) {
                 AddSourceSheet()
-                    .liquidGlassSheet()
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
             .alert(
@@ -422,24 +421,29 @@ struct AddSourceSheet: View {
         T.isDark ? Color(red: 0.17, green: 0.17, blue: 0.18) : Color(white: 0.93)
     }
 
+    /// Standard dark page-sheet gray (#1C1C1E) so the sheet matches the design.
+    private var sheetColor: Color {
+        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(white: 0.97)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             topBar
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(tr("Source URL", "رابط المصدر", "بەستەری سەرچاوە"))
-                        .font(T.sans(26, .bold))
+                        .font(T.sans(22, .bold))
                         .foregroundColor(T.ink)
-                        .padding(.horizontal, 6)
-                        .padding(.top, 14)
+                        .padding(.horizontal, 19)
+                        .padding(.top, 8)
 
                     urlField
 
                     if let errorText {
                         Text(errorText)
-                            .font(T.sans(14, .medium))
+                            .font(T.sans(12, .medium))
                             .foregroundColor(T.bad)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, 19)
                     }
 
                     footnote(tr("The only supported repositories are AltStore repositories.",
@@ -453,13 +457,14 @@ struct AddSourceSheet: View {
                                 "يدعم الاستيراد من KravaSign/MapleSign و ESign.",
                                 "هاوردەکردن لە KravaSign/MapleSign و ESign پشتگیری دەکرێت."))
                 }
-                .padding(.horizontal, T.pad)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
         }
-        .background { ForgeBackdrop() }
+        .background(sheetColor.ignoresSafeArea())
+        .presentationDragIndicator(.hidden)
         .sheet(isPresented: $showImporter) {
             ForgeDocumentPicker(contentTypes: [.item], onPick: { urls in
                 showImporter = false
@@ -479,7 +484,7 @@ struct AddSourceSheet: View {
     private var topBar: some View {
         ZStack {
             Text(tr("Add Source", "اضافة مصدر", "زیادکردنی سەرچاوە"))
-                .font(T.sans(20, .bold))
+                .font(T.sans(16, .bold))
                 .foregroundColor(T.ink)
 
             HStack {
@@ -497,15 +502,15 @@ struct AddSourceSheet: View {
         }
         .padding(.horizontal, 18)
         .padding(.top, 18)
-        .padding(.bottom, 8)
+        .padding(.bottom, 10)
     }
 
     private var closeButton: some View {
         Button { dismiss() } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 16, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 46, height: 46)
+                .frame(width: 40, height: 40)
                 .fNavigationGlass(in: Circle())
                 .contentShape(Circle())
         }
@@ -516,10 +521,10 @@ struct AddSourceSheet: View {
     private var saveButton: some View {
         Button(action: save) {
             Text(tr("Save", "حفظ", "پاشەکەوتکردن"))
-                .font(T.sans(18, .bold))
+                .font(T.sans(16, .bold))
                 .foregroundColor((T.isDark ? Color.white : Color.black).opacity(isEmpty ? 0.35 : 1))
-                .padding(.horizontal, 26)
-                .frame(height: 46)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
                 .fNavigationGlass(in: Capsule())
                 .contentShape(Capsule())
         }
@@ -531,12 +536,12 @@ struct AddSourceSheet: View {
         ZStack(alignment: .leading) {
             if urlText.isEmpty {
                 Text(tr("Enter source URL", "أدخل رابط المصدر", "بەستەری سەرچاوە بنووسە"))
-                    .font(T.sans(19, .medium))
+                    .font(T.sans(16, .medium))
                     .foregroundColor(T.ink3)
                     .allowsHitTesting(false)
             }
             TextField("", text: $urlText)
-                .font(T.sans(18, .semibold))
+                .font(T.sans(16, .semibold))
                 .foregroundColor(T.ink)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
@@ -546,8 +551,8 @@ struct AddSourceSheet: View {
                 .onSubmit { if !isEmpty { save() } }
                 .onChange(of: urlText) { _ in errorText = nil }
         }
-        .padding(.horizontal, 22)
-        .frame(height: 54)
+        .padding(.horizontal, 19)
+        .frame(height: 48)
         .background(Capsule().fill(cardFill))
     }
 
@@ -561,30 +566,31 @@ struct AddSourceSheet: View {
             Rectangle()
                 .fill(T.rule)
                 .frame(height: 1)
-                .padding(.leading, 22 + 30 + 14)
+                .padding(.leading, 20 + 22 + 12)
+                .padding(.trailing, 18)
             actionRow(symbol: "doc.on.doc",
                       title: tr("Export", "تصدير", "هەناردەکردن")) {
                 fieldFocused = false
                 exportSources()
             }
         }
-        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(cardFill))
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(cardFill))
     }
 
     private func actionRow(symbol: String, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 Image(systemName: symbol)
-                    .font(.system(size: 27, weight: .regular))
+                    .font(.system(size: 20, weight: .regular))
                     .foregroundColor(peach)
-                    .frame(width: 30)
+                    .frame(width: 22)
                 Text(title)
-                    .font(T.sans(22, .semibold))
+                    .font(T.sans(16, .semibold))
                     .foregroundColor(peach)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 22)
-            .frame(height: 72)
+            .padding(.horizontal, 20)
+            .frame(height: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -592,9 +598,9 @@ struct AddSourceSheet: View {
 
     private func footnote(_ text: String) -> some View {
         Text(text)
-            .font(T.sans(15, .medium))
+            .font(T.sans(12, .medium))
             .foregroundColor(T.ink3)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 19)
     }
 
     // MARK: Actions
