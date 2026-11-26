@@ -39,13 +39,12 @@ struct TopActionPill: View {
     }
 }
 
-/// Presents Settings and the App Library as sheets. Shared by every screen
-/// that shows `TopActionPill`.
+/// Presents Settings as a sheet and opens the full-screen Library through
+/// `LibraryRouter`. Shared by every screen that shows `TopActionPill`.
 private struct TopActionSheetsModifier: ViewModifier {
     @Binding var showSettings: Bool
     @Binding var showLibrary: Bool
-    @EnvironmentObject private var history: HistoryStore
-    @EnvironmentObject private var installer: InstallController
+    @EnvironmentObject private var router: LibraryRouter
 
     func body(content: Content) -> some View {
         content
@@ -53,13 +52,10 @@ private struct TopActionSheetsModifier: ViewModifier {
                 SettingsView(showsCloseButton: true)
                     .liquidGlassSheet()
             }
-            .sheet(isPresented: $showLibrary) {
-                LibraryView { record in
-                    installer.install(ipa: history.outputURL(for: record),
-                                      bundleId: record.bundleId,
-                                      version: record.version)
-                }
-                .liquidGlassSheet()
+            .onChange(of: showLibrary) { isShown in
+                guard isShown else { return }
+                showLibrary = false
+                router.isPresented = true
             }
     }
 }
