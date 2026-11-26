@@ -271,7 +271,7 @@ struct AppsView: View {
     }
 
     private func appRow(_ app: RepoApp) -> some View {
-        let isFavorite = Favorites.ids(favoritesRaw).contains(app.id)
+        let isFavorite = Favorites.ids(favoritesRaw).contains(app.favoriteKey)
         let isArabic = AppLanguage.usesArabicScript(languageCode)
         return HStack(spacing: 14) {
             Button {
@@ -293,7 +293,7 @@ struct AppsView: View {
                 // The heart button was removed from the row for a cleaner
                 // storefront look; favorites stay available on long press.
                 Button {
-                    favoritesRaw = Favorites.toggled(app.id, in: favoritesRaw)
+                    favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
                     TopBannerCenter.shared.show(isFavorite
                         ? (isArabic ? "تمت الإزالة من المفضلة" : "Removed from Favorites")
                         : (isArabic ? "تمت الإضافة إلى المفضلة" : "Added to Favorites"))
