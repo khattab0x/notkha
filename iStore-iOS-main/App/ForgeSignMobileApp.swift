@@ -151,6 +151,20 @@ private struct ForgeRootView: View {
                 }
                 .tag(0)
 
+            SourcesView(onShowAllApps: {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
+                    tab = 0
+                }
+            })
+                .tabItem {
+                    Label {
+                        Text("Sources")
+                    } icon: {
+                        Image(systemName: "globe")
+                    }
+                }
+                .tag(5)
+
             ContentView()
                 .tabItem {
                     Label {
