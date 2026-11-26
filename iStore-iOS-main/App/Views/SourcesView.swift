@@ -377,8 +377,8 @@ struct RepoDetailSheet: View {
     }
 }
 
-/// Detail inspector for a source app. Normal GET and the explicit second-copy
-/// action are kept separate so each button has one predictable meaning.
+/// Detail page for a source app: blurred hero, icon + title row, Download /
+/// Repeat buttons, size + version boxes, screenshots and description.
 struct RepoAppDetailSheet: View {
     let app: RepoApp
 
@@ -392,29 +392,32 @@ struct RepoAppDetailSheet: View {
     @State private var isRepeating = false
     @State private var showReinstallConfirmation = false
 
+    private let lavender = Color(red: 0.66, green: 0.57, blue: 0.86)
+
     var body: some View {
         NavigationStack {
             ZStack(alignment: .top) {
-                sheetBackground
+                flatSheetColor.ignoresSafeArea()
 
                 ScrollView {
                     VStack(spacing: 0) {
+                        hero
                         header
                         fullDivider
-                        actionButtons
-                        insetDivider
-                        infoPills
-                        favoriteButton
+                        infoBoxes
+                        fullDivider
                         if !app.screenshotURLs.isEmpty {
                             screenshotsSection
-                                .padding(.top, 24)
+                            fullDivider
                         }
+                        descriptionSection
                     }
-                    // Keep the content below the floating back control.
-                    .padding(.top, 150)
-                    .padding(.bottom, 30)
+                    .padding(.bottom, 40)
                 }
                 .scrollIndicators(.hidden)
+                .ignoresSafeArea(edges: .top)
+
+                topBar
             }
         }
         .floatingGlassBackButton(action: { dismiss() })
@@ -438,15 +441,64 @@ struct RepoAppDetailSheet: View {
     }
 
     private var flatSheetColor: Color {
-        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.118) : Color(red: 0.95, green: 0.95, blue: 0.97)
+        T.isDark ? Color.black : Color(red: 0.95, green: 0.95, blue: 0.97)
     }
 
-    /// Flat sheet with a soft blurred glow of the app icon fading in at the top.
-    private var sheetBackground: some View {
-        ZStack(alignment: .top) {
-            flatSheetColor.ignoresSafeArea()
+    private var primaryText: Color { T.isDark ? .white : .black }
+    private var secondaryText: Color { T.isDark ? .white.opacity(0.55) : .black.opacity(0.5) }
 
-            AsyncImage(url: app.iconURL) { phase in
+    // MARK: Top bar (share + favorite on the left, title in the middle)
+
+    private var topBar: some View {
+        let isFavorite = Favorites.ids(favoritesRaw).contains(app.favoriteKey)
+        return ZStack {
+            Text(app.name.isEmpty ? "Untitled" : app.name)
+                .font(T.sans(17, .bold))
+                .foregroundColor(primaryText)
+                .lineLimit(1)
+                .padding(.horizontal, 100)
+
+            HStack {
+                HStack(spacing: 18) {
+                    ShareLink(item: app.downloadURL?.absoluteString ?? app.name) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundColor(primaryText)
+                    }
+                    Button {
+                        ForgeInteractionFeedback.playLightHaptic()
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                            favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
+                        }
+                        TopBannerCenter.shared.show(isFavorite
+                            ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
+                            : localized("Added to Favorites", "تمت الإضافة إلى المفضلة"))
+                    } label: {
+                        Image(systemName: isFavorite ? "heart.fill" : "heart")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundColor(isFavorite ? Color.red : primaryText)
+                    }
+                    .accessibilityLabel(isFavorite
+                        ? localized("Remove from Favorites", "إزالة من المفضلة")
+                        : localized("Add to Favorites", "إضافة إلى المفضلة"))
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 48)
+                .background(Capsule().fill(T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)))
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 12)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
+    }
+
+    // MARK: Hero
+
+    private var hero: some View {
+        ZStack(alignment: .bottom) {
+            AsyncImage(url: app.screenshotURLs.first ?? app.iconURL) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().aspectRatio(contentMode: .fill)
@@ -456,101 +508,122 @@ struct RepoAppDetailSheet: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 300)
-            .blur(radius: 40)
-            .scaleEffect(1.3)
-            .opacity(0.55)
+            .blur(radius: 45)
+            .scaleEffect(1.4)
             .clipped()
-            .mask {
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-            }
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
+
+            LinearGradient(
+                colors: [flatSheetColor.opacity(0.0), flatSheetColor],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 140)
         }
+        .frame(height: 300)
+        .clipped()
+        .allowsHitTesting(false)
     }
 
+    // MARK: Header (icon on the leading edge, name + subtitle, buttons)
+
     private var header: some View {
-        VStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 14) {
             appIcon
 
-            Text(app.name.isEmpty ? "Untitled" : app.name)
-                .font(T.sans(26, .bold))
-                .foregroundColor(T.isDark ? .white : .black)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(app.name.isEmpty ? "Untitled" : app.name)
+                    .font(T.sans(26, .bold))
+                    .foregroundColor(primaryText)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let subtitle = subtitleText {
+                    Text(subtitle)
+                        .font(T.sans(17, .medium))
+                        .foregroundColor(secondaryText)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 10) {
+                    getButton
+                    repeatButton
+                }
+            }
+            .frame(height: 112)
         }
-        .padding(.horizontal, T.pad)
+        .padding(.horizontal, 22)
+        .padding(.top, -50)
         .padding(.bottom, 18)
+    }
+
+    private var subtitleText: String? {
+        if let category = app.category, !category.isEmpty { return category }
+        if let developer = app.developerName, !developer.isEmpty { return developer }
+        return nil
     }
 
     private var fullDivider: some View {
         Rectangle()
-            .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+            .fill(T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.10))
             .frame(height: 1)
             .padding(.horizontal, 22)
     }
 
-    private var insetDivider: some View {
-        Rectangle()
-            .fill(T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))
-            .frame(height: 1)
-            .padding(.horizontal, 38)
-            .padding(.top, 14)
+    // MARK: Info boxes
+
+    private var infoBoxes: some View {
+        HStack(spacing: 12) {
+            infoBox(
+                icon: "tag",
+                value: localizedDigits(app.version ?? "—"),
+                highlighted: true
+            )
+            infoBox(
+                icon: "archivebox",
+                value: localizedSizeValue,
+                highlighted: false
+            )
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
     }
 
-    private var actionButtons: some View {
+    private func infoBox(icon: String, value: String, highlighted: Bool) -> some View {
         HStack(spacing: 8) {
-            getButton
-            repeatButton
-        }
-        .padding(.horizontal, 56)
-        .padding(.top, 18)
-    }
-
-    private var favoriteButton: some View {
-        let isFavorite = Favorites.ids(favoritesRaw).contains(app.favoriteKey)
-        return Button {
-            ForgeInteractionFeedback.playLightHaptic()
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-                favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
-            }
-            TopBannerCenter.shared.show(isFavorite
-                ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
-                : localized("Added to Favorites", "تمت الإضافة إلى المفضلة"))
-        } label: {
-            Image(systemName: isFavorite ? "heart.fill" : "heart")
-                .font(.system(size: 30, weight: .regular))
-                .foregroundColor(isFavorite ? Color.red : (T.isDark ? .white : .black))
-                .frame(width: 64, height: 64)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(isFavorite
-            ? localized("Remove from Favorites", "إزالة من المفضلة")
-            : localized("Add to Favorites", "إضافة إلى المفضلة"))
-        .padding(.top, 14)
-    }
-
-    private var infoPills: some View {
-        HStack(alignment: .center, spacing: 12) {
-            infoPill(title: localized("Version", "الإصدار"), value: localizedDigits(app.version ?? "—"))
-            infoPill(title: localized("App Size", "حجم التطبيق"), value: localizedSizeValue)
+            Text(value)
+                .font(T.sans(17, .bold))
+                .foregroundColor(primaryText)
+                .lineLimit(1)
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .regular))
+                .foregroundColor(highlighted ? lavender : secondaryText)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 74)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
+        .frame(height: 54)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(highlighted
+                      ? lavender.opacity(0.14)
+                      : (T.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.06)))
+        )
     }
 
     private var localizedSizeValue: String {
         guard let size = app.size else { return "—" }
-        let megabytes = Double(size) / 1_000_000
-        let formatted = String(
-            format: "%.1f",
-            locale: Locale(identifier: "en_US_POSIX"),
-            megabytes
-        )
-        return localizedDigits(formatted)
+        let gigabytes = Double(size) / 1_000_000_000
+        let text: String
+        if gigabytes >= 1 {
+            text = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), gigabytes)
+                + localized(" GB", " غ.ب.")
+        } else {
+            let megabytes = Double(size) / 1_000_000
+            text = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), megabytes)
+                + localized(" MB", " م.ب.")
+        }
+        return localizedDigits(text)
     }
 
     private func localized(_ english: String, _ arabic: String) -> String {
@@ -567,8 +640,16 @@ struct RepoAppDetailSheet: View {
         })
     }
 
+    // MARK: Screenshots
+
     private var screenshotsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text(localized("Screenshots", "لقطات الشاشة"))
+                .font(T.sans(26, .bold))
+                .foregroundColor(primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 22)
+
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
                     ForEach(Array(app.screenshotURLs.enumerated()), id: \.offset) { _, url in
@@ -577,9 +658,10 @@ struct RepoAppDetailSheet: View {
                             case .success(let image):
                                 image
                                     .resizable()
-                                    .scaledToFill()
+                                    .scaledToFit()
                             case .failure:
                                 Color.gray.opacity(0.18)
+                                    .frame(width: 200)
                                     .overlay {
                                         Image(systemName: "photo")
                                             .foregroundColor(T.ink3)
@@ -587,30 +669,50 @@ struct RepoAppDetailSheet: View {
                             case .empty:
                                 ProgressView()
                                     .tint(T.ink3)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .frame(width: 200)
+                                    .frame(maxHeight: .infinity)
                                     .background(Color.gray.opacity(0.12))
                             @unknown default:
-                                Color.gray.opacity(0.18)
+                                Color.gray.opacity(0.18).frame(width: 200)
                             }
                         }
-                        .frame(width: 220, height: 390)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .frame(height: 300)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .stroke(T.rule, lineWidth: AppStroke.hairline)
                         }
                     }
                 }
-                .padding(.horizontal, T.pad)
+                .padding(.horizontal, 22)
             }
         }
-        .padding(.top, 6)
-        .padding(.bottom, 30)
+        .padding(.vertical, 18)
     }
 
-    private var installBlue: Color {
-        Color(red: 0.15, green: 0.35, blue: 0.93)
+    // MARK: Description
+
+    @ViewBuilder
+    private var descriptionSection: some View {
+        if let text = app.localizedDescription, !text.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(localized("Description", "الوصف"))
+                    .font(T.sans(26, .bold))
+                    .foregroundColor(primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(text)
+                    .font(T.sans(18, .regular))
+                    .foregroundColor(primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 18)
+        }
     }
+
+    // MARK: Buttons
 
     private var getButton: some View {
         let isInstalling = isDownloading || store.activeInstallID == app.id
@@ -624,7 +726,7 @@ struct RepoAppDetailSheet: View {
                 isDownloading = false
                 isRepeating = false
             } else {
-                // Install always means a normal installation. The second-copy path
+                // Download always means a normal installation. The second-copy path
                 // is intentionally available only through the Repeat button.
                 ForgeInteractionFeedback.playPressSound()
                 store.clearInstalled(app.id)
@@ -633,16 +735,18 @@ struct RepoAppDetailSheet: View {
         } label: {
             Group {
                 if isInstalling && !isRepeating {
-                    InstallLoadingAnimation(color: .white)
+                    InstallLoadingAnimation(color: lavender)
                 } else {
-                    Text(localized("Install", "تثبيت"))
-                        .font(T.sans(20, .bold))
+                    Text(localized("Download", "تنزيل"))
+                        .font(T.sans(19, .bold))
                 }
             }
-            .foregroundColor(.white)
+            .foregroundColor(lavender)
             .frame(maxWidth: .infinity)
             .frame(height: 46)
-            .background(installBlue, in: Capsule())
+            .background(
+                Capsule().fill(T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07))
+            )
             .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -660,25 +764,21 @@ struct RepoAppDetailSheet: View {
         } label: {
             Group {
                 if isRepeating {
-                    InstallLoadingAnimation(color: .white)
+                    InstallLoadingAnimation(color: .black)
                 } else {
                     Text(localized("Repeat", "تكرار"))
-                        .font(T.sans(20, .bold))
+                        .font(T.sans(19, .bold))
                 }
             }
-            .foregroundColor(.white)
+            .foregroundColor(Color.black.opacity(0.75))
             .frame(maxWidth: .infinity)
             .frame(height: 46)
-            .background(Color(red: 0.36, green: 0.71, blue: 0.40), in: Capsule())
+            .background(Capsule().fill(lavender))
             .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isBusy)
         .opacity(isBusy ? 0.48 : 1)
-    }
-
-    private var repeatGreen: Color {
-        Color(red: 0.18, green: 0.72, blue: 0.36)
     }
 
     private func startDownload(asAdditionalCopy: Bool = false) {
@@ -706,34 +806,12 @@ struct RepoAppDetailSheet: View {
                     .background(Color.white)
             }
         }
-        .frame(width: 94, height: 94)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .frame(width: 112, height: 112)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.8), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(Color.white.opacity(0.25), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.20), radius: 14, y: 8)
-    }
-
-    private func infoPill(title: String, value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(title)
-                .font(T.sans(10, .semibold))
-                .foregroundColor(T.isDark ? .white.opacity(0.72) : .black.opacity(0.62))
-            Text(value)
-                .font(T.sans(16, .bold))
-                .foregroundColor(T.isDark ? .white : .black)
-                .lineLimit(1)
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .frame(height: 52, alignment: .center)
-        .padding(.horizontal, 8)
-        .fClearGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: true)
-        .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(T.isDark ? Color.gray.opacity(0.24) : Color.gray.opacity(0.18))
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.25), radius: 14, y: 8)
     }
 }
