@@ -461,17 +461,13 @@ struct RepoAppDetailSheet: View {
                 .lineLimit(1)
                 .padding(.horizontal, 90)
 
-            DetailGlassGroup {
-              HStack {
-                HStack(spacing: 0) {
+            HStack {
+                HStack(spacing: 22) {
                     ShareLink(item: app.downloadURL?.absoluteString ?? app.name) {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundColor(primaryText)
-                            .frame(width: 28, height: 39)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                     Button {
                         ForgeInteractionFeedback.playLightHaptic()
                         withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
@@ -484,17 +480,14 @@ struct RepoAppDetailSheet: View {
                         Image(systemName: isFavorite ? "heart.fill" : "heart")
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundColor(isFavorite ? Color.red : primaryText)
-                            .frame(width: 28, height: 39)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                     .accessibilityLabel(isFavorite
                         ? localized("Remove from Favorites", "إزالة من المفضلة")
                         : localized("Add to Favorites", "إضافة إلى المفضلة"))
                 }
                 .padding(.horizontal, 9)
                 .frame(width: 77, height: 39)
-                .detailLiquidGlass(in: Capsule(), fallbackFill: chipFill)
+                .background { DetailGlassBackdrop(shape: Capsule(), fallbackFill: chipFill) }
 
                 Spacer(minLength: 0)
 
@@ -505,11 +498,11 @@ struct RepoAppDetailSheet: View {
                         .font(.system(size: 17, weight: .bold))
                         .foregroundColor(primaryText)
                         .frame(width: 39, height: 39)
-                        .detailLiquidGlass(in: Circle(), fallbackFill: chipFill)
+                        .background { DetailGlassBackdrop(shape: Circle(), fallbackFill: chipFill) }
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GlassTactileButtonStyle())
                 .accessibilityLabel("Back")
-              }
             }
             .padding(.horizontal, 18)
         }
@@ -916,42 +909,25 @@ struct ScreenshotViewer: View {
 }
 
 
-// MARK: - Liquid Glass helpers for the app-detail top bar
-// Native Liquid Glass on iOS 26+, ultra-thin material fallback before that.
-// Kept local so the app-wide `nativeLiquidGlassEnabled` gate is untouched.
+// MARK: - Liquid Glass backdrop for the app-detail top bar
+// Glass lives in a background layer that never takes touches, so the buttons
+// on top keep working. iOS 26+ = native Liquid Glass, older = ultra-thin material.
 
-private struct DetailLiquidGlassModifier<S: InsettableShape>: ViewModifier {
+private struct DetailGlassBackdrop<S: InsettableShape>: View {
     let shape: S
     let fallbackFill: Color
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *), !reduceTransparency {
-            content.glassEffect(.regular.interactive(), in: shape)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .background(fallbackFill, in: shape)
-                .overlay(shape.stroke(Color.white.opacity(0.12), lineWidth: 0.5))
-        }
-    }
-}
-
-private extension View {
-    func detailLiquidGlass<S: InsettableShape>(in shape: S, fallbackFill: Color) -> some View {
-        modifier(DetailLiquidGlassModifier(shape: shape, fallbackFill: fallbackFill))
-    }
-}
-
-private struct DetailGlassGroup<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-
     var body: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) { content() }
-        } else {
-            content()
+        Group {
+            if #available(iOS 26.0, *), !reduceTransparency {
+                Color.clear.glassEffect(.regular, in: shape)
+            } else {
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.fill(fallbackFill))
+                    .overlay(shape.stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+            }
         }
+        .allowsHitTesting(false)
     }
 }
