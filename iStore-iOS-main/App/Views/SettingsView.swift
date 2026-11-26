@@ -85,9 +85,12 @@ private extension View {
 // MARK: - Settings tab
 
 struct SettingsView: View {
+    /// true when presented as a sheet from the Apps tab (shows a close button).
+    var showsCloseButton: Bool = false
+
     @Environment(\.forgeTheme) private var T
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var history: HistoryStore
-    @EnvironmentObject private var install: InstallController
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
     @State private var showCleanConfirmation = false
@@ -148,17 +151,6 @@ struct SettingsView: View {
                         } label: {
                             row(tr("Updates", "التحديثات", "نوێکارییەکان"))
                         }
-                        divider
-                        NavigationLink {
-                            LibraryView { record in
-                                install.install(ipa: history.outputURL(for: record),
-                                                bundleId: record.bundleId,
-                                                version: record.version)
-                            }
-                            .toolbar(.hidden, for: .navigationBar)
-                        } label: {
-                            row(tr("App Library", "مكتبة التطبيقات", "کتێبخانە"))
-                        }
                     }
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface()
@@ -191,6 +183,21 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
+            .overlay {
+                if showsCloseButton {
+                    ZStack(alignment: .topTrailing) {
+                        Color.clear
+                        GlassBackButton(
+                            action: { dismiss() },
+                            symbolName: "xmark",
+                            mirrorsInRTL: false
+                        )
+                        .padding(.top, 12)
+                        .padding(.trailing, 12)
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+                }
+            }
             .alert(
                 tr("Delete app library?", "حذف مكتبة التطبيقات؟", "کتێبخانەی بەرنامەکان بسڕدرێتەوە؟"),
                 isPresented: $showCleanConfirmation
