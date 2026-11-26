@@ -5,6 +5,11 @@ import SwiftUI
 struct TopActionPill: View {
     let onSettings: () -> Void
     let onLibrary: () -> Void
+    /// Width of each of the two buttons, total height and icon size.
+    /// Defaults give the reference size (about 113 x 44 pt).
+    var buttonWidth: CGFloat = 52.5
+    var height: CGFloat = 44
+    var iconSize: CGFloat = 20
 
     @Environment(\.forgeTheme) private var T
 
@@ -14,7 +19,7 @@ struct TopActionPill: View {
             pillButton(symbol: "square.grid.2x2", label: "App Library", action: onLibrary)
         }
         .padding(.horizontal, 4)
-        .frame(height: 44)
+        .frame(height: height)
         .fNavigationGlass(in: Capsule())
         // Keep gear on the physical left and grid on the physical right in
         // every language.
@@ -24,9 +29,9 @@ struct TopActionPill: View {
     private func pillButton(symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.system(size: iconSize, weight: .semibold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 50, height: 44)
+                .frame(width: buttonWidth, height: height)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
