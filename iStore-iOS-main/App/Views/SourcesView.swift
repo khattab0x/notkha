@@ -70,6 +70,7 @@ struct SourcesView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    topButtonsRow
                     Section {
                         if query.isEmpty {
                             yourSourcesRow
@@ -129,15 +130,15 @@ struct SourcesView: View {
 
     // MARK: Header
 
-    private var titleHeader: some View {
-        let title = Text(tr("Sources", "المصادر", "سەرچاوەکان"))
-            .font(T.sans(40, .bold))
-            .foregroundColor(T.ink)
+    /// Top row: [+] on one side, Settings / App Library pill on the other.
+    /// It sits outside the pinned header so the buttons keep the real
+    /// Liquid Glass look and the bigger size from the reference.
+    private var topButtonsRow: some View {
         let plus = Button {
             showAddSheet = true
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .frame(width: 44, height: 44)
                 .fNavigationGlass(in: Circle())
@@ -150,40 +151,48 @@ struct SourcesView: View {
             onLibrary: { showLibrary = true }
         )
         return HStack(spacing: 8) {
-            // Arabic: [+] [pill] … title (right). English: mirrored.
+            // Arabic: [+] ........ [pill]. English: mirrored.
             if isArabic {
                 plus
-                pill
                 Spacer(minLength: 8)
-                title
+                pill
             } else {
-                title
-                Spacer(minLength: 8)
                 pill
+                Spacer(minLength: 8)
                 plus
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, T.pad)
-        .padding(.top, 24)
-        .padding(.bottom, 16)
-        .background {
-            LinearGradient(
-                colors: [
-                    T.bg.opacity(T.isDark ? 0.96 : 0.92),
-                    T.bg.opacity(T.isDark ? 0.68 : 0.56),
-                    .clear
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .blur(radius: 14)
-            .padding(.horizontal, -22)
-            .padding(.top, -12)
-            .padding(.bottom, -8)
-            .allowsHitTesting(false)
-        }
+        .padding(.top, 8)
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var titleHeader: some View {
+        Text(tr("Sources", "المصادر", "سەرچاوەکان"))
+            .font(T.sans(40, .bold))
+            .foregroundColor(T.ink)
+            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            .padding(.horizontal, T.pad)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            .background {
+                LinearGradient(
+                    colors: [
+                        T.bg.opacity(T.isDark ? 0.96 : 0.92),
+                        T.bg.opacity(T.isDark ? 0.68 : 0.56),
+                        .clear
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .blur(radius: 14)
+                .padding(.horizontal, -22)
+                .padding(.top, -12)
+                .padding(.bottom, -8)
+                .allowsHitTesting(false)
+            }
+            .environment(\.layoutDirection, .leftToRight)
     }
 
     private var searchBar: some View {
