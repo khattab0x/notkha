@@ -160,7 +160,7 @@ private struct ForgeRootView: View {
                     Label {
                         Text("Sources")
                     } icon: {
-                        Image(systemName: "globe")
+                        Image(systemName: "globe.desk")
                     }
                 }
                 .tag(5)
