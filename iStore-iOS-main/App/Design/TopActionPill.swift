@@ -33,3 +33,34 @@ struct TopActionPill: View {
         .accessibilityLabel(label)
     }
 }
+
+/// Presents Settings and the App Library as sheets. Shared by every screen
+/// that shows `TopActionPill`.
+private struct TopActionSheetsModifier: ViewModifier {
+    @Binding var showSettings: Bool
+    @Binding var showLibrary: Bool
+    @EnvironmentObject private var history: HistoryStore
+    @EnvironmentObject private var installer: InstallController
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showSettings) {
+                SettingsView(showsCloseButton: true)
+                    .liquidGlassSheet()
+            }
+            .sheet(isPresented: $showLibrary) {
+                LibraryView { record in
+                    installer.install(ipa: history.outputURL(for: record),
+                                      bundleId: record.bundleId,
+                                      version: record.version)
+                }
+                .liquidGlassSheet()
+            }
+    }
+}
+
+extension View {
+    func topActionSheets(showSettings: Binding<Bool>, showLibrary: Binding<Bool>) -> some View {
+        modifier(TopActionSheetsModifier(showSettings: showSettings, showLibrary: showLibrary))
+    }
+}
