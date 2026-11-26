@@ -392,6 +392,7 @@ struct RepoAppDetailSheet: View {
     @State private var isDownloading = false
     @State private var isRepeating = false
     @State private var showReinstallConfirmation = false
+    @State private var viewerStartIndex: ScreenshotViewerItem?
 
     private let lavender = Color(red: 0.67, green: 0.58, blue: 0.86)
     private let sidePad: CGFloat = 14
@@ -649,7 +650,7 @@ struct RepoAppDetailSheet: View {
         })
     }
 
-    // MARK: Screenshots (cards 203pt tall, 16:9 → 361pt wide)
+    // MARK: Screenshots (portrait cards, tap to open viewer)
 
     private var screenshotsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -661,7 +662,7 @@ struct RepoAppDetailSheet: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 11) {
-                    ForEach(Array(app.screenshotURLs.enumerated()), id: \.offset) { _, url in
+                    ForEach(Array(app.screenshotURLs.enumerated()), id: \.offset) { index, url in
                         AsyncImage(url: url) { phase in
                             switch phase {
                             case .success(let image):
@@ -670,7 +671,7 @@ struct RepoAppDetailSheet: View {
                                     .scaledToFit()
                             case .failure:
                                 Color.gray.opacity(0.18)
-                                    .frame(width: 361)
+                                    .frame(width: 164, height: 356)
                                     .overlay {
                                         Image(systemName: "photo")
                                             .foregroundColor(T.ink3)
@@ -678,18 +679,21 @@ struct RepoAppDetailSheet: View {
                             case .empty:
                                 ProgressView()
                                     .tint(T.ink3)
-                                    .frame(width: 361)
-                                    .frame(maxHeight: .infinity)
+                                    .frame(width: 164, height: 356)
                                     .background(Color.gray.opacity(0.12))
                             @unknown default:
-                                Color.gray.opacity(0.18).frame(width: 361)
+                                Color.gray.opacity(0.18).frame(width: 164, height: 356)
                             }
                         }
-                        .frame(height: 203)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(maxWidth: 361, maxHeight: 356)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .stroke(T.rule, lineWidth: AppStroke.hairline)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .onTapGesture {
+                            viewerStartIndex = ScreenshotViewerItem(index: index)
                         }
                     }
                 }
@@ -698,6 +702,9 @@ struct RepoAppDetailSheet: View {
         }
         .padding(.top, 5)
         .padding(.bottom, 9)
+        .fullScreenCover(item: $viewerStartIndex) { item in
+            ScreenshotViewer(urls: app.screenshotURLs, startIndex: item.index)
+        }
     }
 
     // MARK: Description
@@ -824,5 +831,80 @@ struct RepoAppDetailSheet: View {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .stroke(Color.white.opacity(0.18), lineWidth: 0.75)
         }
+    }
+}
+
+struct ScreenshotViewerItem: Identifiable {
+    let id = UUID()
+    let index: Int
+}
+
+/// Full-screen screenshot viewer: black background, "n / total" counter
+/// on the left, close button on the right, swipe between all screenshots.
+struct ScreenshotViewer: View {
+    let urls: [URL]
+    let startIndex: Int
+
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+    @State private var selection: Int = 0
+
+    private let lavender = Color(red: 0.67, green: 0.58, blue: 0.86)
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+
+            TabView(selection: $selection) {
+                ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .scaledToFit()
+                                .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                        case .failure:
+                            Image(systemName: "photo")
+                                .font(.system(size: 40))
+                                .foregroundColor(.gray)
+                        case .empty:
+                            ProgressView().tint(.white)
+                        @unknown default:
+                            EmptyView()
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 70)
+                    .padding(.bottom, 20)
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .environment(\.layoutDirection, .leftToRight)
+
+            HStack {
+                Text("\(selection + 1) / \(urls.count)")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color.white.opacity(0.14), in: Capsule())
+
+                Spacer()
+
+                Button {
+                    dismiss()
+                } label: {
+                    Text(AppLanguage.usesArabicScript(languageCode) ? "إغلاق" : "Close")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(lavender)
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+        }
+        .onAppear { selection = startIndex }
     }
 }
