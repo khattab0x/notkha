@@ -8,6 +8,10 @@ import UIKit
 final class TopBannerCenter: ObservableObject {
     static let shared = TopBannerCenter()
 
+    /// غيّرها إلى true إذا تريد الشعارات ترجع.
+    /// تنبيه: false تخفي كل الشعارات، حتى رسائل الأخطاء (مثل فشل التثبيت أو التصدير).
+    private static let isEnabled = false
+
     @Published fileprivate(set) var message: String?
 
     private var window: BannerWindow?
@@ -15,6 +19,7 @@ final class TopBannerCenter: ObservableObject {
 
     /// Shows `text`. Pass `autoHide: nil` to keep it until the next call.
     func show(_ text: String, autoHide: TimeInterval? = 2.5) {
+        guard Self.isEnabled else { return }
         hideTask?.cancel()
         installWindowIfNeeded()
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
