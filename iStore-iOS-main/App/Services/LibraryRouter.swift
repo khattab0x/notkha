@@ -5,4 +5,7 @@ import SwiftUI
 @MainActor
 final class LibraryRouter: ObservableObject {
     @Published var isPresented = false
+    /// Settings opens the same way as the Library: full-screen above the
+    /// tab pages while the root tab bar stays visible underneath.
+    @Published var isSettingsPresented = false
 }
