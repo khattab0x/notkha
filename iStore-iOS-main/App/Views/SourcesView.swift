@@ -1248,7 +1248,8 @@ struct RepoAppDetailSheet: View {
         }
         .padding(.horizontal, 9)
         .frame(width: 77, height: 39)
-        .background { DetailGlassBackdrop(shape: Capsule(), fallbackFill: chipFill) }
+        .fLiquidGlassPill(in: Capsule())
+        .contentShape(Capsule())
         return ZStack {
             Text(app.name.isEmpty ? "Untitled" : app.name)
                 .font(T.sans(17, .bold))
