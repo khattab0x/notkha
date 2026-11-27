@@ -125,11 +125,11 @@ extension View {
 
 // MARK: - Glass pill (Settings / Library / "+")
 
-/// Native iOS 26 Liquid Glass tints the icons with a gradient and looked
-/// different on each screen, so it is off by default. With it off, the
-/// Apps and Sources screens render the exact same gray pill.
-/// Set to true to try the real `.glassEffect` again.
-private let pillNativeGlassEnabled = false
+/// Real iOS 26 Liquid Glass for the Settings / Library pill and the "+"
+/// button. The project-wide flag in GlassEffects.swift stays off; this local
+/// flag only controls these controls. Set to false for the gray fallback
+/// (also used automatically below iOS 26 and with Reduce Transparency).
+private let pillNativeGlassEnabled = true
 
 private struct LiquidGlassPillModifier<S: InsettableShape>: ViewModifier {
     let shape: S
