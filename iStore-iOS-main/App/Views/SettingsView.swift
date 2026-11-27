@@ -339,25 +339,40 @@ struct ForgeScreen<Content: View>: View {
     var showsBackButton: Bool = true
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.forgeTheme) private var T
 
     @ViewBuilder
     var body: some View {
-        let screen = NavigationStack {
-            ScrollView {
-                content()
-                    .padding(.top, 20)
-                    .padding(.bottom, 40)
-            }
-            .scrollIndicators(.hidden)
-            .scrollContentBackground(.hidden)
-            .background { ForgeBackdrop() }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-        }
         if showsBackButton {
-            screen.floatingGlassBackButton(action: { dismiss() })
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForgeBackHeader(title: title, action: { dismiss() })
+                            .padding(.horizontal, T.pad)
+                        content()
+                            .padding(.top, 20)
+                    }
+                    .padding(.top, 12)
+                    .padding(.bottom, 40)
+                }
+                .scrollIndicators(.hidden)
+                .scrollContentBackground(.hidden)
+                .background { ForgeBackdrop() }
+                .toolbar(.hidden, for: .navigationBar)
+            }
         } else {
-            screen
+            NavigationStack {
+                ScrollView {
+                    content()
+                        .padding(.top, 20)
+                        .padding(.bottom, 40)
+                }
+                .scrollIndicators(.hidden)
+                .scrollContentBackground(.hidden)
+                .background { ForgeBackdrop() }
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+            }
         }
     }
 }
