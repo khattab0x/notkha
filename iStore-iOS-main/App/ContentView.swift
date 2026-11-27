@@ -66,14 +66,24 @@ struct ContentView: View {
     /// ContentView no longer draws a tab. It stays mounted at the root so the
     /// GET / auto-sign engine keeps running, and it presents the Library
     /// full-screen whenever `LibraryRouter.isPresented` is set.
+    /// Space kept free at the bottom so the root tab bar stays visible and
+    /// tappable under the Library (floating tab bar + home-indicator gap).
+    private let tabBarClearance: CGFloat = 56
+
     var body: some View {
-        Color.clear
-            .frame(width: 0, height: 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .fullScreenCover(isPresented: $router.isPresented) {
+        ZStack {
+            Color.clear
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            if router.isPresented {
                 libraryScreen
+                    .background { T.bg.ignoresSafeArea(edges: .top) }
+                    .padding(.bottom, tabBarClearance)
+                    .transition(.opacity)
             }
+        }
+            .animation(.easeInOut(duration: 0.2), value: router.isPresented)
             .onChange(of: install.installStatus, perform: { status in
                 if status.hasPrefix("Install failed") {
                     if let id = lastRecordID {
@@ -269,7 +279,7 @@ struct ContentView: View {
                 .font(.system(size: 22, weight: .bold))
                 .foregroundColor(glyph)
                 .frame(width: 44, height: 44)
-                .fTranslucentGlass(in: Circle())
+                .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
         .accessibilityLabel(localized("Import", "استيراد"))
@@ -283,7 +293,7 @@ struct ContentView: View {
                 .padding(.horizontal, 22)
                 .frame(minWidth: 76)
                 .frame(height: 44)
-                .fTranslucentGlass(in: Capsule())
+                .fLiquidGlassPill(in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -297,7 +307,7 @@ struct ContentView: View {
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(glyph)
                 .frame(width: 44, height: 44)
-                .fTranslucentGlass(in: Circle())
+                .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -318,7 +328,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, T.pad)
-        .padding(.top, 8)
+        .padding(.top, 0)
         .environment(\.layoutDirection, .leftToRight)
     }
 
@@ -329,7 +339,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
             .padding(.horizontal, T.pad)
             .padding(.top, 14)
-            .padding(.bottom, 12)
+            .padding(.bottom, 6)
             .environment(\.layoutDirection, .leftToRight)
     }
 
@@ -374,7 +384,7 @@ struct ContentView: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 16)
-        .frame(height: 46)
+        .frame(height: 44)
         .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93)))
         .overlay(
             Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
