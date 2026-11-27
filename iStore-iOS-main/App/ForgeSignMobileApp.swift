@@ -134,6 +134,8 @@ private struct ForgeRootView: View {
 
     private var theme: ForgeTheme { colorScheme == .dark ? .dark : .light }
 
+    /// While the Library is open, the tab pages are hidden (not removed) so
+    /// nothing shows through around the tab bar; only the bar stays visible.
     private var tabs: some View {
         TabView(selection: Binding(
             get: { tab },
@@ -146,6 +148,8 @@ private struct ForgeRootView: View {
             }
         )) {
             AppsView()
+                .opacity(libraryRouter.isPresented ? 0 : 1)
+                .allowsHitTesting(!libraryRouter.isPresented)
                 .tabItem {
                     Label {
                         Text("Apps")
@@ -160,6 +164,8 @@ private struct ForgeRootView: View {
                     tab = 0
                 }
             })
+                .opacity(libraryRouter.isPresented ? 0 : 1)
+                .allowsHitTesting(!libraryRouter.isPresented)
                 .tabItem {
                     Label {
                         Text("Sources")
@@ -171,6 +177,8 @@ private struct ForgeRootView: View {
 
             if hasFavorites {
                 FavoritesView(isRootTab: true)
+                    .opacity(libraryRouter.isPresented ? 0 : 1)
+                    .allowsHitTesting(!libraryRouter.isPresented)
                     .tabItem {
                         Label {
                             Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
@@ -182,6 +190,8 @@ private struct ForgeRootView: View {
             }
 
             AboutView()
+                .opacity(libraryRouter.isPresented ? 0 : 1)
+                .allowsHitTesting(!libraryRouter.isPresented)
                 .tabItem {
                     Label {
                         Text("About")
