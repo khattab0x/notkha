@@ -6,10 +6,10 @@ struct TopActionPill: View {
     let onSettings: () -> Void
     let onLibrary: () -> Void
     /// Width of each of the two buttons, total height and icon size.
-    /// Defaults give the bigger reference size (about 132 x 52 pt).
-    var buttonWidth: CGFloat = 62
-    var height: CGFloat = 52
-    var iconSize: CGFloat = 24
+    /// Defaults match the reference screenshot (about 118 x 46 pt).
+    var buttonWidth: CGFloat = 55
+    var height: CGFloat = 46
+    var iconSize: CGFloat = 22
 
     @Environment(\.forgeTheme) private var T
 
@@ -20,7 +20,7 @@ struct TopActionPill: View {
         }
         .padding(.horizontal, 4)
         .frame(height: height)
-        .fTranslucentGlass(in: Capsule())
+        .fSolidGrayPill()
         // Keep gear on the physical left and grid on the physical right in
         // every language.
         .environment(\.layoutDirection, .leftToRight)
@@ -29,7 +29,7 @@ struct TopActionPill: View {
     private func pillButton(symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: iconSize, weight: .semibold))
+                .font(.system(size: iconSize, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .frame(width: buttonWidth, height: height)
                 .contentShape(Capsule())
@@ -119,5 +119,55 @@ private struct TranslucentGlassModifier<S: InsettableShape>: ViewModifier {
 extension View {
     func fTranslucentGlass<S: InsettableShape>(in shape: S) -> some View {
         modifier(TranslucentGlassModifier(shape: shape))
+    }
+}
+
+
+// MARK: - Solid gray pill (Settings / Library)
+
+/// Opaque dark-gray capsule with a faint top-to-bottom gradient and a thin
+/// light rim, matching the reference screenshot (about #373737 in dark mode).
+private struct SolidGrayPillModifier: ViewModifier {
+    @Environment(\.forgeTheme) private var T
+
+    func body(content: Content) -> some View {
+        let dark = T.isDark
+        content
+            .background {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: dark
+                                ? [Color(white: 0.26), Color(white: 0.205)]
+                                : [Color(white: 0.94), Color(white: 0.88)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(dark ? 0.28 : 0.70),
+                                .white.opacity(dark ? 0.05 : 0.15),
+                                .white.opacity(dark ? 0.10 : 0.30)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(dark ? 0.25 : 0.10), radius: 6, y: 2)
+    }
+}
+
+extension View {
+    func fSolidGrayPill() -> some View {
+        modifier(SolidGrayPillModifier())
     }
 }
