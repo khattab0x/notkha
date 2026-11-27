@@ -305,32 +305,33 @@ private struct NewCertificateSheet: View {
                 sectionTitle(localized("Password", "كلمة المرور"))
                 SecureField("", text: $password, prompt: Text(localized("Enter password", "أدخل كلمة المرور")))
                     .textFieldStyle(.plain)
-                    .font(T.sans(19, .semibold))
+                    .font(T.sans(17, .semibold))
                     .foregroundColor(T.ink)
                     .multilineTextAlignment(isArabic ? .trailing : .leading)
                     .padding(.horizontal, 18)
-                    .frame(height: 56)
-                    .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(fieldFill))
+                    .frame(height: 46)
+                    .background(RoundedRectangle(cornerRadius: 23, style: .continuous).fill(fieldFill))
 
                 Text(localized(
                     "Enter the password linked to your certificate. Leave it empty if there is none.",
                     "أدخل كلمة المرور المرتبطة بالشهادة الخاصة بك. اتركه فارغاً إذا لم تكن هناك كلمة مرور."
                 ))
-                .font(T.sans(14, .medium))
+                .font(T.sans(13, .medium))
                 .foregroundColor(T.ink3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 18)
+                .padding(.top, -6)
 
                 if let error {
                     Text(error)
-                        .font(T.sans(14, .semibold))
+                        .font(T.sans(13, .semibold))
                         .foregroundColor(T.bad)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 18)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.top, 17)
             .padding(.bottom, 30)
         }
         .scrollIndicators(.hidden)
@@ -359,11 +360,11 @@ private struct NewCertificateSheet: View {
             self.save()
         } label: {
             Text(localized("Save", "حفظ"))
-                .font(T.sans(19, .bold))
+                .font(T.sans(17, .bold))
                 .foregroundColor(glyph.opacity(canSave ? 1 : 0.35))
-                .padding(.horizontal, 26)
-                .frame(minWidth: 84)
-                .frame(height: 44)
+                .padding(.horizontal, 15)
+                .frame(minWidth: 59)
+                .frame(height: 38)
                 .fLiquidGlassPill(in: Capsule())
                 .contentShape(Capsule())
         }
@@ -374,9 +375,9 @@ private struct NewCertificateSheet: View {
             dismiss()
         } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 19, weight: .bold))
+                .font(.system(size: 17, weight: .bold))
                 .foregroundColor(glyph)
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 38)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
@@ -384,7 +385,7 @@ private struct NewCertificateSheet: View {
         .accessibilityLabel(localized("Close", "إغلاق"))
 
         let title = Text(localized("New Certificate", "شهادة جديدة"))
-            .font(T.sans(19, .bold))
+            .font(T.sans(17, .bold))
             .foregroundColor(T.ink)
             .lineLimit(1)
 
@@ -405,7 +406,6 @@ private struct NewCertificateSheet: View {
         }
         .frame(maxWidth: .infinity)
         .environment(\.layoutDirection, .leftToRight)
-        .padding(.bottom, 8)
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -413,7 +413,7 @@ private struct NewCertificateSheet: View {
             .font(T.sans(24, .bold))
             .foregroundColor(T.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 18)
             .padding(.top, 8)
     }
 
@@ -425,14 +425,14 @@ private struct NewCertificateSheet: View {
                         .foregroundColor(T.good)
                 }
                 Text(title)
-                    .font(T.sans(20, .semibold))
+                    .font(T.sans(17, .semibold))
                     .foregroundColor(picked ? T.ink : linkBlue)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 18)
-            .frame(height: 64)
+            .frame(height: 46)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
