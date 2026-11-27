@@ -17,6 +17,14 @@ extension Color {
         )
     }
 
+    /// "RRGGBB" for storing a user-picked color in AppStorage.
+    var hexString: String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "%02X%02X%02X",
+                      Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
+    }
+
     init(hex: UInt32, alpha: Double = 1) {
         self = Color(hex: String(format: "%06X", hex)).opacity(alpha)
     }
@@ -130,9 +138,10 @@ extension ForgeTheme {
 
     var accentStrongSoft: Color { accentStrong.opacity(isDark ? 0.18 : 0.12) }
 
-    /// Quiet supporting glyph color.
+    /// Supporting glyph color (checkmarks etc.). Follows the accent color
+    /// chosen in Settings → Appearance → "لون المظهر".
     var accent2: Color {
-        isDark ? Color(hex: "D7DCE3") : Color(hex: "4A5058")
+        Color(hex: UserDefaults.standard.string(forKey: "app.accentHex") ?? "FF3B30")
     }
 }
 
