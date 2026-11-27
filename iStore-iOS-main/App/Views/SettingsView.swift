@@ -100,7 +100,6 @@ struct SettingsView: View {
     @AppStorage("app.appearance") private var appearance = "dark"
     @AppStorage("favorites.ids") private var favoritesRaw = ""
 
-    @State private var showResetConfirmation = false
     @State private var statusMessage: String?
 
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
@@ -180,8 +179,8 @@ struct SettingsView: View {
                     ))
 
                     // Reset
-                    Button {
-                        showResetConfirmation = true
+                    NavigationLink {
+                        ResetSettingsView().toolbar(.hidden, for: .navigationBar)
                     } label: {
                         menuRow(symbol: "trash", title: tr("Reset", "إعادة تعيين", "ڕێکخستنەوە"))
                     }
@@ -210,18 +209,6 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
-            .alert(
-                tr("Reset everything?", "إعادة التعيين؟", "ڕێکبخرێتەوە؟"),
-                isPresented: $showResetConfirmation
-            ) {
-                Button(tr("Reset", "إعادة تعيين", "ڕێکخستنەوە"), role: .destructive) { resetAll() }
-                Button(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"), role: .cancel) {}
-            } message: {
-                Text(tr(
-                    "This deletes your sources, certificates, provisioning profiles, signed apps and favorites. It cannot be undone.",
-                    "سيتم حذف مصادر التطبيقات والشهادات وملفات الحماية والتطبيقات الموقّعة والمفضلة. لا يمكن التراجع عن ذلك."
-                ))
-            }
         }
     }
 
@@ -312,18 +299,6 @@ struct SettingsView: View {
         .frame(height: 54)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-    }
-
-    // MARK: Reset
-
-    private func resetAll() {
-        for cert in certStore.certificates { certStore.delete(cert) }
-        for profile in profileStore.profiles { profileStore.delete(profile) }
-        for repo in repoStore.repositories { repoStore.remove(repo) }
-        favoritesRaw = Favorites.cleared()
-        history.deleteAllSignedApps()
-        CleanupManager.shared.cleanNow {}
-        statusMessage = tr("Reset complete.", "تمت إعادة التعيين.", "ڕێکخستنەوە تەواو بوو.")
     }
 }
 
