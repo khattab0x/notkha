@@ -136,6 +136,7 @@ private struct ForgeRootView: View {
     @EnvironmentObject private var repositories: RepositoryStore
     @StateObject private var libraryRouter = LibraryRouter()
     @State private var tab = 0
+    @State private var showSplash = true
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
     @AppStorage("favorites.ids") private var favoritesRaw = ""
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
@@ -248,5 +249,14 @@ private struct ForgeRootView: View {
         .tint(Color(hex: accentHex))
         .forgeTheme(theme)
         .forgeScaledType()
+        .overlay {
+            if showSplash {
+                HelixSplash {
+                    withAnimation(.easeInOut(duration: 0.5)) { showSplash = false }
+                }
+                .ignoresSafeArea()
+                .transition(.opacity)
+            }
+        }
     }
 }
