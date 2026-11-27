@@ -417,7 +417,8 @@ struct AddSourceSheet: View {
     @State private var exportFile: ExportFile?
     @FocusState private var fieldFocused: Bool
 
-    private let peach = Color(hex: "F4B8A0")
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    private var peach: Color { Color(hex: accentHex) }
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
     private var isEmpty: Bool { urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -696,6 +697,7 @@ struct RepoDetailSheet: View {
     @Environment(\.forgeTheme) private var T
     @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
     private enum SortMode: String, CaseIterable {
         case standard, name, date
@@ -1106,7 +1108,7 @@ struct RepoDetailSheet: View {
         let isLoading = store.activeInstallID == app.id
         let isDisabled = app.downloadURL == nil ||
             (store.activeInstallID != nil && store.activeInstallID != app.id)
-        let blue = Color(red: 0.25, green: 0.52, blue: 1.0)
+        let blue = Color(hex: accentHex)
         return Button {
             guard !isDisabled else { return }
             ForgeInteractionFeedback.playLightHaptic()
@@ -1159,7 +1161,9 @@ struct RepoAppDetailSheet: View {
     @State private var showReinstallConfirmation = false
     @State private var viewerStartIndex: ScreenshotViewerItem?
 
-    private let lavender = Color(red: 0.67, green: 0.58, blue: 0.86)
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    /// Follows the color picked in Settings > Appearance.
+    private var lavender: Color { Color(hex: accentHex) }
     private let sidePad: CGFloat = 14
 
     var body: some View {
@@ -1607,7 +1611,9 @@ struct ScreenshotViewer: View {
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @State private var selection: Int = 0
 
-    private let lavender = Color(red: 0.67, green: 0.58, blue: 0.86)
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    /// Follows the color picked in Settings > Appearance.
+    private var lavender: Color { Color(hex: accentHex) }
 
     var body: some View {
         ZStack(alignment: .top) {
