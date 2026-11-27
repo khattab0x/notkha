@@ -110,7 +110,8 @@ struct ContentView: View {
     // MARK: - Library screen
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
-    private let libraryRed = Color(hex: "FF3B30")
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    private var libraryRed: Color { Color(hex: accentHex) }
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
