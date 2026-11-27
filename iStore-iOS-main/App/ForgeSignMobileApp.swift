@@ -142,6 +142,8 @@ private struct ForgeRootView: View {
     /// The Favorites tab only exists while at least one app is favorited.
     private var hasFavorites: Bool { !Favorites.ids(favoritesRaw).isEmpty }
 
+    private var overlayShown: Bool { libraryRouter.isPresented || libraryRouter.isSettingsPresented }
+
     private var theme: ForgeTheme { colorScheme == .dark ? .dark : .light }
 
     /// While the Library is open, the tab pages are hidden (not removed) so
@@ -156,8 +158,8 @@ private struct ForgeRootView: View {
             }
         )) {
             AppsView()
-                .opacity(libraryRouter.isPresented ? 0 : 1)
-                .allowsHitTesting(!libraryRouter.isPresented)
+                .opacity(overlayShown ? 0 : 1)
+                .allowsHitTesting(!overlayShown)
                 .tabItem {
                     Label {
                         Text("Apps")
@@ -172,8 +174,8 @@ private struct ForgeRootView: View {
                     tab = 0
                 }
             })
-                .opacity(libraryRouter.isPresented ? 0 : 1)
-                .allowsHitTesting(!libraryRouter.isPresented)
+                .opacity(overlayShown ? 0 : 1)
+                .allowsHitTesting(!overlayShown)
                 .tabItem {
                     Label {
                         Text("Sources")
@@ -185,8 +187,8 @@ private struct ForgeRootView: View {
 
             if hasFavorites {
                 FavoritesView(isRootTab: true)
-                    .opacity(libraryRouter.isPresented ? 0 : 1)
-                    .allowsHitTesting(!libraryRouter.isPresented)
+                    .opacity(overlayShown ? 0 : 1)
+                    .allowsHitTesting(!overlayShown)
                     .tabItem {
                         Label {
                             Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
@@ -197,21 +199,9 @@ private struct ForgeRootView: View {
                     .tag(2)
             }
 
-            SettingsView(showsCloseButton: false)
-                .opacity(libraryRouter.isPresented ? 0 : 1)
-                .allowsHitTesting(!libraryRouter.isPresented)
-                .tabItem {
-                    Label {
-                        Text(AppLanguage.pick(languageCode, en: "Settings", ar: "الإعدادات", ku: "ڕێکخستنەکان"))
-                    } icon: {
-                        Image("TabSettings")
-                    }
-                }
-                .tag(6)
-
             AboutView()
-                .opacity(libraryRouter.isPresented ? 0 : 1)
-                .allowsHitTesting(!libraryRouter.isPresented)
+                .opacity(overlayShown ? 0 : 1)
+                .allowsHitTesting(!overlayShown)
                 .tabItem {
                     Label {
                         Text("About")
@@ -222,8 +212,9 @@ private struct ForgeRootView: View {
                 .tag(4)
         }
         .onChange(of: tab) { _ in
-            // Switching tabs closes the Library that sits above them.
+            // Switching tabs closes the Library / Settings that sit above them.
             libraryRouter.isPresented = false
+            libraryRouter.isSettingsPresented = false
         }
         .onChange(of: favoritesRaw) { _ in
             // Last favorite removed while on the Favorites tab → go back to Apps.
@@ -241,7 +232,17 @@ private struct ForgeRootView: View {
             // Invisible host: keeps the GET / signing engine alive and presents
             // the Library when the top "grid" button is tapped.
             ContentView()
+            // Settings behaves like the Library: it fills the screen but
+            // leaves room for the tab bar, which stays visible and tappable.
+            if libraryRouter.isSettingsPresented {
+                SettingsView(showsCloseButton: true, onClose: {
+                    libraryRouter.isSettingsPresented = false
+                })
+                .padding(.bottom, 56)
+                .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.2), value: libraryRouter.isSettingsPresented)
         .environmentObject(libraryRouter)
         .tint(Color(hex: "FF3B30"))
         .forgeTheme(theme)
