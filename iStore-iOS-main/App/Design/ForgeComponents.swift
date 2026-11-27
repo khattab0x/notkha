@@ -597,6 +597,7 @@ struct ForgeBackHeader: View {
                 .font(T.sans(40, .bold))
                 .foregroundColor(T.ink)
                 .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+                .environment(\.layoutDirection, .leftToRight)
                 .padding(.top, 8)
         }
     }
