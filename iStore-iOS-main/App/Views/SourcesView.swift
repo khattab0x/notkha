@@ -1158,7 +1158,7 @@ struct RepoAppDetailSheet: View {
 
     @State private var isDownloading = false
     @State private var isRepeating = false
-    @State private var showReinstallConfirmation = false
+    @State private var showCustomizeSheet = false
     @State private var viewerStartIndex: ScreenshotViewerItem?
 
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
@@ -1196,18 +1196,13 @@ struct RepoAppDetailSheet: View {
         .presentationCornerRadius(34)
         .presentationDragIndicator(.hidden)
         .presentationBackground { flatSheetColor }
-        .alert(
-            AppLanguage.usesArabicScript(languageCode) ? "تكرار التطبيق" : "Repeat app",
-            isPresented: $showReinstallConfirmation
-        ) {
-            Button(AppLanguage.usesArabicScript(languageCode) ? "تكرار" : "Repeat") {
-                startDownload(asAdditionalCopy: true)
+        .sheet(isPresented: $showCustomizeSheet) {
+            RepeatCustomizeSheet(
+                defaultName: app.name,
+                originalBundleID: app.bundleIdentifier
+            ) { name, bundleID in
+                startCopies(1, customName: name, customBundleID: bundleID)
             }
-            Button(AppLanguage.usesArabicScript(languageCode) ? "إلغاء" : "Cancel", role: .cancel) {}
-        } message: {
-            Text(AppLanguage.usesArabicScript(languageCode)
-                 ? "سيتم إنشاء نسخة مستقلة جديدة بمعرّف مختلف عن التطبيق الأصلي. يمكنك تكرارها أكثر من مرة."
-                 : "A new independent copy with a different bundle identifier will be created. You can repeat it multiple times.")
         }
     }
 
@@ -1514,7 +1509,7 @@ struct RepoAppDetailSheet: View {
             }
         } label: {
             Group {
-                if isInstalling && !isRepeating {
+                if isInstalling {
                     InstallLoadingAnimation(color: lavender)
                 } else {
                     Text(localized("Download", "تنزيل"))
@@ -1536,31 +1531,34 @@ struct RepoAppDetailSheet: View {
 
     private var repeatButton: some View {
         let isBusy = isDownloading || store.activeInstallID != nil
-        return Button {
-            guard !isBusy else { return }
-            ForgeInteractionFeedback.playLightHaptic()
-            ForgeInteractionFeedback.playPressSound()
-            showReinstallConfirmation = true
-        } label: {
-            Group {
-                if isRepeating {
-                    InstallLoadingAnimation(color: .white)
-                } else {
-                    Text(localized("Repeat", "تكرار"))
-                        .font(T.sans(17, .bold))
-                        .lineLimit(1)
+        return Menu {
+            // Number of copies to create.
+            ForEach(1...5, id: \.self) { count in
+                Button("\(count)") {
+                    ForgeInteractionFeedback.playLightHaptic()
+                    ForgeInteractionFeedback.playPressSound()
+                    startCopies(count)
                 }
             }
-            .foregroundColor(.white)
-            .padding(.horizontal, 13)
-            .frame(minWidth: 56)
-            .frame(height: 30)
-            .background(Capsule().fill(lavender))
-            .contentShape(Capsule())
+            Divider()
+            Button {
+                showCustomizeSheet = true
+            } label: {
+                Label(localized("Customize", "تخصيص"), systemImage: "pencil")
+            }
+        } label: {
+            Text(localized("Repeat", "تكرار"))
+                .font(T.sans(17, .bold))
+                .lineLimit(1)
+                .foregroundColor(.white)
+                .padding(.horizontal, 13)
+                .frame(minWidth: 56)
+                .frame(height: 30)
+                .background(Capsule().fill(isBusy ? Color.gray.opacity(0.55) : lavender))
+                .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isBusy)
-        .opacity(isBusy ? 0.48 : 1)
     }
 
     private func startDownload(asAdditionalCopy: Bool = false) {
@@ -1568,6 +1566,40 @@ struct RepoAppDetailSheet: View {
         isRepeating = asAdditionalCopy
         Task {
             await store.download(app, asAdditionalCopy: asAdditionalCopy)
+            await MainActor.run {
+                isDownloading = false
+                isRepeating = false
+            }
+        }
+    }
+
+    /// Creates `count` separately signed copies one after another. A custom
+    /// name / bundle ID (from the Customize sheet) is only used for one copy.
+    private func startCopies(_ count: Int, customName: String? = nil, customBundleID: String? = nil) {
+        isDownloading = true
+        isRepeating = true
+        Task {
+            await MainActor.run { store.installError = nil }
+            for _ in 0..<max(count, 1) {
+                await store.download(
+                    app,
+                    asAdditionalCopy: true,
+                    customName: customName,
+                    customBundleID: customBundleID
+                )
+                // Stop if the download failed or was cancelled.
+                let started = await MainActor.run {
+                    store.activeInstallID != nil && store.downloadError == nil && store.installError == nil
+                }
+                if !started { break }
+                // Wait for signing + installing of this copy before the next one.
+                while await MainActor.run(body: { store.activeInstallID != nil }) {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    if Task.isCancelled { break }
+                }
+                let failed = await MainActor.run { store.installError != nil || store.downloadError != nil }
+                if failed { break }
+            }
             await MainActor.run {
                 isDownloading = false
                 isRepeating = false
@@ -1671,6 +1703,139 @@ struct ScreenshotViewer: View {
             .padding(.top, 8)
         }
         .onAppear { selection = startIndex }
+    }
+}
+
+
+// MARK: - Repeat > Customize sheet
+
+/// "Customize" sheet opened from the Repeat menu: edit the app name and the
+/// Bundle ID of the copy, then Save starts the download.
+struct RepeatCustomizeSheet: View {
+    let defaultName: String
+    let originalBundleID: String
+    let onSave: (_ name: String, _ bundleID: String?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    @State private var name = ""
+    @State private var bundleID = ""
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
+        AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
+    }
+
+    private var glyph: Color { T.isDark ? .white : .black }
+    private var cardFill: Color {
+        T.isDark ? Color(red: 0.17, green: 0.17, blue: 0.18) : Color(white: 0.93)
+    }
+    private var sheetFill: Color {
+        T.isDark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color(red: 0.95, green: 0.95, blue: 0.97)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            VStack(spacing: 10) {
+                Text(tr("Customize", "تخصيص", "ڕێکخستن"))
+                    .font(T.sans(20, .semibold))
+                    .foregroundColor(T.ink3)
+                    .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+                    .padding(.horizontal, 22)
+                    .environment(\.layoutDirection, .leftToRight)
+
+                VStack(spacing: 0) {
+                    TextField(defaultName, text: $name)
+                        .font(T.sans(20, .medium))
+                        .foregroundColor(T.ink)
+                        .autocorrectionDisabled()
+                        .frame(height: 70)
+                    Rectangle()
+                        .fill(T.rule)
+                        .frame(height: 1)
+                    TextField(originalBundleID.isEmpty ? "com.example.app" : originalBundleID, text: $bundleID)
+                        .font(T.sans(20, .medium))
+                        .foregroundColor(T.ink)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .frame(height: 70)
+                }
+                .padding(.horizontal, 24)
+                .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(cardFill))
+                .padding(.horizontal, 18)
+                .environment(\.layoutDirection, .leftToRight)
+
+                Text(tr("You can edit the app name and Bundle ID as you like.",
+                        "يمكنك تعديل اسم التطبيق و Bundle ID حسب ما تريد",
+                        "دەتوانیت ناوی بەرنامە و Bundle ID بگۆڕیت"))
+                    .font(T.sans(15, .medium))
+                    .foregroundColor(T.ink3)
+                    .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+                    .padding(.horizontal, 22)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            .padding(.top, 14)
+            Spacer(minLength: 0)
+        }
+        .background(sheetFill.ignoresSafeArea())
+        .presentationDetents([.large])
+        .presentationCornerRadius(34)
+        .onAppear {
+            if name.isEmpty { name = defaultName }
+            if bundleID.isEmpty { bundleID = originalBundleID }
+        }
+    }
+
+    private var topBar: some View {
+        let cancel = glassButton(tr("Cancel", "إلغاء", "پاشگەزبوونەوە")) { dismiss() }
+        let save = glassButton(tr("Save", "حفظ", "پاشەکەوتکردن")) { save() }
+        return ZStack {
+            Text(tr("Customize", "تخصيص", "ڕێکخستن"))
+                .font(T.sans(20, .bold))
+                .foregroundColor(T.ink)
+            HStack {
+                // Arabic: Save on the left, Cancel on the right. English: mirrored.
+                if isArabic {
+                    save
+                    Spacer(minLength: 8)
+                    cancel
+                } else {
+                    cancel
+                    Spacer(minLength: 8)
+                    save
+                }
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 18)
+        .padding(.top, 26)
+    }
+
+    private func glassButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(T.sans(19, .bold))
+                .foregroundColor(glyph)
+                .padding(.horizontal, 22)
+                .frame(height: 46)
+                .fLiquidGlassPill(in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+    }
+
+    private func save() {
+        let finalName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typedBundle = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Keeping the original Bundle ID would overwrite the original app, so in
+        // that case a unique copy identifier is generated automatically.
+        let customBundle = (typedBundle.isEmpty || typedBundle == originalBundleID) ? nil : typedBundle
+        dismiss()
+        onSave(finalName.isEmpty ? defaultName : finalName, customBundle)
     }
 }
 
