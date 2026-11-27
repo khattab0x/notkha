@@ -138,6 +138,8 @@ private struct ForgeRootView: View {
         TabView(selection: Binding(
             get: { tab },
             set: { newValue in
+                // Tapping another tab closes the Library that sits above it.
+                libraryRouter.isPresented = false
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
                     tab = newValue
                 }
