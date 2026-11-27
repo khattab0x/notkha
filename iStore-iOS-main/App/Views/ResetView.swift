@@ -25,7 +25,6 @@ struct ResetSettingsView: View {
     }
 
     @State private var pending: Action?
-    @State private var statusMessage: String?
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
 
@@ -43,51 +42,30 @@ struct ResetSettingsView: View {
                     ForgeBackHeader(title: tr("Reset", "إعادة تعيين", "ڕێکخستنەوە")) { dismiss() }
                         .padding(.horizontal, T.pad)
 
-                    // Caches (no confirmation, nothing user-made is lost)
                     card {
-                        row(.workCache, symbol: "xmark.square", color: blue,
-                            title: tr("Reset Work Cache", "إعادة تعيين ذاكرة التخزين المؤقت للعمل", "ڕێکخستنەوەی کاشی کار"))
+                        row(.workCache, symbol: "xmark.square", color: blue)
                         divider
-                        row(.networkCache, symbol: "xmark.square", color: blue,
-                            title: tr("Reset Network Cache", "إعادة تعيين ذاكرة التخزين المؤقت للشبكة", "ڕێکخستنەوەی کاشی تۆڕ"))
+                        row(.networkCache, symbol: "xmark.square", color: blue)
                     }
                     .padding(.top, 14)
 
-                    // Data
                     card {
-                        row(.sources, symbol: "xmark.circle", color: blue,
-                            title: tr("Reset Sources", "إعادة تعيين المصادر", "ڕێکخستنەوەی سەرچاوەکان"))
+                        row(.sources, symbol: "xmark.circle", color: blue)
                         divider
-                        row(.signedApps, symbol: "xmark.circle", color: blue,
-                            title: tr("Reset Signed Apps", "إعادة تعيين التطبيقات الموقعة", "ڕێکخستنەوەی ئەپە واژووکراوەکان"))
+                        row(.signedApps, symbol: "xmark.circle", color: blue)
                         divider
-                        row(.importedApps, symbol: "xmark.circle", color: blue,
-                            title: tr("Reset Imported Apps", "إعادة تعيين التطبيقات المستوردة", "ڕێکخستنەوەی ئەپە هاوردەکراوەکان"))
+                        row(.importedApps, symbol: "xmark.circle", color: blue)
                         divider
-                        row(.certificates, symbol: "xmark.circle", color: blue,
-                            title: tr("Reset Certificates", "إعادة تعيين الشهادات", "ڕێکخستنەوەی بڕوانامەکان"))
+                        row(.certificates, symbol: "xmark.circle", color: blue)
                     }
                     .padding(.top, 32)
 
-                    // Danger zone
                     card {
-                        row(.settings, symbol: "xmark.octagon", color: red,
-                            title: tr("Reset Settings", "إعادة تعيين الإعدادات", "ڕێکخستنەوەی ڕێکخستنەکان"))
+                        row(.settings, symbol: "xmark.octagon", color: red)
                         divider
-                        row(.everything, symbol: "xmark.octagon", color: red,
-                            title: tr("Reset Everything", "إعادة تعيين الكل", "ڕێکخستنەوەی هەمووی"))
+                        row(.everything, symbol: "xmark.octagon", color: red)
                     }
                     .padding(.top, 32)
-
-                    if let statusMessage {
-                        Text(statusMessage)
-                            .font(T.sans(15, .semibold))
-                            .foregroundColor(T.good)
-                            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-                            .environment(\.layoutDirection, .leftToRight)
-                            .padding(.horizontal, 28)
-                            .padding(.top, 14)
-                    }
                 }
                 .padding(.top, 12)
                 .padding(.bottom, 40)
@@ -96,18 +74,41 @@ struct ResetSettingsView: View {
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
-            .alert(
-                tr("Are you sure?", "هل أنت متأكد؟", "دڵنیایت؟"),
-                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })
-            ) {
-                Button(tr("Reset", "إعادة تعيين", "ڕێکخستنەوە"), role: .destructive) {
-                    if let action = pending { perform(action) }
-                    pending = nil
+            .overlay {
+                if let action = pending {
+                    confirmDialog(action)
+                        .transition(.opacity)
                 }
-                Button(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"), role: .cancel) { pending = nil }
-            } message: {
-                Text(confirmMessage)
             }
+            .animation(.easeOut(duration: 0.18), value: pending)
+        }
+    }
+
+    // MARK: Titles
+
+    private func title(for action: Action) -> String {
+        switch action {
+        case .workCache:    return tr("Reset Work Cache", "إعادة تعيين ذاكرة التخزين المؤقت للعمل", "ڕێکخستنەوەی کاشی کار")
+        case .networkCache: return tr("Reset Network Cache", "إعادة تعيين ذاكرة التخزين المؤقت للشبكة", "ڕێکخستنەوەی کاشی تۆڕ")
+        case .sources:      return tr("Reset Sources", "إعادة تعيين المصادر", "ڕێکخستنەوەی سەرچاوەکان")
+        case .signedApps:   return tr("Reset Signed Apps", "إعادة تعيين التطبيقات الموقعة", "ڕێکخستنەوەی ئەپە واژووکراوەکان")
+        case .importedApps: return tr("Reset Imported Apps", "إعادة تعيين التطبيقات المستوردة", "ڕێکخستنەوەی ئەپە هاوردەکراوەکان")
+        case .certificates: return tr("Reset Certificates", "إعادة تعيين الشهادات", "ڕێکخستنەوەی بڕوانامەکان")
+        case .settings:     return tr("Reset Settings", "إعادة تعيين الإعدادات", "ڕێکخستنەوەی ڕێکخستنەکان")
+        case .everything:   return tr("Reset Everything", "إعادة تعيين الكل", "ڕێکخستنەوەی هەمووی")
+        }
+    }
+
+    /// Number of items that will be removed (shown under the dialog title).
+    private func itemCount(for action: Action) -> Int? {
+        switch action {
+        case .sources:      return repoStore.repositories.count
+        case .signedApps:   return history.records.count
+        case .certificates: return certStore.certificates.count + profileStore.profiles.count
+        case .importedApps:
+            let items = (try? FileManager.default.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil)) ?? []
+            return items.filter { $0.pathExtension.lowercased() == "ipa" }.count
+        default:            return nil
         }
     }
 
@@ -133,25 +134,20 @@ struct ResetSettingsView: View {
             .environment(\.layoutDirection, .leftToRight)
     }
 
-    private func row(_ action: Action, symbol: String, color: Color, title: String) -> some View {
+    private func row(_ action: Action, symbol: String, color: Color) -> some View {
         let icon = Image(systemName: symbol)
             .font(.system(size: 22, weight: .regular))
             .foregroundColor(color)
             .frame(width: 22)
-        let label = Text(title)
+        let label = Text(title(for: action))
             .font(T.sans(17, .medium))
             .foregroundColor(color)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
 
         return Button {
-            switch action {
-            case .workCache, .networkCache: perform(action)
-            default: pending = action
-            }
+            pending = action
         } label: {
-            // Physical layout (independent of environment direction):
-            // Arabic → icon on the right, text beside it; English → mirrored.
             HStack(spacing: 15) {
                 if isArabic {
                     Spacer(minLength: 0)
@@ -172,23 +168,83 @@ struct ResetSettingsView: View {
         .buttonStyle(.plain)
     }
 
-    private var confirmMessage: String {
-        switch pending {
-        case .sources:
-            return tr("All app sources will be removed.", "سيتم حذف جميع مصادر التطبيقات.", "هەموو سەرچاوەکان دەسڕدرێنەوە.")
-        case .signedApps:
-            return tr("All signed apps will be deleted.", "سيتم حذف جميع التطبيقات الموقعة.", "هەموو ئەپە واژووکراوەکان دەسڕدرێنەوە.")
-        case .importedApps:
-            return tr("All imported IPA files will be deleted.", "سيتم حذف جميع ملفات IPA المستوردة.", "هەموو فایلە IPA هاوردەکراوەکان دەسڕدرێنەوە.")
-        case .certificates:
-            return tr("Certificates and provisioning profiles will be deleted.", "سيتم حذف الشهادات وملفات الحماية.", "بڕوانامەکان و پرۆفایلەکان دەسڕدرێنەوە.")
-        case .settings:
-            return tr("Language, appearance and other preferences return to defaults.", "ستعود اللغة والمظهر وباقي الإعدادات إلى الافتراضي.", "زمان و ڕووکار و ڕێکخستنەکان دەگەڕێنەوە بۆ بنەڕەت.")
-        case .everything:
-            return tr("This deletes everything and cannot be undone.", "سيتم حذف كل شيء ولا يمكن التراجع عن ذلك.", "هەموو شتێک دەسڕدرێتەوە و ناگەڕێتەوە.")
-        default:
-            return ""
+    // MARK: Confirmation dialog
+
+    private func confirmDialog(_ action: Action) -> some View {
+        let align: HorizontalAlignment = isArabic ? .trailing : .leading
+        let textAlign: TextAlignment = isArabic ? .trailing : .leading
+
+        let cancel = dialogButton(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"), color: .white) {
+            pending = nil
         }
+        let proceed = dialogButton(tr("Continue", "متابعة", "بەردەوامبوون"), color: Color(red: 0.96, green: 0.40, blue: 0.37)) {
+            perform(action)
+            pending = nil
+        }
+
+        return ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+                .onTapGesture { pending = nil }
+
+            VStack(alignment: align, spacing: 0) {
+                Text(title(for: action))
+                    .font(T.sans(19, .semibold))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(textAlign)
+                    .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+
+                if let count = itemCount(for: action) {
+                    Text(verbatim: "\(count)")
+                        .font(T.sans(18, .medium))
+                        .foregroundColor(Color(white: 0.56))
+                        .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+                        .padding(.top, 14)
+                }
+
+                Text(tr("This action can't be undone. Do you want to continue?",
+                        "لا يمكن التراجع عن هذا الإجراء. هل تريد المتابعة؟",
+                        "ئەم کردارە ناگەڕێتەوە. دەتەوێت بەردەوام بیت؟"))
+                    .font(T.sans(16, .medium))
+                    .foregroundColor(Color(white: 0.56))
+                    .multilineTextAlignment(textAlign)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+                    .padding(.top, itemCount(for: action) == nil ? 14 : 6)
+
+                // Physical layout: Arabic → Cancel on the right, Continue on the left.
+                HStack(spacing: 7) {
+                    if isArabic { proceed; cancel } else { cancel; proceed }
+                }
+                .environment(\.layoutDirection, .leftToRight)
+                .padding(.top, 26)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.top, 22)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
+            .frame(width: 286)
+            .background {
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                    .fill(Color(red: 0.15, green: 0.155, blue: 0.165))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 34, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.7)
+                    )
+            }
+        }
+    }
+
+    private func dialogButton(_ text: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(T.sans(19, .semibold))
+                .foregroundColor(color)
+                .frame(maxWidth: .infinity)
+                .frame(height: 42)
+                .background(Color(white: 0.25), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Actions
@@ -212,7 +268,6 @@ struct ResetSettingsView: View {
             favoritesRaw = Favorites.cleared()
             resetSettings()
         }
-        statusMessage = tr("Done.", "تمت إعادة التعيين.", "ڕێکخستنەوە تەواو بوو.")
     }
 
     private var stagingDir: URL {
