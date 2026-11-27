@@ -73,18 +73,7 @@ struct CertificatesSheet: View {
         .buttonStyle(GlassTactileButtonStyle())
         .accessibilityLabel(localized("Add Certificate", "إضافة شهادة"))
 
-        let back = Button {
-            dismiss()
-        } label: {
-            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(glyph)
-                .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(localized("Back", "رجوع"))
+        let back = GlassBackButton(action: { dismiss() })
 
         return HStack(spacing: 12) {
             if isArabic {
