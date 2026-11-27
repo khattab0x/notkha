@@ -103,7 +103,9 @@ struct SettingsView: View {
     @State private var showResetConfirmation = false
     @State private var statusMessage: String?
 
-    private let rowBlue = Color(red: 0.25, green: 0.56, blue: 0.98)
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    /// Row icons follow the color chosen in Appearance → "لون المظهر".
+    private var rowBlue: Color { Color(hex: accentHex) }
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
 
@@ -152,7 +154,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface(radius: 28)
-                    .padding(.horizontal, T.pad)
+                    .padding(.horizontal, 20)
 
                     // Features
                     sectionTitle(tr("Features", "الميزات", "تایبەتمەندییەکان"))
@@ -171,7 +173,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface(radius: 28)
-                    .padding(.horizontal, T.pad)
+                    .padding(.horizontal, 20)
                     footnote(tr(
                         "Manage signing certificates, provisioning profiles and app updates.",
                         "إدارة شهادات التوقيع وملفات الحماية وتحديثات التطبيقات."
@@ -185,7 +187,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface(radius: 28)
-                    .padding(.horizontal, T.pad)
+                    .padding(.horizontal, 20)
                     .padding(.top, 22)
                     footnote(tr(
                         "Resets app sources, certificates, signed apps and favorites.",
@@ -201,7 +203,7 @@ struct SettingsView: View {
                             .padding(.top, 10)
                     }
                 }
-                .padding(.top, showsCloseButton ? 12 : 30)
+                .padding(.top, showsCloseButton ? 0 : 30)
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
@@ -250,38 +252,41 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, T.pad)
+        .padding(.horizontal, 20)
         .environment(\.layoutDirection, .leftToRight)
     }
 
     private var titleView: some View {
         Text(tr("Settings", "الإعدادات", "ڕێکخستنەکان"))
-            .font(T.sans(40, .bold))
+            .font(T.sans(34, .bold))
             .foregroundColor(T.ink)
             .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-            .padding(.horizontal, T.pad)
-            .padding(.top, 14)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 7)
             .environment(\.layoutDirection, .leftToRight)
     }
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(T.sans(28, .bold))
+            .font(T.sans(22, .bold))
             .foregroundColor(T.ink)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, T.pad + 6)
-            .padding(.top, 26)
-            .padding(.bottom, 10)
+            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, 40)
+            .padding(.top, 30)
+            .padding(.bottom, 8)
     }
 
     private func footnote(_ text: String) -> some View {
         Text(text)
-            .font(T.sans(16, .medium))
+            .font(T.sans(13, .medium))
             .foregroundColor(T.ink3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, T.pad + 6)
-            .padding(.top, 10)
+            .multilineTextAlignment(isArabic ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, 40)
+            .padding(.top, 6)
     }
 
     // MARK: Rows
@@ -290,31 +295,31 @@ struct SettingsView: View {
         Rectangle()
             .fill(T.rule2)
             .frame(height: AppStroke.hairline)
-            .padding(.leading, 62)
+            .padding(.leading, 60)
             .padding(.trailing, 20)
     }
 
     private func menuRow(symbol: String, title: String, value: String? = nil) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 16) {
             Image(systemName: symbol)
-                .font(.system(size: 24, weight: .regular))
+                .font(.system(size: 21, weight: .regular))
                 .foregroundColor(rowBlue)
-                .frame(width: 34)
+                .frame(width: 24)
             Text(title)
-                .font(T.sans(20, .semibold))
+                .font(T.sans(16.5, .medium))
                 .foregroundColor(T.ink)
             Spacer(minLength: 8)
             if let value {
                 Text(value)
-                    .font(T.sans(16, .medium))
+                    .font(T.sans(14, .medium))
                     .foregroundColor(T.ink3)
             }
             Image(systemName: "chevron.forward")
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundColor(T.ink3)
         }
         .padding(.horizontal, 20)
-        .frame(height: 62)
+        .frame(height: 54)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
     }
