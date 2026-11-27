@@ -1791,8 +1791,8 @@ struct RepeatCustomizeSheet: View {
     }
 
     private var topBar: some View {
-        let cancel = glassButton(tr("Cancel", "إلغاء", "پاشگەزبوونەوە")) { dismiss() }
-        let save = glassButton(tr("Save", "حفظ", "پاشەکەوتکردن")) { save() }
+        let cancelButton = glassButton(tr("Cancel", "إلغاء", "پاشگەزبوونەوە")) { dismiss() }
+        let saveButton = glassButton(tr("Save", "حفظ", "پاشەکەوتکردن")) { saveChanges() }
         return ZStack {
             Text(tr("Customize", "تخصيص", "ڕێکخستن"))
                 .font(T.sans(20, .bold))
@@ -1800,13 +1800,13 @@ struct RepeatCustomizeSheet: View {
             HStack {
                 // Arabic: Save on the left, Cancel on the right. English: mirrored.
                 if isArabic {
-                    save
+                    saveButton
                     Spacer(minLength: 8)
-                    cancel
+                    cancelButton
                 } else {
-                    cancel
+                    cancelButton
                     Spacer(minLength: 8)
-                    save
+                    saveButton
                 }
             }
         }
@@ -1828,7 +1828,7 @@ struct RepeatCustomizeSheet: View {
         .buttonStyle(GlassTactileButtonStyle())
     }
 
-    private func save() {
+    private func saveChanges() {
         let finalName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let typedBundle = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         // Keeping the original Bundle ID would overwrite the original app, so in
