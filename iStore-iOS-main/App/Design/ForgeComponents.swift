@@ -551,3 +551,53 @@ extension View {
         }
     }
 }
+
+
+// MARK: - Round back button + large title (Settings sub-screens)
+
+/// Same header as Settings / Certificates: a round Liquid Glass back button
+/// pinned to the physical right in Arabic (left in English) with the large
+/// bold title underneath. Callers add their own horizontal padding.
+struct ForgeBackHeader: View {
+    let title: String
+    let action: () -> Void
+
+    @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    var body: some View {
+        let glyph: Color = T.isDark ? .white : .black
+        let back = Button(action: action) {
+            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(glyph)
+                .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(AppLanguage.pick(languageCode, en: "Back", ar: "رجوع", ku: "گەڕانەوە"))
+
+        return VStack(spacing: 0) {
+            HStack {
+                if isArabic {
+                    Spacer(minLength: 8)
+                    back
+                } else {
+                    back
+                    Spacer(minLength: 8)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .environment(\.layoutDirection, .leftToRight)
+
+            Text(title)
+                .font(T.sans(40, .bold))
+                .foregroundColor(T.ink)
+                .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+                .padding(.top, 8)
+        }
+    }
+}
