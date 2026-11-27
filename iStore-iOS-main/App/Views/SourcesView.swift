@@ -70,6 +70,7 @@ struct SourcesView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    topButtonsRow
                     Section {
                         if query.isEmpty {
                             yourSourcesRow
@@ -129,14 +130,10 @@ struct SourcesView: View {
 
     // MARK: Header
 
-    /// Same layout as the Apps tab: the title and the Liquid Glass
-    /// Settings / Library pill share one row, with the [+] button next to the pill.
-    private var titleHeader: some View {
-        let title = Text(tr("Sources", "المصادر", "سەرچاوەکان"))
-            .font(T.sans(40, .bold))
-            .foregroundColor(T.ink)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+    /// Top row: [+] on one side, Settings / App Library pill on the other.
+    /// It sits outside the pinned header so the buttons keep the real
+    /// Liquid Glass look and the bigger size from the reference.
+    private var topButtonsRow: some View {
         let plus = Button {
             showAddSheet = true
         } label: {
@@ -154,23 +151,31 @@ struct SourcesView: View {
             onLibrary: { showLibrary = true }
         )
         return HStack(spacing: 8) {
-            // Arabic: [+][pill] on the left, title on the right. English: mirrored.
+            // Arabic: [+] ........ [pill]. English: mirrored.
             if isArabic {
                 plus
-                pill
                 Spacer(minLength: 8)
-                title
+                pill
             } else {
-                title
-                Spacer(minLength: 8)
                 pill
+                Spacer(minLength: 8)
                 plus
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, T.pad)
-        .padding(.top, 24)
-        .padding(.bottom, 16)
+        .padding(.top, 8)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var titleHeader: some View {
+        Text(tr("Sources", "المصادر", "سەرچاوەکان"))
+            .font(T.sans(40, .bold))
+            .foregroundColor(T.ink)
+            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            .padding(.horizontal, T.pad)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
             .background {
                 LinearGradient(
                     colors: [
