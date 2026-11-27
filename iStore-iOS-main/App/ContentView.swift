@@ -100,6 +100,13 @@ struct ContentView: View {
                     await receiveDownloadedRepositoryIPA(pendingIPA)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .istoreImportedAppsReset)) { _ in
+                importedAppURLs = []
+                importedMeta = [:]
+                ipaURL = nil
+                preflightState = .idle
+                isEditing = false
+            }
             .onChange(of: repoStore.pendingIPA) { pendingIPA in
                 guard let pendingIPA else { return }
                 Task {
