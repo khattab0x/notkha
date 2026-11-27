@@ -140,8 +140,6 @@ private struct ForgeRootView: View {
         TabView(selection: Binding(
             get: { tab },
             set: { newValue in
-                // Tapping another tab closes the Library that sits above it.
-                libraryRouter.isPresented = false
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
                     tab = newValue
                 }
@@ -200,6 +198,10 @@ private struct ForgeRootView: View {
                     }
                 }
                 .tag(4)
+        }
+        .onChange(of: tab) { _ in
+            // Switching tabs closes the Library that sits above them.
+            libraryRouter.isPresented = false
         }
         .onChange(of: favoritesRaw) { _ in
             // Last favorite removed while on the Favorites tab → go back to Apps.
