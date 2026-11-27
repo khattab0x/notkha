@@ -138,10 +138,10 @@ struct SourcesView: View {
             showAddSheet = true
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 52, height: 52)
-                .fTranslucentGlass(in: Circle())
+                .frame(width: 46, height: 46)
+                .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
