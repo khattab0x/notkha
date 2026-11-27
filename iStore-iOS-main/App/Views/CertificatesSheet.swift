@@ -366,8 +366,8 @@ private struct NewCertificateSheet: View {
 
     private var header: some View {
         let glyph: Color = T.isDark ? .white : .black
-        let save = Button {
-            save()
+        let saveButton = Button {
+            self.save()
         } label: {
             Text(localized("Save", "حفظ"))
                 .font(T.sans(19, .bold))
@@ -401,7 +401,7 @@ private struct NewCertificateSheet: View {
 
         return HStack {
             if isArabic {
-                save
+                saveButton
                 Spacer(minLength: 8)
                 title
                 Spacer(minLength: 8)
@@ -411,7 +411,7 @@ private struct NewCertificateSheet: View {
                 Spacer(minLength: 8)
                 title
                 Spacer(minLength: 8)
-                save
+                saveButton
             }
         }
         .frame(maxWidth: .infinity)
