@@ -9,12 +9,28 @@ enum LocalNotifier {
         UserDefaults.standard.object(forKey: key) as? Bool ?? true
     }
 
+    /// "all" (default) or "favorites" — chosen in Settings → Notifications.
+    static let scopeKey = "settings.notifications.scope"
+
+    static var favoritesOnly: Bool {
+        UserDefaults.standard.string(forKey: scopeKey) == "favorites"
+    }
+
+    /// Whether a notification about `app` should be delivered right now.
+    static func shouldNotify(about app: RepoApp?) -> Bool {
+        guard isEnabled else { return false }
+        guard favoritesOnly else { return true }
+        guard let app else { return false }
+        let raw = UserDefaults.standard.string(forKey: "favorites.ids") ?? ""
+        return Favorites.ids(raw).contains(app.favoriteKey)
+    }
+
     static func requestPermission() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    static func postIfEnabled(title: String, body: String) {
-        guard isEnabled else { return }
+    static func postIfEnabled(title: String, body: String, app: RepoApp? = nil) {
+        guard shouldNotify(about: app) else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
