@@ -57,6 +57,8 @@ struct ContentView: View {
     @StateObject private var importProgress = ImportProgressModel()
     @State private var searchText = ""
     @State private var isEditing = false
+    /// Keys of rows ticked in Edit mode: "imp:<path>" or "sig:<uuid>".
+    @State private var selectedKeys: Set<String> = []
     @State private var showURLScreen = false
     @State private var activeRecord: SigningRecord?
     @State private var shareRecord: SigningRecord?
@@ -107,6 +109,9 @@ struct ContentView: View {
                 preflightState = .idle
                 isEditing = false
             }
+            .onChange(of: isEditing) { editing in
+                if !editing { selectedKeys = [] }
+            }
             .onChange(of: repoStore.pendingIPA) { pendingIPA in
                 guard let pendingIPA else { return }
                 Task {
@@ -153,7 +158,7 @@ struct ContentView: View {
                     topButtonsRow
                     libraryTitle
                     librarySearchBar
-                        .padding(.horizontal, T.pad)
+                        .padding(.horizontal, 20)
                         .padding(.bottom, 8)
                     libraryContent
                 }
@@ -293,19 +298,50 @@ struct ContentView: View {
         }
         .accessibilityLabel(localized("Import", "استيراد"))
 
+        let hasSelection = !selectedKeys.isEmpty
+        let trash = Button {
+            deleteSelected()
+        } label: {
+            Image(systemName: "trash")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundColor(glyph.opacity(hasSelection ? 1 : 0.35))
+                .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(!hasSelection)
+        .accessibilityLabel(localized("Delete", "حذف"))
+
         let edit = Button {
             withAnimation(.easeInOut(duration: 0.2)) { isEditing.toggle() }
         } label: {
-            Text(isEditing ? localized("Done", "تم") : localized("Edit", "تعديل"))
-                .font(T.sans(isArabic ? 20 : 17, .bold))
-                .foregroundColor(glyph)
-                .padding(.horizontal, 22)
-                .frame(minWidth: 76)
-                .frame(height: 44)
-                .fLiquidGlassPill(in: Capsule())
-                .contentShape(Capsule())
+            if isEditing {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(libraryRed))
+                    .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 0.8))
+                    .contentShape(Circle())
+            } else {
+                Text(localized("Edit", "تعديل"))
+                    .font(T.sans(isArabic ? 20 : 17, .bold))
+                    .foregroundColor(glyph)
+                    .padding(.horizontal, 22)
+                    .frame(minWidth: 76)
+                    .frame(height: 44)
+                    .fLiquidGlassPill(in: Capsule())
+                    .contentShape(Capsule())
+            }
         }
         .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(isEditing ? localized("Done", "تم") : localized("Edit", "تعديل"))
+
+        // Trash only exists while editing; otherwise the [+] import menu.
+        let leading = Group {
+            if isEditing { trash } else { plus }
+        }
 
         let back = GlassBackButton(action: {
             isEditing = false
@@ -315,7 +351,7 @@ struct ContentView: View {
 
         return HStack(spacing: 12) {
             if isArabic {
-                plus
+                leading
                 Spacer(minLength: 8)
                 edit
                 back
@@ -323,11 +359,11 @@ struct ContentView: View {
                 back
                 edit
                 Spacer(minLength: 8)
-                plus
+                leading
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, T.pad)
+        .padding(.horizontal, 20)
         .padding(.top, 0)
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -337,7 +373,7 @@ struct ContentView: View {
             .font(T.sans(40, .bold))
             .foregroundColor(T.ink)
             .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-            .padding(.horizontal, T.pad)
+            .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 6)
             .environment(\.layoutDirection, .leftToRight)
@@ -461,14 +497,14 @@ struct ContentView: View {
                 .foregroundColor(T.ink)
             Spacer()
             Text("\(count)")
-                .font(T.sans(16, .semibold))
+                .font(T.sans(15, .bold))
                 .foregroundColor(T.ink3)
-                .padding(.horizontal, 12)
-                .frame(minWidth: 36, minHeight: 30)
-                .background(Capsule().fill(T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07)))
+                .padding(.horizontal, count > 9 ? 8 : 0)
+                .frame(minWidth: 22, minHeight: 25)
+                .background(Capsule().fill(T.isDark ? Color(white: 0.11) : Color.black.opacity(0.07)))
         }
-        .padding(.horizontal, T.pad)
-        .padding(.top, 24)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
         .padding(.bottom, 8)
     }
 
@@ -495,19 +531,19 @@ struct ContentView: View {
                 importMenuButtons
             } label: {
                 Text(localized("Import", "استيراد"))
-                    .font(T.sans(isArabic ? 20 : 17, .bold))
+                    .font(T.sans(isArabic ? 17 : 15, .bold))
                     .foregroundColor(libraryRed)
-                    .padding(.horizontal, 20)
-                    .frame(minWidth: 66)
-                    .frame(height: 34)
+                    .padding(.horizontal, 12)
+                    .frame(minWidth: 64)
+                    .frame(height: 29)
                     .background(Capsule().fill(Color(white: 0.12)))
                     .contentShape(Capsule())
             }
-            .padding(.top, 14)
+            .padding(.top, 21)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, T.pad)
-        .padding(.top, 220)
+        .padding(.horizontal, 20)
+        .padding(.top, 240)
     }
 
     // MARK: Rows
@@ -537,8 +573,42 @@ struct ContentView: View {
         Rectangle()
             .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
             .frame(height: 1)
-            .padding(.leading, 13 + T.pad + 54 + 11)
-            .padding(.trailing, T.pad)
+            // Starts at the text edge (after the tick circle in Edit mode + icon).
+            .padding(.leading, 22 + (isEditing ? 42 : 0) + 56 + 18)
+            .padding(.trailing, 20)
+    }
+
+    private func selectionCircle(_ selected: Bool) -> some View {
+        ZStack {
+            if selected {
+                Circle().fill(libraryRed)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(.black.opacity(0.85))
+            } else {
+                Circle().stroke(Color(white: 0.55), lineWidth: 2)
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+
+    private func toggleSelection(_ key: String) {
+        if selectedKeys.contains(key) { selectedKeys.remove(key) } else { selectedKeys.insert(key) }
+    }
+
+    private func deleteSelected() {
+        let keys = selectedKeys
+        guard !keys.isEmpty else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            for url in importedAppURLs where keys.contains("imp:" + url.path) {
+                removeImported(url)
+            }
+            for record in history.records where keys.contains("sig:" + record.id.uuidString) {
+                history.delete(record)
+            }
+        }
+        selectedKeys = []
+        if importedAppURLs.isEmpty && history.records.isEmpty { isEditing = false }
     }
 
     private func importedRow(_ url: URL) -> some View {
@@ -546,23 +616,16 @@ struct ContentView: View {
         let metaName = meta?.name ?? ""
         let title = metaName.isEmpty ? url.deletingPathExtension().lastPathComponent : metaName
         let subtitle = rowSubtitle(version: meta?.version ?? "", detail: meta?.bundleId ?? "")
-        return HStack(spacing: 14) {
+        let key = "imp:" + url.path
+        return HStack(spacing: 20) {
             if isEditing {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { removeImported(url) }
-                } label: {
-                    Image(systemName: "minus.circle.fill")
-                        .font(.system(size: 26))
-                        .foregroundColor(libraryRed)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(localized("Delete", "حذف"))
+                selectionCircle(selectedKeys.contains(key))
             }
             Button {
-                openEditor(for: url)
+                if isEditing { toggleSelection(key) } else { openEditor(for: url) }
             } label: {
-                HStack(spacing: 14) {
-                    ImportedAppIcon(url: meta?.iconURL, size: 54)
+                HStack(spacing: 18) {
+                    ImportedAppIcon(url: meta?.iconURL, size: 56)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
                             .font(T.sans(20, .bold))
@@ -584,8 +647,8 @@ struct ContentView: View {
                 }
             }
         }
-        .padding(.horizontal, 13 + T.pad)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) { rowSeparator() }
         .contextMenu {
@@ -601,23 +664,16 @@ struct ContentView: View {
         let name = (record.inputName as NSString).deletingPathExtension
         let subtitle = rowSubtitle(version: record.version, detail: record.bundleId)
         let exists = history.fileExists(for: record)
-        return HStack(spacing: 14) {
+        let key = "sig:" + record.id.uuidString
+        return HStack(spacing: 20) {
             if isEditing {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { history.delete(record) }
-                } label: {
-                    Image(systemName: "minus.circle.fill")
-                        .font(.system(size: 26))
-                        .foregroundColor(libraryRed)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(localized("Delete", "حذف"))
+                selectionCircle(selectedKeys.contains(key))
             }
             Button {
-                activeRecord = record
+                if isEditing { toggleSelection(key) } else { activeRecord = record }
             } label: {
-                HStack(spacing: 14) {
-                    ImportedAppIcon(url: nil, size: 54)
+                HStack(spacing: 18) {
+                    ImportedAppIcon(url: nil, size: 56)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name.isEmpty ? record.outputName : name)
                             .font(T.sans(20, .bold))
@@ -639,8 +695,8 @@ struct ContentView: View {
                 }
             }
         }
-        .padding(.horizontal, 13 + T.pad)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) { rowSeparator() }
     }
