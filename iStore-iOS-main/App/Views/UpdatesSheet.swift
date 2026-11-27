@@ -24,6 +24,10 @@ struct UpdatesSheet: View {
             ZStack {
                 ScrollView {
                     VStack(spacing: 12) {
+                        ForgeBackHeader(
+                            title: AppLanguage.usesArabicScript(languageCode) ? "التحديثات" : "Updates",
+                            action: { dismiss() }
+                        )
                         if installedApps.isEmpty {
                             emptyState(
                                 title: AppLanguage.usesArabicScript(languageCode) ? "لا توجد تطبيقات مثبتة" : "No installed apps",
@@ -44,16 +48,14 @@ struct UpdatesSheet: View {
                         }
                     }
                     .padding(.horizontal, T.pad)
-                    .padding(.top, 20)
+                    .padding(.top, 12)
                     .padding(.bottom, 32)
                 }
                 .scrollIndicators(.hidden)
                 .background { ForgeBackdrop() }
             }
-            .navigationTitle(AppLanguage.usesArabicScript(languageCode) ? "التحديثات" : "Updates")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
         }
-        .floatingGlassBackButton(action: { dismiss() })
         .task {
             await refreshAll()
         }
