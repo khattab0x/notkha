@@ -574,7 +574,8 @@ final class RepositoryStore: ObservableObject {
                 title: app.name,
                 body: UserDefaults.standard.string(forKey: "app.language") == "en"
                     ? "Download finished."
-                    : "اكتمل التنزيل."
+                    : "اكتمل التنزيل.",
+                app: app
             )
         } catch {
             let message = Self.friendlyDownloadMessage(error)
