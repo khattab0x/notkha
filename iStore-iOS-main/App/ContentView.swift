@@ -32,6 +32,7 @@ struct ContentView: View {
     @State private var lastRecordID: UUID?
     @State private var automaticInstallAppID: String?
     @State private var automaticInstallAsAdditionalCopy = false
+    @State private var automaticCustomBundleID: String?
     @State private var showIPAImporter = false
     @State private var showImportSheet = false
     @State private var showProfileSheet = false
@@ -680,13 +681,18 @@ struct ContentView: View {
         let downloadedAppID = repoStore.pendingAppID
         let downloadedAppName = repoStore.pendingAppName
         let installAsAdditionalCopy = repoStore.pendingInstallAsAdditionalCopy
+        let customName = repoStore.pendingCustomName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customBundleID = repoStore.pendingCustomBundleID?.trimmingCharacters(in: .whitespacesAndNewlines)
         repoStore.pendingIPA = nil
         repoStore.pendingAppID = nil
         repoStore.pendingAppName = nil
         repoStore.pendingInstallAsAdditionalCopy = false
+        repoStore.pendingCustomName = nil
+        repoStore.pendingCustomBundleID = nil
 
         automaticInstallAppID = downloadedAppID
         automaticInstallAsAdditionalCopy = installAsAdditionalCopy
+        automaticCustomBundleID = (customBundleID?.isEmpty ?? true) ? nil : customBundleID
         // The repository download is already inside iStore's persistent
         // download directory. Reuse it directly instead of copying a large
         // IPA synchronously on MainActor before signing.
@@ -707,11 +713,16 @@ struct ContentView: View {
             appDisplayName = downloadedAppName
         }
 
-        if installAsAdditionalCopy, let downloadedAppName, !downloadedAppName.isEmpty {
-            // Keep a stable per-app counter so every generated copy has a
-            // distinct visible name: App 2, App 3, App 4, and so on.
-            let copyNumber = nextRepeatDisplayNumber(for: downloadedAppID)
-            appDisplayName = "\(downloadedAppName) \(copyNumber)"
+        if installAsAdditionalCopy {
+            if let customName, !customName.isEmpty {
+                // Name typed by the user in the Customize sheet.
+                appDisplayName = customName
+            } else if let downloadedAppName, !downloadedAppName.isEmpty {
+                // Keep a stable per-app counter so every generated copy has a
+                // distinct visible name: App 2, App 3, App 4, and so on.
+                let copyNumber = nextRepeatDisplayNumber(for: downloadedAppID)
+                appDisplayName = "\(downloadedAppName) \(copyNumber)"
+            }
         }
 
         // GET is a silent install flow: close only any editor left from a
@@ -1656,7 +1667,11 @@ struct ContentView: View {
             signer.phase = .failed(message)
             return
         }
-        if automaticInstallAsAdditionalCopy {
+        if automaticInstallAsAdditionalCopy, let custom = automaticCustomBundleID, !custom.isEmpty {
+            // Bundle ID typed by the user in the Customize sheet.
+            bundleId = custom
+            automaticCustomBundleID = nil
+        } else if automaticInstallAsAdditionalCopy {
             guard let copyIdentifier = additionalCopyIdentifier(from: bundleId) else {
                 let message = localized(
                     "Could not create a valid identifier for the additional copy.",
