@@ -299,20 +299,11 @@ struct ContentView: View {
         }
         .buttonStyle(GlassTactileButtonStyle())
 
-        let back = Button {
+        let back = GlassBackButton(action: {
             isEditing = false
             searchFocused = false
             router.isPresented = false
-        } label: {
-            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(glyph)
-                .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(localized("Back", "رجوع"))
+        })
 
         return HStack(spacing: 12) {
             if isArabic {
