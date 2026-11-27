@@ -20,7 +20,7 @@ struct TopActionPill: View {
         }
         .padding(.horizontal, 4)
         .frame(height: height)
-        .fLiquidGlassPill()
+        .fLiquidGlassPill(in: Capsule())
         // Keep gear on the physical left and grid on the physical right in
         // every language.
         .environment(\.layoutDirection, .leftToRight)
@@ -123,33 +123,35 @@ extension View {
 }
 
 
-// MARK: - Liquid Glass pill (Settings / Library)
+// MARK: - Glass pill (Settings / Library / "+")
 
-/// Fallback (iOS < 26 or Reduce Transparency): opaque dark-gray capsule with a faint top-to-bottom gradient and a thin
-/// light rim, matching the reference screenshot (about #373737 in dark mode).
-/// Real iOS 26 Liquid Glass for the pill only. The project-wide flag in
-/// GlassEffects.swift is off, so this local flag controls just this control.
-/// Set it to false to go back to the gray fallback everywhere.
-private let pillNativeGlassEnabled = true
+/// Native iOS 26 Liquid Glass tints the icons with a gradient and looked
+/// different on each screen, so it is off by default. With it off, the
+/// Apps and Sources screens render the exact same gray pill.
+/// Set to true to try the real `.glassEffect` again.
+private let pillNativeGlassEnabled = false
 
-private struct LiquidGlassPillModifier: ViewModifier {
+private struct LiquidGlassPillModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
     @Environment(\.forgeTheme) private var T
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if pillNativeGlassEnabled, #available(iOS 26.0, *), !reduceTransparency {
-            content.glassEffect(.regular.interactive(), in: Capsule())
+            content.glassEffect(.regular.interactive(), in: shape)
         } else {
             fallback(content)
         }
     }
 
+    /// Dark-gray fill with a faint top-to-bottom gradient and a thin light
+    /// rim, matching the reference (about #373737 in dark mode).
     private func fallback(_ content: Content) -> some View {
         let dark = T.isDark
         return content
             .background {
-                Capsule()
+                shape
                     .fill(
                         LinearGradient(
                             colors: dark
@@ -162,7 +164,7 @@ private struct LiquidGlassPillModifier: ViewModifier {
                     .allowsHitTesting(false)
             }
             .overlay {
-                Capsule()
+                shape
                     .strokeBorder(
                         LinearGradient(
                             colors: [
@@ -182,7 +184,7 @@ private struct LiquidGlassPillModifier: ViewModifier {
 }
 
 extension View {
-    func fLiquidGlassPill() -> some View {
-        modifier(LiquidGlassPillModifier())
+    func fLiquidGlassPill<S: InsettableShape>(in shape: S) -> some View {
+        modifier(LiquidGlassPillModifier(shape: shape))
     }
 }
