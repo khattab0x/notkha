@@ -133,7 +133,7 @@ struct SettingsView: View {
                     // General
                     VStack(spacing: 0) {
                         NavigationLink {
-                            AppSettingsView().toolbar(.hidden, for: .navigationBar)
+                            NotificationsSettingsView().toolbar(.hidden, for: .navigationBar)
                         } label: {
                             menuRow(symbol: "bell.badge", title: tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان"))
                         }
@@ -566,6 +566,162 @@ struct AppearanceSettingsView: View {
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 18)
         .frame(height: 52)
+    }
+}
+
+// MARK: - Notifications
+
+struct NotificationsSettingsView: View {
+    @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+    @AppStorage("settings.notifications") private var notifications = true
+    @AppStorage("settings.notifications.scope") private var scope = "all"
+    @AppStorage("favorites.ids") private var favoritesRaw = ""
+
+    private var isRTL: Bool { AppLanguage.usesArabicScript(languageCode) }
+    private var favoritesCount: Int { Favorites.ids(favoritesRaw).count }
+
+    private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
+        AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
+    }
+
+    var body: some View {
+        ForgeScreen(title: tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان")) {
+            VStack(spacing: 0) {
+                masterRow
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, T.pad)
+
+                if notifications {
+                    sectionLabel(tr("Customize", "تخصيص", "ڕێکخستن"),
+                                 size: 22, color: T.ink2)
+                    VStack(spacing: 0) {
+                        optionRow(tr("Favorites Only", "المفضلة فقط", "تەنها دڵخوازەکان"), value: "favorites")
+                        Rectangle().fill(T.rule).frame(height: AppStroke.hairline).padding(.horizontal, 18)
+                        optionRow(tr("All App Notifications", "كل إشعارات التطبيقات", "هەموو ئاگادارکردنەوەکان"), value: "all")
+                    }
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, T.pad)
+
+                    footnote(scope == "favorites"
+                        ? tr("You'll only receive notifications for new or updated apps in your Favorites. Other apps won't send notifications.",
+                             "ستستلم إشعارات التطبيقات الجديدة أو المحدّثة التي في المفضلة فقط. باقي التطبيقات لن ترسل لك إشعارات.")
+                        : tr("You'll receive notifications for all new and updated apps.",
+                             "ستستلم إشعارات كل التطبيقات الجديدة والمحدّثة."))
+
+                    if scope == "favorites" {
+                        sectionLabel(tr("Favorites", "المفضلة", "دڵخوازەکان"),
+                                     size: 28, color: T.ink)
+                        Text(favoritesText)
+                            .font(T.sans(20, .medium))
+                            .foregroundColor(T.ink2)
+                            .multilineTextAlignment(isRTL ? .trailing : .leading)
+                            .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+                            .environment(\.layoutDirection, .leftToRight)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 16)
+                            .flatRowSurface(radius: 28)
+                            .padding(.horizontal, T.pad)
+                    }
+                } else {
+                    footnote(tr("You won't receive any notifications about new apps or updates.",
+                                "لن تستلم أي إشعارات عن تطبيقات جديدة أو تحديثات."))
+                }
+            }
+        }
+    }
+
+    private var favoritesText: String {
+        if favoritesCount == 0 {
+            return tr("You have no apps in Favorites. Add apps to Favorites to get their notifications.",
+                      "ليس لديك أي تطبيق في المفضلة. أضف تطبيقات إلى المفضلة لتصلك إشعاراتها.")
+        }
+        return tr("You have \(favoritesCount) app(s) in Favorites. Notifications will be sent for these apps only.",
+                  "لديك \(favoritesCount) تطبيق في المفضلة. ستُرسل الإشعارات لهذه التطبيقات فقط.")
+    }
+
+    private var masterRow: some View {
+        let icon = Image(systemName: "app.badge")
+            .font(.system(size: 24, weight: .regular))
+            .foregroundColor(T.accent2)
+            .frame(width: 30)
+        let label = Text(tr("App Notifications", "إشعارات التطبيقات", "ئاگادارکردنەوەی بەرنامەکان"))
+            .font(T.sans(18, .medium))
+            .foregroundColor(T.ink)
+        let toggle = Toggle("", isOn: $notifications)
+            .labelsHidden()
+            .tint(.green)
+            .onChange(of: notifications) { enabled in
+                if enabled { LocalNotifier.requestPermission() }
+            }
+        return HStack(spacing: 12) {
+            if isRTL {
+                toggle
+                Spacer()
+                label
+                icon
+            } else {
+                icon
+                label
+                Spacer()
+                toggle
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 18)
+        .frame(height: 50)
+    }
+
+    private func optionRow(_ title: String, value: String) -> some View {
+        let label = Text(title)
+            .font(T.sans(18, .medium))
+            .foregroundColor(T.ink)
+        let tick = Image(systemName: "checkmark")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundColor(T.accent2)
+            .opacity(scope == value ? 1 : 0)
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) { scope = value }
+        } label: {
+            HStack {
+                if isRTL {
+                    tick
+                    Spacer()
+                    label
+                } else {
+                    label
+                    Spacer()
+                    tick
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, 18)
+            .frame(height: 49)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sectionLabel(_ text: String, size: CGFloat, color: Color) -> some View {
+        Text(text)
+            .font(T.sans(size, .bold))
+            .foregroundColor(color)
+            .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, T.pad + 6)
+            .padding(.top, 24)
+            .padding(.bottom, 10)
+    }
+
+    private func footnote(_ text: String) -> some View {
+        Text(text)
+            .font(T.sans(16, .medium))
+            .foregroundColor(T.ink3)
+            .multilineTextAlignment(isRTL ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, T.pad + 6)
+            .padding(.top, 10)
     }
 }
 
