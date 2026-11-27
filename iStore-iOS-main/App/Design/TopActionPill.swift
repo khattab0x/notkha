@@ -20,7 +20,7 @@ struct TopActionPill: View {
         }
         .padding(.horizontal, 4)
         .frame(height: height)
-        .fSolidGrayPill()
+        .fLiquidGlassPill()
         // Keep gear on the physical left and grid on the physical right in
         // every language.
         .environment(\.layoutDirection, .leftToRight)
@@ -123,16 +123,31 @@ extension View {
 }
 
 
-// MARK: - Solid gray pill (Settings / Library)
+// MARK: - Liquid Glass pill (Settings / Library)
 
-/// Opaque dark-gray capsule with a faint top-to-bottom gradient and a thin
+/// Fallback (iOS < 26 or Reduce Transparency): opaque dark-gray capsule with a faint top-to-bottom gradient and a thin
 /// light rim, matching the reference screenshot (about #373737 in dark mode).
-private struct SolidGrayPillModifier: ViewModifier {
-    @Environment(\.forgeTheme) private var T
+/// Real iOS 26 Liquid Glass for the pill only. The project-wide flag in
+/// GlassEffects.swift is off, so this local flag controls just this control.
+/// Set it to false to go back to the gray fallback everywhere.
+private let pillNativeGlassEnabled = true
 
+private struct LiquidGlassPillModifier: ViewModifier {
+    @Environment(\.forgeTheme) private var T
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if pillNativeGlassEnabled, #available(iOS 26.0, *), !reduceTransparency {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            fallback(content)
+        }
+    }
+
+    private func fallback(_ content: Content) -> some View {
         let dark = T.isDark
-        content
+        return content
             .background {
                 Capsule()
                     .fill(
@@ -167,7 +182,7 @@ private struct SolidGrayPillModifier: ViewModifier {
 }
 
 extension View {
-    func fSolidGrayPill() -> some View {
-        modifier(SolidGrayPillModifier())
+    func fLiquidGlassPill() -> some View {
+        modifier(LiquidGlassPillModifier())
     }
 }
