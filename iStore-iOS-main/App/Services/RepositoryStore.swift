@@ -216,6 +216,9 @@ final class RepositoryStore: ObservableObject {
     @Published var pendingAppName: String?
     /// True only when the user explicitly requested a separately signed copy.
     @Published var pendingInstallAsAdditionalCopy = false
+    /// Optional name / bundle ID typed in the "Customize" sheet for a repeated copy.
+    @Published var pendingCustomName: String?
+    @Published var pendingCustomBundleID: String?
 
     /// Set when a download finishes — the silent installer observes this and loads it.
     @Published var pendingIPA: URL?
@@ -374,6 +377,8 @@ final class RepositoryStore: ObservableObject {
             self.pendingAppID = nil
             self.pendingAppName = nil
             self.pendingInstallAsAdditionalCopy = false
+            self.pendingCustomName = nil
+            self.pendingCustomBundleID = nil
             self.installWatchdogTask = nil
         }
     }
@@ -390,6 +395,8 @@ final class RepositoryStore: ObservableObject {
             pendingAppID = nil
             pendingAppName = nil
             pendingInstallAsAdditionalCopy = false
+            pendingCustomName = nil
+            pendingCustomBundleID = nil
             installWatchdogTask?.cancel()
             installWatchdogTask = nil
         }
@@ -403,6 +410,8 @@ final class RepositoryStore: ObservableObject {
         pendingAppID = nil
         pendingAppName = nil
         pendingInstallAsAdditionalCopy = false
+        pendingCustomName = nil
+        pendingCustomBundleID = nil
         pendingIPA = nil
         installError = nil
         installWatchdogTask?.cancel()
@@ -513,7 +522,12 @@ final class RepositoryStore: ObservableObject {
         }
     }
 
-    func download(_ app: RepoApp, asAdditionalCopy: Bool = false) async {
+    func download(
+        _ app: RepoApp,
+        asAdditionalCopy: Bool = false,
+        customName: String? = nil,
+        customBundleID: String? = nil
+    ) async {
         guard let url = app.downloadURL else {
             downloadError = "This app has no download URL."
             return
@@ -523,6 +537,8 @@ final class RepositoryStore: ObservableObject {
         pendingAppID = app.id
         pendingAppName = app.name
         pendingInstallAsAdditionalCopy = asAdditionalCopy
+        pendingCustomName = customName
+        pendingCustomBundleID = customBundleID
         downloadError = nil
 
         // Keep downloading if the user leaves the app or the screen locks: a plain
