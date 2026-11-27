@@ -87,6 +87,8 @@ private extension View {
 struct SettingsView: View {
     /// true when presented as a sheet from the Apps tab (shows a close button).
     var showsCloseButton: Bool = false
+    /// Used when Settings is hosted as an overlay (no sheet to dismiss).
+    var onClose: (() -> Void)? = nil
 
     @Environment(\.forgeTheme) private var T
     @Environment(\.dismiss) private var dismiss
@@ -226,7 +228,7 @@ struct SettingsView: View {
     private var topRow: some View {
         let glyph: Color = T.isDark ? .white : .black
         let close = Button {
-            dismiss()
+            if let onClose { onClose() } else { dismiss() }
         } label: {
             Image(systemName: isArabic ? "chevron.right" : "chevron.left")
                 .font(.system(size: 20, weight: .bold))
