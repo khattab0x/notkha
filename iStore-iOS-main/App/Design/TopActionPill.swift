@@ -48,13 +48,16 @@ private struct TopActionSheetsModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $showSettings) {
-                SettingsView(showsCloseButton: true)
-                    .liquidGlassSheet()
+            .onChange(of: showSettings) { isShown in
+                guard isShown else { return }
+                showSettings = false
+                router.isPresented = false
+                router.isSettingsPresented = true
             }
             .onChange(of: showLibrary) { isShown in
                 guard isShown else { return }
                 showLibrary = false
+                router.isSettingsPresented = false
                 router.isPresented = true
             }
     }
