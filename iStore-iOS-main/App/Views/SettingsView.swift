@@ -74,10 +74,10 @@ private struct FlatRowButtonStyle: ButtonStyle {
 
 private extension View {
     /// Plain solid card, like a native grouped list row: no glass, no gradient, no rim.
-    func flatRowSurface() -> some View {
+    func flatRowSurface(radius: CGFloat = 22) -> some View {
         background(
             Color(red: 0.110, green: 0.110, blue: 0.118),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            in: RoundedRectangle(cornerRadius: radius, style: .continuous)
         )
     }
 }
@@ -91,13 +91,19 @@ struct SettingsView: View {
     @Environment(\.forgeTheme) private var T
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var history: HistoryStore
+    @EnvironmentObject private var certStore: CertificateStore
+    @EnvironmentObject private var profileStore: ProfileStore
+    @EnvironmentObject private var repoStore: RepositoryStore
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+    @AppStorage("app.appearance") private var appearance = "dark"
+    @AppStorage("favorites.ids") private var favoritesRaw = ""
 
-    @State private var showCleanConfirmation = false
-    @State private var isCleaning = false
+    @State private var showResetConfirmation = false
     @State private var statusMessage: String?
 
-    // Extra row at the end of the list. Change the title or link here.
+    private let rowBlue = Color(red: 0.25, green: 0.56, blue: 0.98)
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
 
     private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
         AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
@@ -111,143 +117,216 @@ struct SettingsView: View {
         }
     }
 
+    private var appearanceName: String {
+        AppearanceSettingsView.title(for: appearance, languageCode: languageCode)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    NavigationLink {
-                        CertificatesSheet().toolbar(.hidden, for: .navigationBar)
-                    } label: {
-                        row(tr("Certificate", "الشهادة", "بڕوانامە"))
-                    }
-                    .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface()
+                VStack(spacing: 0) {
+                    if showsCloseButton { topRow }
+                    titleView
 
-                    NavigationLink {
-                        LanguageSettingsView().toolbar(.hidden, for: .navigationBar)
-                    } label: {
-                        row(tr("Language", "اللغة", "زمان"), value: languageName)
-                    }
-                    .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface()
-
-                    NavigationLink {
-                        AppSettingsView().toolbar(.hidden, for: .navigationBar)
-                    } label: {
-                        row(tr("App Settings", "إعدادات التطبيق", "ڕێکخستنەکانی بەرنامە"))
-                    }
-                    .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface()
-
+                    // General
                     VStack(spacing: 0) {
                         NavigationLink {
-                            UpdatesSheet().toolbar(.hidden, for: .navigationBar)
+                            AppSettingsView().toolbar(.hidden, for: .navigationBar)
                         } label: {
-                            row(tr("Updates", "التحديثات", "نوێکارییەکان"))
+                            menuRow(symbol: "bell.badge", title: tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان"))
+                        }
+                        rowDivider
+                        NavigationLink {
+                            LanguageSettingsView().toolbar(.hidden, for: .navigationBar)
+                        } label: {
+                            menuRow(symbol: "globe", title: tr("Language", "اللغة", "زمان"), value: languageName)
+                        }
+                        rowDivider
+                        NavigationLink {
+                            AppearanceSettingsView().toolbar(.hidden, for: .navigationBar)
+                        } label: {
+                            menuRow(symbol: "paintbrush.pointed", title: tr("Appearance", "المظهر", "ڕووکار"), value: appearanceName)
                         }
                     }
                     .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface()
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, T.pad)
 
-                    Button {
-                        guard !isCleaning else { return }
-                        showCleanConfirmation = true
-                    } label: {
-                        row(isCleaning
-                            ? tr("Cleaning…", "جارٍ التنظيف…", "پاکدەکرێتەوە…")
-                            : tr("Clean Files", "تنظيف الملفات", "پاککردنەوەی فایلەکان"))
+                    // Features
+                    sectionTitle(tr("Features", "الميزات", "تایبەتمەندییەکان"))
+                    VStack(spacing: 0) {
+                        NavigationLink {
+                            CertificatesSheet().toolbar(.hidden, for: .navigationBar)
+                        } label: {
+                            menuRow(symbol: "checkmark.seal", title: tr("Certificates", "الشهادات", "بڕوانامەکان"))
+                        }
+                        rowDivider
+                        NavigationLink {
+                            UpdatesSheet().toolbar(.hidden, for: .navigationBar)
+                        } label: {
+                            menuRow(symbol: "arrow.triangle.2.circlepath", title: tr("Updates", "التحديثات", "نوێکارییەکان"))
+                        }
                     }
                     .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface()
-                    .disabled(isCleaning)
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, T.pad)
+                    footnote(tr(
+                        "Manage signing certificates, provisioning profiles and app updates.",
+                        "إدارة شهادات التوقيع وملفات الحماية وتحديثات التطبيقات."
+                    ))
+
+                    // Reset
+                    Button {
+                        showResetConfirmation = true
+                    } label: {
+                        menuRow(symbol: "trash", title: tr("Reset", "إعادة تعيين", "ڕێکخستنەوە"))
+                    }
+                    .buttonStyle(FlatRowButtonStyle())
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, T.pad)
+                    .padding(.top, 22)
+                    footnote(tr(
+                        "Resets app sources, certificates, signed apps and favorites.",
+                        "إعادة تعيين مصادر التطبيقات، والشهادات، والتطبيقات الموقّعة، والمفضلة."
+                    ))
 
                     if let statusMessage {
                         Text(statusMessage)
-                            .font(T.mono(10))
+                            .font(T.sans(15, .semibold))
                             .foregroundColor(T.good)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4)
+                            .padding(.horizontal, 24)
+                            .padding(.top, 10)
                     }
                 }
-                .padding(.horizontal, T.pad)
-                .padding(.top, 30)
+                .padding(.top, showsCloseButton ? 12 : 30)
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
-            .overlay {
-                if showsCloseButton {
-                    ZStack(alignment: .topTrailing) {
-                        Color.clear
-                        GlassBackButton(
-                            action: { dismiss() },
-                            symbolName: "xmark",
-                            mirrorsInRTL: false
-                        )
-                        .padding(.top, 12)
-                        .padding(.trailing, 12)
-                    }
-                    .environment(\.layoutDirection, .leftToRight)
-                }
-            }
             .alert(
-                tr("Delete app library?", "حذف مكتبة التطبيقات؟", "کتێبخانەی بەرنامەکان بسڕدرێتەوە؟"),
-                isPresented: $showCleanConfirmation
+                tr("Reset everything?", "إعادة التعيين؟", "ڕێکبخرێتەوە؟"),
+                isPresented: $showResetConfirmation
             ) {
-                Button(tr("Delete", "حذف", "سڕینەوە"), role: .destructive) { cleanFiles() }
+                Button(tr("Reset", "إعادة تعيين", "ڕێکخستنەوە"), role: .destructive) { resetAll() }
                 Button(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"), role: .cancel) {}
             } message: {
                 Text(tr(
-                    "This removes signed IPA files and their records only.",
-                    "سيتم حذف ملفات IPA الموقعة وسجلاتها فقط.",
-                    "تەنها فایلە واژووکراوەکان و تۆمارەکانیان دەسڕدرێنەوە."
+                    "This deletes your sources, certificates, provisioning profiles, signed apps and favorites. It cannot be undone.",
+                    "سيتم حذف مصادر التطبيقات والشهادات وملفات الحماية والتطبيقات الموقّعة والمفضلة. لا يمكن التراجع عن ذلك."
                 ))
             }
         }
     }
 
-    private func cleanFiles() {
-        isCleaning = true
-        statusMessage = nil
-        history.deleteAllSignedApps()
-        CleanupManager.shared.cleanNow {
-            isCleaning = false
+    // MARK: Header
+
+    private var topRow: some View {
+        let glyph: Color = T.isDark ? .white : .black
+        let close = Button {
+            dismiss()
+        } label: {
+            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(glyph)
+                .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
         }
-    }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(tr("Close", "إغلاق", "داخستن"))
 
-    private var divider: some View {
-        Rectangle()
-            .fill(T.rule)
-            .frame(height: AppStroke.hairline)
-            .padding(.leading, 16)
-    }
-
-    private func row(_ title: String, value: String? = nil, symbol: String? = nil) -> some View {
-        HStack(spacing: 12) {
-            if let symbol {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(T.ink2)
+        return HStack {
+            if isArabic {
+                Spacer(minLength: 8)
+                close
+            } else {
+                close
+                Spacer(minLength: 8)
             }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, T.pad)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var titleView: some View {
+        Text(tr("Settings", "الإعدادات", "ڕێکخستنەکان"))
+            .font(T.sans(40, .bold))
+            .foregroundColor(T.ink)
+            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+            .padding(.horizontal, T.pad)
+            .padding(.top, 14)
+            .padding(.bottom, 16)
+            .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(T.sans(28, .bold))
+            .foregroundColor(T.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, T.pad + 6)
+            .padding(.top, 26)
+            .padding(.bottom, 10)
+    }
+
+    private func footnote(_ text: String) -> some View {
+        Text(text)
+            .font(T.sans(16, .medium))
+            .foregroundColor(T.ink3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, T.pad + 6)
+            .padding(.top, 10)
+    }
+
+    // MARK: Rows
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(T.rule2)
+            .frame(height: AppStroke.hairline)
+            .padding(.leading, 62)
+            .padding(.trailing, 20)
+    }
+
+    private func menuRow(symbol: String, title: String, value: String? = nil) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 24, weight: .regular))
+                .foregroundColor(rowBlue)
+                .frame(width: 34)
             Text(title)
-                .font(T.sans(17, .semibold))
+                .font(T.sans(20, .semibold))
                 .foregroundColor(T.ink)
             Spacer(minLength: 8)
             if let value {
                 Text(value)
-                    .font(T.sans(15, .medium))
+                    .font(T.sans(16, .medium))
                     .foregroundColor(T.ink3)
             }
             Image(systemName: "chevron.forward")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundColor(T.ink3)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 44)
+        .padding(.horizontal, 20)
+        .frame(height: 62)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
+    }
+
+    // MARK: Reset
+
+    private func resetAll() {
+        for cert in certStore.certificates { certStore.delete(cert) }
+        for profile in profileStore.profiles { profileStore.delete(profile) }
+        for repo in repoStore.repositories { repoStore.remove(repo) }
+        favoritesRaw = Favorites.cleared()
+        history.deleteAllSignedApps()
+        CleanupManager.shared.cleanNow {}
+        statusMessage = tr("Reset complete.", "تمت إعادة التعيين.", "ڕێکخستنەوە تەواو بوو.")
     }
 }
 
@@ -319,6 +398,57 @@ struct LanguageSettingsView: View {
                     }
                     .buttonStyle(.plain)
                     if index < options.count - 1 {
+                        Rectangle().fill(T.rule).frame(height: AppStroke.hairline).padding(.leading, 16)
+                    }
+                }
+            }
+            .flatRowSurface()
+            .padding(.horizontal, T.pad)
+        }
+    }
+}
+
+// MARK: - Appearance
+
+struct AppearanceSettingsView: View {
+    @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+    @AppStorage("app.appearance") private var appearance = "dark"
+
+    static let options = ["system", "light", "dark"]
+
+    static func title(for value: String, languageCode: String) -> String {
+        switch value {
+        case "system": return AppLanguage.pick(languageCode, en: "System", ar: "النظام", ku: "سیستەم")
+        case "light": return AppLanguage.pick(languageCode, en: "Light", ar: "فاتح", ku: "ڕووناک")
+        default: return AppLanguage.pick(languageCode, en: "Dark", ar: "داكن", ku: "تاریک")
+        }
+    }
+
+    var body: some View {
+        ForgeScreen(title: AppLanguage.pick(languageCode, en: "Appearance", ar: "المظهر", ku: "ڕووکار")) {
+            VStack(spacing: 0) {
+                ForEach(Array(Self.options.enumerated()), id: \.offset) { index, option in
+                    Button {
+                        appearance = option
+                    } label: {
+                        HStack {
+                            Text(Self.title(for: option, languageCode: languageCode))
+                                .font(T.sans(17, .semibold))
+                                .foregroundColor(T.ink)
+                            Spacer()
+                            if appearance == option {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(T.accent2)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if index < Self.options.count - 1 {
                         Rectangle().fill(T.rule).frame(height: AppStroke.hairline).padding(.leading, 16)
                     }
                 }
