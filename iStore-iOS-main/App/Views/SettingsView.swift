@@ -228,19 +228,9 @@ struct SettingsView: View {
     // MARK: Header
 
     private var topRow: some View {
-        let glyph: Color = T.isDark ? .white : .black
-        let close = Button {
+        let close = GlassBackButton(action: {
             if let onClose { onClose() } else { dismiss() }
-        } label: {
-            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(glyph)
-                .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(tr("Close", "إغلاق", "داخستن"))
+        })
 
         return HStack {
             if isArabic {
