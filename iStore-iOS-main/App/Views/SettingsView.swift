@@ -399,22 +399,34 @@ struct LanguageSettingsView: View {
                         languageCode = option.0.rawValue
                         UserDefaults.standard.set(true, forKey: "app.language.userSelected")
                     } label: {
+                        let isRTL = AppLanguage.usesArabicScript(languageCode)
+                        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 4) {
+                            Text(verbatim: option.1)
+                                .font(T.sans(24, .semibold))
+                                .foregroundColor(T.ink)
+                            Text(verbatim: option.2)
+                                .font(T.sans(16, .semibold))
+                                .foregroundColor(T.ink2)
+                        }
+                        let tick = Image(systemName: "checkmark")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(T.accent2)
+                            .opacity(languageCode == option.0.rawValue ? 1 : 0)
+                        // Fixed physical layout (independent of the inherited
+                        // layout direction): Arabic/Kurdish → text on the
+                        // right, tick on the left; English → mirrored.
                         HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(verbatim: option.1)
-                                    .font(T.sans(24, .semibold))
-                                    .foregroundColor(T.ink)
-                                Text(verbatim: option.2)
-                                    .font(T.sans(16, .semibold))
-                                    .foregroundColor(T.ink2)
-                            }
-                            Spacer()
-                            if languageCode == option.0.rawValue {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(T.accent2)
+                            if isRTL {
+                                tick
+                                Spacer()
+                                texts
+                            } else {
+                                texts
+                                Spacer()
+                                tick
                             }
                         }
+                        .environment(\.layoutDirection, .leftToRight)
                         .padding(.horizontal, 18)
                         .frame(height: 66)
                         .contentShape(Rectangle())
