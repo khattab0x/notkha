@@ -485,46 +485,44 @@ struct GlassGetButton: View {
 
 // MARK: - Navigation back control
 
-/// Direction-aware back control used by sheets and detail screens.
-/// The entire 48pt control area is tappable, not only the chevron glyph.
+/// The single back button used everywhere in the app. It is the exact same
+/// round Liquid Glass button as the one in Settings: a 44pt circle with a bold
+/// chevron that points right in Arabic/Kurdish and left in English.
 struct GlassBackButton: View {
     let action: () -> Void
-    var symbolName = "chevron.backward"
-    var mirrorsInRTL = true
 
     @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
 
     var body: some View {
+        let glyph: Color = T.isDark ? .white : .black
         Button(action: action) {
-            Image(systemName: symbolName)
-                .flipsForRightToLeftLayoutDirection(mirrorsInRTL)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 64, height: 48)
-                .fNavigationGlass(in: Capsule())
-                .contentShape(Capsule())
+            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(glyph)
+                .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
         }
-        .frame(width: 64, height: 48)
-        .contentShape(Capsule())
         .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel("Back")
+        .accessibilityLabel(AppLanguage.pick(languageCode, en: "Back", ar: "رجوع", ku: "گەڕانەوە"))
     }
 }
 
-/// Uses the exact same Liquid Glass back control as the import application
-/// sheet, while keeping it pinned to the physical right in every language.
+/// Back button pinned to the physical right in Arabic and to the left in English.
 struct DirectionalGlassBackButton: View {
     let action: () -> Void
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
     var body: some View {
+        let isArabic = AppLanguage.usesArabicScript(languageCode)
         HStack {
-            Spacer(minLength: 0)
-            GlassBackButton(
-                action: action,
-                symbolName: "chevron.right",
-                mirrorsInRTL: false
-            )
-            .zIndex(100)
+            if isArabic { Spacer(minLength: 0) }
+            GlassBackButton(action: action)
+                .zIndex(100)
+            if !isArabic { Spacer(minLength: 0) }
         }
         .environment(\.layoutDirection, .leftToRight)
         .frame(maxWidth: .infinity)
@@ -535,17 +533,23 @@ extension View {
     /// Places the shared back control above the navigation content instead of
     /// inside a toolbar, preventing iOS from adding its own white glass capsule.
     func floatingGlassBackButton(action: @escaping () -> Void) -> some View {
-        overlay {
-            ZStack(alignment: .topTrailing) {
+        modifier(FloatingGlassBackButtonModifier(action: action))
+    }
+}
+
+private struct FloatingGlassBackButtonModifier: ViewModifier {
+    let action: () -> Void
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    func body(content: Content) -> some View {
+        let isArabic = AppLanguage.usesArabicScript(languageCode)
+        content.overlay {
+            ZStack(alignment: isArabic ? .topTrailing : .topLeading) {
                 Color.clear
-                GlassBackButton(
-                    action: action,
-                    symbolName: "chevron.right",
-                    mirrorsInRTL: false
-                )
-                .padding(.top, 12)
-                .padding(.trailing, 12)
-                .zIndex(1_000)
+                GlassBackButton(action: action)
+                    .padding(.top, 12)
+                    .padding(isArabic ? .trailing : .leading, 20)
+                    .zIndex(1_000)
             }
             .environment(\.layoutDirection, .leftToRight)
         }
@@ -568,17 +572,7 @@ struct ForgeBackHeader: View {
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
 
     var body: some View {
-        let glyph: Color = T.isDark ? .white : .black
-        let back = Button(action: action) {
-            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(glyph)
-                .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(AppLanguage.pick(languageCode, en: "Back", ar: "رجوع", ku: "گەڕانەوە"))
+        let back = GlassBackButton(action: action)
 
         return VStack(spacing: 0) {
             HStack {
