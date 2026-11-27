@@ -815,8 +815,8 @@ struct RepoDetailSheet: View {
             Spacer()
             moreMenu
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 12 + 64 + 8)
+        .padding(.leading, isArabic ? 20 : 20 + 44 + 8)
+        .padding(.trailing, isArabic ? 20 + 44 + 8 : 20)
         .padding(.top, 12)
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -1152,6 +1152,8 @@ struct RepoAppDetailSheet: View {
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @AppStorage("favorites.ids") private var favoritesRaw = ""
 
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
     @State private var isDownloading = false
     @State private var isRepeating = false
     @State private var showReinstallConfirmation = false
@@ -1217,6 +1219,32 @@ struct RepoAppDetailSheet: View {
 
     private var topBar: some View {
         let isFavorite = Favorites.ids(favoritesRaw).contains(app.favoriteKey)
+        let actionsPill = HStack(spacing: 22) {
+            ShareLink(item: app.downloadURL?.absoluteString ?? app.name) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(primaryText)
+            }
+            Button {
+                ForgeInteractionFeedback.playLightHaptic()
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                    favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
+                }
+                TopBannerCenter.shared.show(isFavorite
+                    ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
+                    : localized("Added to Favorites", "تمت الإضافة إلى المفضلة"))
+            } label: {
+                Image(systemName: isFavorite ? "heart.fill" : "heart")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(isFavorite ? Color.red : primaryText)
+            }
+            .accessibilityLabel(isFavorite
+                ? localized("Remove from Favorites", "إزالة من المفضلة")
+                : localized("Add to Favorites", "إضافة إلى المفضلة"))
+        }
+        .padding(.horizontal, 9)
+        .frame(width: 77, height: 39)
+        .background { DetailGlassBackdrop(shape: Capsule(), fallbackFill: chipFill) }
         return ZStack {
             Text(app.name.isEmpty ? "Untitled" : app.name)
                 .font(T.sans(17, .bold))
@@ -1225,49 +1253,17 @@ struct RepoAppDetailSheet: View {
                 .padding(.horizontal, 90)
 
             HStack {
-                HStack(spacing: 22) {
-                    ShareLink(item: app.downloadURL?.absoluteString ?? app.name) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundColor(primaryText)
-                    }
-                    Button {
-                        ForgeInteractionFeedback.playLightHaptic()
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-                            favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
-                        }
-                        TopBannerCenter.shared.show(isFavorite
-                            ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
-                            : localized("Added to Favorites", "تمت الإضافة إلى المفضلة"))
-                    } label: {
-                        Image(systemName: isFavorite ? "heart.fill" : "heart")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundColor(isFavorite ? Color.red : primaryText)
-                    }
-                    .accessibilityLabel(isFavorite
-                        ? localized("Remove from Favorites", "إزالة من المفضلة")
-                        : localized("Add to Favorites", "إضافة إلى المفضلة"))
+                if isArabic {
+                    actionsPill
+                    Spacer(minLength: 0)
+                    GlassBackButton(action: { dismiss() })
+                } else {
+                    GlassBackButton(action: { dismiss() })
+                    Spacer(minLength: 0)
+                    actionsPill
                 }
-                .padding(.horizontal, 9)
-                .frame(width: 77, height: 39)
-                .background { DetailGlassBackdrop(shape: Capsule(), fallbackFill: chipFill) }
-
-                Spacer(minLength: 0)
-
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(primaryText)
-                        .frame(width: 39, height: 39)
-                        .background { DetailGlassBackdrop(shape: Circle(), fallbackFill: chipFill) }
-                        .contentShape(Circle())
-                }
-                .buttonStyle(GlassTactileButtonStyle())
-                .accessibilityLabel("Back")
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
         }
         .environment(\.layoutDirection, .leftToRight)
         .frame(maxWidth: .infinity)
