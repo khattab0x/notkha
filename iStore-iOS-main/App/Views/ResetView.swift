@@ -47,7 +47,7 @@ struct ResetSettingsView: View {
                         divider
                         row(.networkCache, symbol: "xmark.square", color: blue)
                     }
-                    .padding(.top, 14)
+                    .padding(.top, 12)
 
                     card {
                         row(.sources, symbol: "xmark.circle", color: blue)
@@ -58,14 +58,14 @@ struct ResetSettingsView: View {
                         divider
                         row(.certificates, symbol: "xmark.circle", color: blue)
                     }
-                    .padding(.top, 32)
+                    .padding(.top, 36)
 
                     card {
                         row(.settings, symbol: "xmark.octagon", color: red)
                         divider
                         row(.everything, symbol: "xmark.octagon", color: red)
                     }
-                    .padding(.top, 32)
+                    .padding(.top, 36)
                 }
                 .padding(.top, 12)
                 .padding(.bottom, 40)
@@ -118,19 +118,19 @@ struct ResetSettingsView: View {
         VStack(spacing: 0) { content() }
             .background(
                 Color(light: "FFFFFF", dark: "1C1C1E"),
-                in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 28, style: .continuous)
             )
-            .padding(.horizontal, T.pad)
+            .padding(.horizontal, 20)
     }
 
     private var divider: some View {
         Rectangle()
             .fill(T.rule2)
             .frame(height: AppStroke.hairline)
-            // Starts 18pt from the card edge on the text side and stops
-            // 54pt from the edge on the icon side (before the icon column).
-            .padding(.leading, isArabic ? 18 : 54)
-            .padding(.trailing, isArabic ? 54 : 18)
+            // Starts 20pt from the card edge on the text side and stops
+            // 60pt from the edge on the icon side (before the icon column).
+            .padding(.leading, isArabic ? 20 : 60)
+            .padding(.trailing, isArabic ? 60 : 20)
             .environment(\.layoutDirection, .leftToRight)
     }
 
@@ -138,7 +138,7 @@ struct ResetSettingsView: View {
         let icon = Image(systemName: symbol)
             .font(.system(size: 22, weight: .regular))
             .foregroundColor(color)
-            .frame(width: 22)
+            .frame(width: 24)
         let label = Text(title(for: action))
             .font(T.sans(17, .medium))
             .foregroundColor(color)
@@ -148,7 +148,7 @@ struct ResetSettingsView: View {
         return Button {
             pending = action
         } label: {
-            HStack(spacing: 15) {
+            HStack(spacing: 16) {
                 if isArabic {
                     Spacer(minLength: 0)
                     label
@@ -160,8 +160,8 @@ struct ResetSettingsView: View {
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
-            .padding(.horizontal, 18)
-            .frame(height: 48)
+            .padding(.horizontal, 20)
+            .frame(height: 54)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
@@ -189,59 +189,63 @@ struct ResetSettingsView: View {
 
             VStack(alignment: align, spacing: 0) {
                 Text(title(for: action))
-                    .font(T.sans(19, .semibold))
+                    .font(T.sans(20, .semibold))
                     .foregroundColor(.white)
                     .multilineTextAlignment(textAlign)
                     .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
+                    .padding(.horizontal, 14)
 
                 if let count = itemCount(for: action) {
                     Text(verbatim: "\(count)")
                         .font(T.sans(18, .medium))
                         .foregroundColor(Color(white: 0.56))
                         .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-                        .padding(.top, 14)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 7)
                 }
 
                 Text(tr("This action can't be undone. Do you want to continue?",
                         "لا يمكن التراجع عن هذا الإجراء. هل تريد المتابعة؟",
                         "ئەم کردارە ناگەڕێتەوە. دەتەوێت بەردەوام بیت؟"))
-                    .font(T.sans(16, .medium))
+                    .font(T.sans(17, .medium))
                     .foregroundColor(Color(white: 0.56))
                     .multilineTextAlignment(textAlign)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-                    .padding(.top, itemCount(for: action) == nil ? 14 : 6)
+                    .padding(.horizontal, 14)
+                    .padding(.top, itemCount(for: action) == nil ? 9 : 0)
 
                 // Physical layout: Arabic → Cancel on the right, Continue on the left.
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     if isArabic { proceed; cancel } else { cancel; proceed }
                 }
                 .environment(\.layoutDirection, .leftToRight)
-                .padding(.top, 26)
+                .padding(.top, 20)
             }
             .environment(\.layoutDirection, .leftToRight)
-            .padding(.top, 22)
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
-            .frame(width: 286)
+            .padding(.top, 20)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
+            .frame(maxWidth: 319)
             .background {
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                RoundedRectangle(cornerRadius: 38, style: .continuous)
                     .fill(Color(red: 0.15, green: 0.155, blue: 0.165))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 34, style: .continuous)
+                        RoundedRectangle(cornerRadius: 38, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.7)
                     )
             }
+            .padding(.horizontal, 24)
         }
     }
 
     private func dialogButton(_ text: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(T.sans(19, .semibold))
+                .font(T.sans(20, .semibold))
                 .foregroundColor(color)
                 .frame(maxWidth: .infinity)
-                .frame(height: 42)
+                .frame(height: 47)
                 .background(Color(white: 0.25), in: Capsule())
         }
         .buttonStyle(.plain)
