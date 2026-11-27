@@ -197,6 +197,18 @@ private struct ForgeRootView: View {
                     .tag(2)
             }
 
+            SettingsView(showsCloseButton: false)
+                .opacity(libraryRouter.isPresented ? 0 : 1)
+                .allowsHitTesting(!libraryRouter.isPresented)
+                .tabItem {
+                    Label {
+                        Text(AppLanguage.pick(languageCode, en: "Settings", ar: "الإعدادات", ku: "ڕێکخستنەکان"))
+                    } icon: {
+                        Image("TabSettings")
+                    }
+                }
+                .tag(6)
+
             AboutView()
                 .opacity(libraryRouter.isPresented ? 0 : 1)
                 .allowsHitTesting(!libraryRouter.isPresented)
