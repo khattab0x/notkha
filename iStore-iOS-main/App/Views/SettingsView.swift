@@ -368,10 +368,11 @@ struct LanguageSettingsView: View {
     @Environment(\.forgeTheme) private var T
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
-    private let options: [(AppLanguage, String)] = [
-        (.english, "English"),
-        (.arabic, "العربية"),
-        (.kurdish, "کوردی")
+    /// (language, native name, English name) — only these three languages.
+    private let options: [(AppLanguage, String, String)] = [
+        (.english, "English", "English"),
+        (.arabic, "العربية", "Arabic"),
+        (.kurdish, "کوردی", "Kurdish")
     ]
 
     var body: some View {
@@ -384,23 +385,28 @@ struct LanguageSettingsView: View {
                         UserDefaults.standard.set(true, forKey: "app.language.userSelected")
                     } label: {
                         HStack {
-                            Text(option.1)
-                                .font(T.sans(17, .semibold))
-                                .foregroundColor(T.ink)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: option.1)
+                                    .font(T.sans(24, .semibold))
+                                    .foregroundColor(T.ink)
+                                Text(verbatim: option.2)
+                                    .font(T.sans(16, .semibold))
+                                    .foregroundColor(T.ink2)
+                            }
                             Spacer()
                             if languageCode == option.0.rawValue {
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 16, weight: .bold))
+                                    .font(.system(size: 18, weight: .bold))
                                     .foregroundColor(T.accent2)
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 44)
+                        .padding(.horizontal, 18)
+                        .frame(height: 66)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     if index < options.count - 1 {
-                        Rectangle().fill(T.rule).frame(height: AppStroke.hairline).padding(.leading, 16)
+                        Rectangle().fill(T.rule).frame(height: AppStroke.hairline).padding(.horizontal, 18)
                     }
                 }
             }
