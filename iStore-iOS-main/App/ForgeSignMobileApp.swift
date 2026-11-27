@@ -138,6 +138,7 @@ private struct ForgeRootView: View {
     @State private var tab = 0
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
     @AppStorage("favorites.ids") private var favoritesRaw = ""
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
     /// The Favorites tab only exists while at least one app is favorited.
     private var hasFavorites: Bool { !Favorites.ids(favoritesRaw).isEmpty }
@@ -244,7 +245,7 @@ private struct ForgeRootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: libraryRouter.isSettingsPresented)
         .environmentObject(libraryRouter)
-        .tint(Color(hex: "FF3B30"))
+        .tint(Color(hex: accentHex))
         .forgeTheme(theme)
         .forgeScaledType()
     }
