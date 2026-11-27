@@ -76,7 +76,7 @@ private extension View {
     /// Plain solid card, like a native grouped list row: no glass, no gradient, no rim.
     func flatRowSurface(radius: CGFloat = 22) -> some View {
         background(
-            Color(red: 0.110, green: 0.110, blue: 0.118),
+            Color(light: "FFFFFF", dark: "1C1C1E"),
             in: RoundedRectangle(cornerRadius: radius, style: .continuous)
         )
     }
@@ -449,48 +449,123 @@ struct AppearanceSettingsView: View {
     @Environment(\.forgeTheme) private var T
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @AppStorage("app.appearance") private var appearance = "dark"
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
     static let options = ["system", "light", "dark"]
 
     static func title(for value: String, languageCode: String) -> String {
         switch value {
-        case "system": return AppLanguage.pick(languageCode, en: "System", ar: "النظام", ku: "سیستەم")
+        case "system": return AppLanguage.pick(languageCode, en: "Default", ar: "افتراضي", ku: "بنەڕەت")
         case "light": return AppLanguage.pick(languageCode, en: "Light", ar: "فاتح", ku: "ڕووناک")
         default: return AppLanguage.pick(languageCode, en: "Dark", ar: "داكن", ku: "تاریک")
         }
     }
 
+    private var isRTL: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
+        AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
+    }
+
+    private var accentBinding: Binding<Color> {
+        Binding(
+            get: { Color(hex: accentHex) },
+            set: { accentHex = $0.hexString }
+        )
+    }
+
     var body: some View {
-        ForgeScreen(title: AppLanguage.pick(languageCode, en: "Appearance", ar: "المظهر", ku: "ڕووکار")) {
+        ForgeScreen(title: tr("Appearance", "المظهر", "ڕووکار")) {
             VStack(spacing: 0) {
-                ForEach(Array(Self.options.enumerated()), id: \.offset) { index, option in
-                    Button {
-                        appearance = option
-                    } label: {
-                        HStack {
-                            Text(Self.title(for: option, languageCode: languageCode))
-                                .font(T.sans(17, .semibold))
-                                .foregroundColor(T.ink)
-                            Spacer()
-                            if appearance == option {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundColor(T.accent2)
+                segmentedControl
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 13)
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, T.pad)
+
+                Text(tr("Appearance", "المظهر", "ڕووکار"))
+                    .font(T.sans(28, .bold))
+                    .foregroundColor(T.ink)
+                    .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .padding(.horizontal, T.pad + 6)
+                    .padding(.top, 26)
+                    .padding(.bottom, 10)
+
+                colorRow
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, T.pad)
+            }
+        }
+    }
+
+    // Default / Light / Dark — one rounded track with a sliding pill.
+    private var segmentedControl: some View {
+        // Physical left→right order. Arabic/Kurdish read right-to-left, so
+        // the first option ("Default") sits on the right.
+        let ordered = isRTL ? Array(Self.options.reversed()) : Self.options
+        let selected = ordered.firstIndex(of: appearance) ?? 0
+        let trackHeight: CGFloat = 30
+        let track = T.isDark ? Color(white: 0.20) : Color(white: 0.935)
+        let pill = T.isDark ? Color(white: 0.43) : Color.white
+
+        return GeometryReader { geo in
+            let w = geo.size.width / CGFloat(ordered.count)
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(pill)
+                    .frame(width: w - 6, height: trackHeight - 6)
+                    .offset(x: CGFloat(selected) * w + 3)
+                HStack(spacing: 0) {
+                    ForEach(ordered, id: \.self) { option in
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                appearance = option
                             }
+                        } label: {
+                            Text(Self.title(for: option, languageCode: languageCode))
+                                .font(T.sans(15, .medium))
+                                .foregroundColor(T.isDark ? .white : .black)
+                                .frame(width: w, height: trackHeight)
+                                .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    if index < Self.options.count - 1 {
-                        Rectangle().fill(T.rule).frame(height: AppStroke.hairline).padding(.leading, 16)
+                        .buttonStyle(.plain)
                     }
                 }
             }
-            .flatRowSurface()
-            .padding(.horizontal, T.pad)
+            .background(track, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
+        .frame(height: trackHeight)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    // "لون المظهر" — system color picker; the chosen color drives the
+    // buttons / tab bar / checkmarks accent across the app.
+    private var colorRow: some View {
+        let label = Text(tr("Accent Color", "لون المظهر", "ڕەنگی ڕووکار"))
+            .font(T.sans(18, .medium))
+            .foregroundColor(T.ink)
+        let picker = ColorPicker(
+            tr("Accent Color", "لون المظهر", "ڕەنگی ڕووکار"),
+            selection: accentBinding,
+            supportsOpacity: false
+        )
+        .labelsHidden()
+
+        return HStack {
+            if isRTL {
+                picker
+                Spacer()
+                label
+            } else {
+                label
+                Spacer()
+                picker
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 18)
+        .frame(height: 52)
     }
 }
 
