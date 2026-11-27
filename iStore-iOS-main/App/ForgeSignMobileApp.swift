@@ -92,6 +92,16 @@ struct ForgeSignMobileApp: App {
         }
     }
 
+    @AppStorage("app.appearance") private var appearance = "dark"
+
+    private var preferredScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "system": return nil
+        default: return .dark
+        }
+    }
+
     @StateObject private var certificates = CertificateStore()
     @StateObject private var profiles = ProfileStore()
     @StateObject private var history = HistoryStore()
@@ -103,7 +113,7 @@ struct ForgeSignMobileApp: App {
 
         WindowGroup {
             ForgeRootView()
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(preferredScheme)
                 .environment(\.appLanguage, language)
                 .environment(\.locale, language.locale)
                 .environment(\.layoutDirection, language.layoutDirection)
