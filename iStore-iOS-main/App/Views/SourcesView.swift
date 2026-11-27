@@ -1740,45 +1740,45 @@ struct RepeatCustomizeSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 Text(tr("Customize", "تخصيص", "ڕێکخستن"))
-                    .font(T.sans(20, .semibold))
+                    .font(T.sans(17, .semibold))
                     .foregroundColor(T.ink3)
                     .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, 36)
                     .environment(\.layoutDirection, .leftToRight)
 
                 VStack(spacing: 0) {
                     TextField(defaultName, text: $name)
-                        .font(T.sans(20, .medium))
+                        .font(T.sans(16, .medium))
                         .foregroundColor(T.ink)
                         .autocorrectionDisabled()
-                        .frame(height: 70)
+                        .frame(height: 48)
                     Rectangle()
                         .fill(T.rule)
                         .frame(height: 1)
                     TextField(originalBundleID.isEmpty ? "com.example.app" : originalBundleID, text: $bundleID)
-                        .font(T.sans(20, .medium))
+                        .font(T.sans(16, .medium))
                         .foregroundColor(T.ink)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .frame(height: 70)
+                        .frame(height: 48)
                 }
-                .padding(.horizontal, 24)
-                .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(cardFill))
+                .padding(.horizontal, 18)
+                .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(cardFill))
                 .padding(.horizontal, 18)
                 .environment(\.layoutDirection, .leftToRight)
 
                 Text(tr("You can edit the app name and Bundle ID as you like.",
                         "يمكنك تعديل اسم التطبيق و Bundle ID حسب ما تريد",
                         "دەتوانیت ناوی بەرنامە و Bundle ID بگۆڕیت"))
-                    .font(T.sans(15, .medium))
+                    .font(T.sans(13, .medium))
                     .foregroundColor(T.ink3)
                     .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, 36)
                     .environment(\.layoutDirection, .leftToRight)
             }
-            .padding(.top, 14)
+            .padding(.top, 22)
             Spacer(minLength: 0)
         }
         .background(sheetFill.ignoresSafeArea())
@@ -1795,7 +1795,7 @@ struct RepeatCustomizeSheet: View {
         let saveButton = glassButton(tr("Save", "حفظ", "پاشەکەوتکردن")) { saveChanges() }
         return ZStack {
             Text(tr("Customize", "تخصيص", "ڕێکخستن"))
-                .font(T.sans(20, .bold))
+                .font(T.sans(16.5, .bold))
                 .foregroundColor(T.ink)
             HStack {
                 // Arabic: Save on the left, Cancel on the right. English: mirrored.
@@ -1812,16 +1812,16 @@ struct RepeatCustomizeSheet: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 18)
-        .padding(.top, 26)
+        .padding(.top, 18)
     }
 
     private func glassButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(T.sans(19, .bold))
+                .font(T.sans(17, .bold))
                 .foregroundColor(glyph)
-                .padding(.horizontal, 22)
-                .frame(height: 46)
+                .padding(.horizontal, 15)
+                .frame(height: 39)
                 .fLiquidGlassPill(in: Capsule())
                 .contentShape(Capsule())
         }
