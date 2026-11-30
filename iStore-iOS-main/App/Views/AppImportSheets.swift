@@ -71,7 +71,7 @@ struct URLImportSheet: View {
 // MARK: - App editor (Customize / Signing / Advanced)
 
 private enum EditorRoute: Hashable {
-    case name, bundleID, version, modify, properties
+    case name, bundleID, version, modify
 }
 
 private extension View {
@@ -138,6 +138,28 @@ private struct EditorPill: View {
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.3)
+    }
+}
+
+/// Round glass icon button for the top bar (e.g. the "+" on the Modifications page).
+private struct EditorCircleButton: View {
+    let systemName: String
+    let label: String
+    let action: () -> Void
+
+    @Environment(\.forgeTheme) private var T
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(label)
     }
 }
 
@@ -220,7 +242,6 @@ struct AppEditorSheet: View {
     @Binding var password: String
     let hasSavedPassword: Bool
     let certificate: CertificateRecord?
-    let preflightState: IPAPreflightState
     let isSigning: Bool
     let canSign: Bool
     let dylibURLs: [URL]
@@ -228,10 +249,12 @@ struct AppEditorSheet: View {
     let shareURL: URL?
     @Binding var removeExtensions: Bool
     @Binding var enableDocuments: Bool
+    @Binding var injectionPath: String
+    @Binding var injectionFolder: String
     let onChooseIcon: (URL) -> Void
     let onChoosePhoto: (PhotosPickerItem?) -> Void
     let onChooseDylibs: ([URL]) -> Void
-    let onRemoveDylib: () -> Void
+    let onRemoveDylib: (URL) -> Void
     let onReset: () -> Void
     let onStartSigning: () -> Void
 
@@ -279,7 +302,7 @@ struct AppEditorSheet: View {
         .sheet(isPresented: $showDylibFileImporter) {
             // Same picker as the icon, P12 and IPA: it asks Files for any item,
             // so .dylib files are not greyed out, then checks the extension here.
-            ForgeDocumentPicker(contentTypes: [.item], allowsMultipleSelection: true, onPick: { urls in
+            ForgeDocumentPicker(contentTypes: [.item], allowsMultipleSelection: true, initialDirectory: appDocumentsURL, onPick: { urls in
                 showDylibFileImporter = false
                 let dylibs = urls.filter { $0.pathExtension.lowercased() == "dylib" }
                 if !dylibs.isEmpty {
@@ -352,8 +375,6 @@ struct AppEditorSheet: View {
                            onBack: popPage)
         case .modify:
             modifyPage
-        case .properties:
-            propertiesPage
         }
     }
 
@@ -586,8 +607,6 @@ struct AppEditorSheet: View {
     private var advancedCard: some View {
         VStack(spacing: 0) {
             navRow(tr("Modify", "تعديل"), route: .modify)
-            divider
-            navRow(tr("Properties", "الخصائص"), route: .properties)
         }
         .padding(.horizontal, 18)
         .editorCard()
@@ -621,58 +640,31 @@ struct AppEditorSheet: View {
 
     // MARK: Modify page
 
+    private var appDocumentsURL: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    }
+
+    private let injectionAccent = Color(red: 0.72, green: 0.25, blue: 0.04)
+
     private var modifyPage: some View {
         VStack(spacing: 0) {
-            EditorTopBar(title: tr("Modify", "تعديل"), onBack: popPage) { EmptyView() }
+            EditorTopBar(title: tr("Modifications", "التعديلات"), onBack: popPage) {
+                EditorCircleButton(systemName: "plus", label: tr("Add", "إضافة")) {
+                    showDylibFileImporter = true
+                }
+            }
             ScrollView {
-                VStack(spacing: 14) {
-                    VStack(spacing: 0) {
-                        actionRow(addDylibTitle) {
-                            showDylibFileImporter = true
-                        }
-                        if !dylibURLs.isEmpty {
-                            divider
-                            actionRow(tr("Remove Dylib", "إزالة الدايلوب"), destructive: true) {
-                                onRemoveDylib()
-                            }
-                        }
-                        divider
-                        actionRow(tr("Share IPA", "مشاركة ملف")) {
-                            guard let shareURL, FileManager.default.fileExists(atPath: shareURL.path) else {
-                                showShareError = true
-                                return
-                            }
-                            showShareSheet = true
-                        }
-                        divider
-                        toggleRow(tr("Remove App Extensions", "إزالة الامتداد"), $removeExtensions)
-                        divider
-                        toggleRow(tr("Enable Files import / sharing", "تفعيل استيراد ومشاركة الملفات"), $enableDocuments)
-                    }
-                    .padding(.horizontal, 18)
-                    .editorCard()
+                VStack(spacing: 0) {
+                    sectionTitle("Injection")
+                    injectionCard
 
-                    if !dylibURLs.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(Array(dylibURLs.enumerated()), id: \.offset) { index, url in
-                                if index > 0 { divider }
-                                HStack {
-                                    Text(url.lastPathComponent)
-                                        .font(T.sans(17, .medium))
-                                        .foregroundColor(T.ink3)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Spacer(minLength: 0)
-                                }
-                                .frame(height: 46)
-                            }
-                        }
-                        .padding(.horizontal, 18)
-                        .editorCard()
-                    }
+                    sectionTitle(tr("Modifications", "التعديلات"))
+                    tweaksCard
+
+                    sectionTitle(tr("Options", "الخيارات"))
+                    optionsCard
                 }
                 .padding(.horizontal, T.pad)
-                .padding(.top, 8)
                 .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
@@ -681,9 +673,120 @@ struct AppEditorSheet: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    private var addDylibTitle: String {
-        let base = tr("Add Dylib", "إضافة دايلوب")
-        return dylibURLs.isEmpty ? base : base + " (" + String(dylibURLs.count) + ")"
+    private var injectionCard: some View {
+        VStack(spacing: 0) {
+            injectionRow(icon: "doc.badge.gearshape",
+                         label: tr("Injection Path", "مسار الحقن"),
+                         selection: $injectionPath,
+                         options: ["@executable_path", "@rpath"])
+            divider.padding(.leading, 38)
+            injectionRow(icon: "folder.badge.gearshape",
+                         label: tr("Injection Folder", "مجلد الحقن"),
+                         selection: $injectionFolder,
+                         options: ["/", "/Frameworks/"])
+        }
+        .padding(.horizontal, 18)
+        .editorCard()
+    }
+
+    private func injectionRow(icon: String,
+                              label: String,
+                              selection: Binding<String>,
+                              options: [String]) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 22))
+                .foregroundColor(injectionAccent)
+                .frame(width: 24)
+            Text(label)
+                .font(T.sans(isArabic ? 21 : 18, .medium))
+                .foregroundColor(T.ink)
+                .layoutPriority(1)
+            Spacer(minLength: 12)
+            Menu {
+                ForEach(options, id: \.self) { option in
+                    Button {
+                        selection.wrappedValue = option
+                    } label: {
+                        if selection.wrappedValue == option {
+                            Label(option, systemImage: "checkmark")
+                        } else {
+                            Text(option)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(selection.wrappedValue)
+                        .font(T.sans(isArabic ? 21 : 18, .medium))
+                        .foregroundColor(T.ink3)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(T.ink3)
+                }
+            }
+        }
+        .frame(height: 49)
+    }
+
+    private var tweaksCard: some View {
+        VStack(spacing: 0) {
+            if dylibURLs.isEmpty {
+                Text(tr("No files selected.", "لم يتم اختيار أي ملفات."))
+                    .font(T.sans(isArabic ? 19 : 17, .medium))
+                    .foregroundColor(T.ink3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 48)
+            } else {
+                ForEach(Array(dylibURLs.enumerated()), id: \.offset) { index, url in
+                    if index > 0 { divider }
+                    HStack(spacing: 12) {
+                        Image(systemName: "shippingbox.fill")
+                            .font(.system(size: 18))
+                            .foregroundColor(injectionAccent)
+                            .frame(width: 24)
+                        Text(url.lastPathComponent)
+                            .font(T.sans(17, .medium))
+                            .foregroundColor(T.ink)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 8)
+                        Button {
+                            onRemoveDylib(url)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.system(size: 22))
+                                .foregroundColor(T.ink3)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tr("Remove", "إزالة"))
+                    }
+                    .frame(height: 49)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .editorCard()
+    }
+
+    private var optionsCard: some View {
+        VStack(spacing: 0) {
+            toggleRow(tr("Remove App Extensions", "إزالة الامتداد"), $removeExtensions)
+            divider
+            toggleRow(tr("Enable Files import / sharing", "تفعيل استيراد ومشاركة الملفات"), $enableDocuments)
+            divider
+            actionRow(tr("Share IPA", "مشاركة ملف")) {
+                guard let shareURL, FileManager.default.fileExists(atPath: shareURL.path) else {
+                    showShareError = true
+                    return
+                }
+                showShareSheet = true
+            }
+        }
+        .padding(.horizontal, 18)
+        .editorCard()
     }
 
     private func actionRow(_ label: String,
@@ -713,78 +816,6 @@ struct AppEditorSheet: View {
         }
         .frame(minHeight: 52)
         .padding(.vertical, 4)
-    }
-
-    // MARK: Properties page
-
-    private var propertyItems: [(String, String)] {
-        guard case .ready(let info) = preflightState else { return [] }
-        var items: [(String, String)] = []
-        items.append((tr("Build", "رقم البناء"), info.buildVersion))
-        if let minimum = info.minimumOSVersion {
-            items.append((tr("Minimum iOS", "أدنى إصدار iOS"), minimum))
-        }
-        items.append((tr("Size", "الحجم"), info.archiveSizeText))
-        items.append((tr("Extensions", "الامتدادات"), "\(info.extensionCount)"))
-        items.append((tr("Frameworks", "الأُطر"), "\(info.frameworkCount)"))
-        if info.watchAppCount > 0 {
-            items.append((tr("Watch apps", "تطبيقات الساعة"), "\(info.watchAppCount)"))
-        }
-        items.append((tr("Signed binaries", "الملفات الموقّعة"),
-                      "\(info.signedMachOCount)/\(info.totalMachOCount)"))
-        return items.filter { !$0.1.isEmpty }
-    }
-
-    private var propertiesMessage: String? {
-        switch preflightState {
-        case .ready: return nil
-        case .idle: return tr("No app information yet.", "لا توجد معلومات عن التطبيق بعد.")
-        case .inspecting: return tr("Reading app information…", "جارٍ قراءة معلومات التطبيق…")
-        case .failed(let message): return message
-        }
-    }
-
-    private var propertiesPage: some View {
-        VStack(spacing: 0) {
-            EditorTopBar(title: tr("Properties", "الخصائص"), onBack: popPage) { EmptyView() }
-            ScrollView {
-                VStack(spacing: 0) {
-                    if let message = propertiesMessage {
-                        Text(message)
-                            .font(T.sans(17, .medium))
-                            .foregroundColor(T.ink3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 16)
-                    } else {
-                        let items = propertyItems
-                        ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                            if index > 0 { divider }
-                            HStack(spacing: 10) {
-                                Text(item.0)
-                                    .font(T.sans(isArabic ? 21 : 18, .medium))
-                                    .foregroundColor(T.ink)
-                                    .layoutPriority(1)
-                                Spacer(minLength: 12)
-                                Text(item.1)
-                                    .font(T.sans(isArabic ? 21 : 18, .medium))
-                                    .foregroundColor(T.ink3)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                            .frame(height: 49)
-                        }
-                    }
-                }
-                .padding(.horizontal, 18)
-                .editorCard()
-                .padding(.horizontal, T.pad)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-            }
-            .scrollIndicators(.hidden)
-        }
-        .background { ForgeBackdrop() }
-        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
