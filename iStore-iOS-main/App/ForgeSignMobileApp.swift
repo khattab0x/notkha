@@ -126,7 +126,7 @@ struct ForgeSignMobileApp: App {
     }
 }
 
-/// Root: Apps + Sources + Favorites tabs, theme injection + Dynamic Type cap.
+/// Root: Home + Apps + Sources + Favorites tabs, theme injection + Dynamic Type cap.
 /// Signing lives in the full-screen Library, hosted by `ContentView`.
 /// The ambient glass backdrop is mounted inside each tab's NavigationStack.
 private struct ForgeRootView: View {
@@ -135,7 +135,7 @@ private struct ForgeRootView: View {
     @EnvironmentObject private var installer: InstallController
     @EnvironmentObject private var repositories: RepositoryStore
     @StateObject private var libraryRouter = LibraryRouter()
-    @State private var tab = 0
+    @State private var tab = 6
     @State private var showSplash = true
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
     @AppStorage("favorites.ids") private var favoritesRaw = ""
@@ -159,6 +159,18 @@ private struct ForgeRootView: View {
                 }
             }
         )) {
+            HomeView()
+                .opacity(overlayShown ? 0 : 1)
+                .allowsHitTesting(!overlayShown)
+                .tabItem {
+                    Label {
+                        Text(AppLanguage.pick(languageCode, en: "Home", ar: "الرئيسية", ku: "ماڵەوە"))
+                    } icon: {
+                        Image(systemName: "house.fill")
+                    }
+                }
+                .tag(6)
+
             AppsView()
                 .opacity(overlayShown ? 0 : 1)
                 .allowsHitTesting(!overlayShown)
