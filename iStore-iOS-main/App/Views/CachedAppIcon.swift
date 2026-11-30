@@ -135,10 +135,10 @@ struct CachedAppIcon: View {
             }
         }
         .frame(width: size, height: size)
-        .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .background(T.isDark ? Color.white.opacity(0.055) : Color.black.opacity(0.05), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 0.6)
+                .stroke(T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08), lineWidth: 0.6)
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .task(id: url) {
