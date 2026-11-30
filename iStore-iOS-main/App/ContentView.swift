@@ -208,14 +208,13 @@ struct ContentView: View {
             .sheet(item: $shareRecord) { record in
                 ShareSheet(items: [history.outputURL(for: record)])
             }
-            .sheet(isPresented: $showAppEditor) {
+            .fullScreenCover(isPresented: $showAppEditor) {
                 AppEditorSheet(appName: $appDisplayName,
                                bundleID: $bundleId,
                                version: $appVersion,
                                password: $password,
                                hasSavedPassword: certStore.selected.flatMap { certStore.savedPassword(for: $0) } != nil,
-                               certificateName: certStore.selected == nil ? nil : localized("Certificate", "الشهادة"),
-                               profileName: profileStore.selected?.displayName,
+                               certificate: certStore.selected,
                                preflightState: preflightState,
                                isSigning: signer.phase == .signing,
                                canSign: canSign,
@@ -237,15 +236,20 @@ struct ContentView: View {
                                        }
                                    }
                                },
-                               onChooseCertificate: { showCertSheet = true },
-                               onChooseProfile: { showProfileSheet = true },
                                onChooseDylibs: { urls in stageDylibs(urls) },
                                onRemoveDylib: {
                                    dylibURLs = []
                                    injectIntoExtensions = false
                                },
-                               onSignOnly: { sign(installAfter: false) },
-                               onSign: { sign(installAfter: true) })
+                               onReset: {
+                                   if case .ready(let inspection) = preflightState {
+                                       appDisplayName = inspection.appName
+                                       bundleId = inspection.bundleIdentifier
+                                       appVersion = inspection.shortVersion
+                                       selectedIconURL = inspection.iconURL
+                                   }
+                               },
+                               onStartSigning: { sign(installAfter: false) })
             }
             .confirmationDialog(
                 activeRecord?.outputName ?? "",
