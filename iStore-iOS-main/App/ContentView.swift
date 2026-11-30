@@ -440,7 +440,7 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
             GeometryReader { geo in
                 ZStack(alignment: isArabic ? .trailing : .leading) {
-                    Capsule().fill(Color.white.opacity(0.10))
+                    Capsule().fill(T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))
                     Capsule()
                         .fill(libraryRed.opacity(0.85))
                         .frame(width: geo.size.width * CGFloat(fraction))
@@ -536,7 +536,7 @@ struct ContentView: View {
                     .padding(.horizontal, 12)
                     .frame(minWidth: 64)
                     .frame(height: 29)
-                    .background(Capsule().fill(Color(white: 0.12)))
+                    .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.90)))
                     .contentShape(Capsule())
             }
             .padding(.top, 21)
@@ -563,7 +563,7 @@ struct ContentView: View {
                 .padding(.horizontal, 18)
                 .frame(minWidth: 66)
                 .frame(height: 34)
-                .background(Capsule().fill(Color(white: 0.12)))
+                .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.90)))
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
