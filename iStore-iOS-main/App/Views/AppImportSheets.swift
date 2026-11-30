@@ -68,17 +68,158 @@ struct URLImportSheet: View {
     }
 }
 
+// MARK: - App editor (Customize / Signing / Advanced)
+
+private enum EditorRoute: Hashable {
+    case name, bundleID, version, modify, properties
+}
+
+private extension View {
+    /// Large rounded glass card used by every section of the editor.
+    func editorCard(_ radius: CGFloat = 32) -> some View {
+        self.glassSurface(.card, cornerRadius: radius)
+    }
+}
+
+/// Round back button on the leading edge, centred title, optional pill on the
+/// trailing edge (Reset on the main page, Save on the field pages).
+private struct EditorTopBar<Trailing: View>: View {
+    let title: String
+    let onBack: () -> Void
+    let trailing: Trailing
+
+    @Environment(\.forgeTheme) private var T
+
+    init(title: String, onBack: @escaping () -> Void, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.onBack = onBack
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        ZStack {
+            Text(title)
+                .font(T.sans(18, .bold))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
+                .padding(.horizontal, 120)
+            HStack(spacing: 0) {
+                GlassBackButton(action: onBack)
+                Spacer(minLength: 0)
+                trailing
+            }
+        }
+        .padding(.horizontal, T.pad)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+    }
+}
+
+/// Glass capsule button for the top bar.
+private struct EditorPill: View {
+    let title: String
+    var enabled: Bool = true
+    let action: () -> Void
+
+    @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(T.sans(AppLanguage.usesArabicScript(languageCode) ? 20 : 17, .semibold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .lineLimit(1)
+                .padding(.horizontal, 22)
+                .frame(height: 44)
+                .fLiquidGlassPill(in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.3)
+    }
+}
+
+/// Single-field page: title, Save pill (enabled only after a change) and one
+/// capsule text field.
+private struct EditorTextPage: View {
+    let title: String
+    let original: String
+    let placeholder: String
+    let saveTitle: String
+    var keyboard: UIKeyboardType = .default
+    let onSave: (String) -> Void
+    let onBack: () -> Void
+
+    @State private var draft: String
+    @Environment(\.forgeTheme) private var T
+
+    init(title: String,
+         original: String,
+         placeholder: String,
+         saveTitle: String,
+         keyboard: UIKeyboardType = .default,
+         onSave: @escaping (String) -> Void,
+         onBack: @escaping () -> Void) {
+        self.title = title
+        self.original = original
+        self.placeholder = placeholder
+        self.saveTitle = saveTitle
+        self.keyboard = keyboard
+        self.onSave = onSave
+        self.onBack = onBack
+        _draft = State(initialValue: original)
+    }
+
+    private var trimmed: String {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var canSave: Bool {
+        !trimmed.isEmpty && trimmed != original
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            EditorTopBar(title: title, onBack: onBack) {
+                EditorPill(title: saveTitle, enabled: canSave) {
+                    onSave(trimmed)
+                    onBack()
+                }
+            }
+
+            TextField(placeholder, text: $draft)
+                .textFieldStyle(.plain)
+                .font(T.sans(22, .medium))
+                .foregroundColor(T.ink)
+                .keyboardType(keyboard)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .padding(.horizontal, 20)
+                .frame(height: 48)
+                .glassSurface(.card, cornerRadius: 24)
+                .padding(.horizontal, T.pad)
+
+            Spacer(minLength: 0)
+        }
+        .background { ForgeBackdrop() }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
 struct AppEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
     @Binding var appName: String
     @Binding var bundleID: String
     @Binding var version: String
     @Binding var password: String
     let hasSavedPassword: Bool
-    let certificateName: String?
-    let profileName: String?
+    let certificate: CertificateRecord?
     let preflightState: IPAPreflightState
     let isSigning: Bool
     let canSign: Bool
@@ -89,42 +230,41 @@ struct AppEditorSheet: View {
     @Binding var enableDocuments: Bool
     let onChooseIcon: (URL) -> Void
     let onChoosePhoto: (PhotosPickerItem?) -> Void
+    let onChooseDylibs: ([URL]) -> Void
+    let onRemoveDylib: () -> Void
+    let onReset: () -> Void
+    let onStartSigning: () -> Void
+
+    @State private var path: [EditorRoute] = []
     @State private var selectedPhoto: PhotosPickerItem?
+    @State private var showIconOptions = false
+    @State private var showPhotoPicker = false
     @State private var showIconDocumentPicker = false
     @State private var showDylibFileImporter = false
     @State private var showDylibError = false
-    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @State private var showShareSheet = false
     @State private var showShareError = false
-    let onChooseCertificate: () -> Void
-    let onChooseProfile: () -> Void
-    let onChooseDylibs: ([URL]) -> Void
-    let onRemoveDylib: () -> Void
-    let onSignOnly: () -> Void
-    let onSign: () -> Void
+    @State private var showCertificates = false
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    private func tr(_ en: String, _ ar: String) -> String {
+        isArabic ? ar : en
+    }
+
+    private func popPage() {
+        if !path.isEmpty { path.removeLast() }
+    }
+
+    // MARK: Body
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    iconButton
-                    editFields
-                    passwordField
-                    toolsSection
-                    signButton
+        NavigationStack(path: $path) {
+            mainPage
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: EditorRoute.self) { route in
+                    destination(for: route)
                 }
-                .padding(.top, 18)
-                .padding(.bottom, 30)
-            }
-            .scrollIndicators(.hidden)
-            .alert("Invalid file", isPresented: $showDylibError) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text("Choose a file that ends with .dylib")
-            }
-            .background { ForgeBackdrop() }
-            .navigationTitle(appName.isEmpty ? "Application" : appName)
-            .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(isPresented: $showIconDocumentPicker) {
             ForgeDocumentPicker(contentTypes: [.image], onPick: { urls in
@@ -152,178 +292,501 @@ struct AppEditorSheet: View {
             })
             .ignoresSafeArea()
         }
-        .floatingGlassBackButton(action: { dismiss() })
         .sheet(isPresented: $showShareSheet) {
             if let shareURL {
                 ShareSheet(items: [shareURL])
             }
         }
-        .alert("IPA unavailable", isPresented: $showShareError) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("Sign or import an IPA before sharing it.")
+        .sheet(isPresented: $showCertificates) {
+            CertificatesSheet()
+                .liquidGlassSheet()
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhoto, matching: .images)
+        .confirmationDialog(tr("Change Icon", "تغيير الأيقونة"),
+                            isPresented: $showIconOptions,
+                            titleVisibility: .visible) {
+            Button(tr("Photos", "الصور")) { showPhotoPicker = true }
+            Button(tr("Files", "الملفات")) { showIconDocumentPicker = true }
+            Button(tr("Cancel", "إلغاء"), role: .cancel) { }
+        }
+        .alert(tr("Invalid file", "ملف غير صالح"), isPresented: $showDylibError) {
+            Button(tr("OK", "حسناً"), role: .cancel) { }
+        } message: {
+            Text(tr("Choose a file that ends with .dylib", "اختر ملفاً ينتهي بـ .dylib"))
+        }
+        .alert(tr("IPA unavailable", "ملف IPA غير متوفر"), isPresented: $showShareError) {
+            Button(tr("OK", "حسناً"), role: .cancel) { }
+        } message: {
+            Text(tr("Sign or import an IPA before sharing it.", "وقّع ملف IPA أو استورده قبل مشاركته."))
+        }
         .onChange(of: selectedPhoto) { item in
             onChoosePhoto(item)
         }
     }
 
-    private var iconButton: some View {
-        VStack(spacing: 10) {
-            Group {
-                if let iconURL, let image = UIImage(contentsOfFile: iconURL.path) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Image(systemName: "app.fill")
-                        .font(.system(size: 42, weight: .medium))
-                        .foregroundColor(T.accent2)
-                }
-            }
-            .frame(width: 92, height: 92)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .glassSurface(.card, cornerRadius: 24)
-            .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(T.rule, lineWidth: AppStroke.hairline)
-                }
-
-            HStack(spacing: 10) {
-                PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                    Label("Photos", systemImage: "photo.on.rectangle")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(Color(red: 0.25, green: 0.56, blue: 0.98), in: Capsule())
-                }
-                .buttonStyle(GlassTactileButtonStyle())
-
-                Button { showIconDocumentPicker = true } label: {
-                    Label("Files", systemImage: "folder")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(Color(red: 0.24, green: 0.50, blue: 0.28), in: Capsule())
-                }
-                .buttonStyle(GlassTactileButtonStyle())
-            }
+    @ViewBuilder
+    private func destination(for route: EditorRoute) -> some View {
+        switch route {
+        case .name:
+            EditorTextPage(title: tr("Name", "الاسم"),
+                           original: appName,
+                           placeholder: tr("Application name", "اسم التطبيق"),
+                           saveTitle: tr("Save", "حفظ"),
+                           onSave: { appName = $0 },
+                           onBack: popPage)
+        case .bundleID:
+            EditorTextPage(title: tr("Identifier", "المعرف"),
+                           original: bundleID,
+                           placeholder: "com.example.app",
+                           saveTitle: tr("Save", "حفظ"),
+                           keyboard: .URL,
+                           onSave: { bundleID = $0 },
+                           onBack: popPage)
+        case .version:
+            EditorTextPage(title: tr("Version", "الإصدار"),
+                           original: version,
+                           placeholder: "1.0",
+                           saveTitle: tr("Save", "حفظ"),
+                           keyboard: .numbersAndPunctuation,
+                           onSave: { version = $0 },
+                           onBack: popPage)
+        case .modify:
+            modifyPage
+        case .properties:
+            propertiesPage
         }
-        .padding(16)
-        .glassSurface(.card, cornerRadius: 22)
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(T.rule, lineWidth: AppStroke.hairline)
-        }
-        .padding(.horizontal, T.pad)
     }
 
-    private var editFields: some View {
-        VStack(spacing: 0) {
-            StackedField(label: "App Name", placeholder: "Application name", text: $appName)
-            plainDivider
-            StackedField(label: "Bundle ID", placeholder: "com.example.app", text: $bundleID)
-            plainDivider
-            StackedField(label: "Version", placeholder: "1.0", text: $version)
+    // MARK: Main page
+
+    private var mainPage: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                sectionTitle(tr("Customize", "التخصيص"))
+                customizeCard
+
+                sectionTitle(tr("Signing", "جاري التوقيع"))
+                signingCard
+                passwordCard
+
+                sectionTitle(tr("Advanced", "متقدم"))
+                advancedCard
+            }
+            .padding(.horizontal, T.pad)
+            .padding(.bottom, 24)
         }
-        .padding(.horizontal, 16)
-        .glassSurface(.card, cornerRadius: 22)
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(T.rule, lineWidth: AppStroke.hairline)
+        .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            EditorTopBar(title: appName.isEmpty ? tr("Application", "التطبيق") : appName,
+                         onBack: { dismiss() }) {
+                EditorPill(title: tr("Reset", "إعادة تعيين"), action: onReset)
+            }
         }
-        .padding(.horizontal, T.pad)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            startButton
+        }
+        .background { ForgeBackdrop() }
     }
 
-    private var plainDivider: some View {
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(T.sans(30, .bold))
+            .foregroundColor(T.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 19)
+            .padding(.top, 26)
+            .padding(.bottom, 12)
+    }
+
+    private var divider: some View {
         Rectangle().fill(T.rule).frame(height: 1)
     }
 
-    /// Certificate / profile rows were removed from this sheet (they are chosen
-    /// on the main screen). The P12 password is still asked for when none is saved.
-    @ViewBuilder
-    private var passwordField: some View {
-        if !hasSavedPassword {
-            VStack(spacing: 0) {
-                StackedField(label: "P12 Password", placeholder: "Required", text: $password, isSecure: true)
-            }
-            .padding(.horizontal, 16)
-            .glassSurface(.card, cornerRadius: 22)
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(T.rule, lineWidth: AppStroke.hairline)
-            }
-            .padding(.horizontal, T.pad)
-        }
+    private var chevron: some View {
+        Image(systemName: "chevron.forward")
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundColor(T.ink3)
     }
 
-    private var toolsSection: some View {
+    // MARK: Customize card
+
+    private var customizeCard: some View {
         VStack(spacing: 0) {
-            PlainRow(label: dylibURLs.isEmpty
-                        ? "Add Dylib"
-                        : (AppLanguage.usesArabicScript(languageCode)
-                            ? "إضافة دايلوب (\(dylibURLs.count))"
-                            : "Add Dylib (\(dylibURLs.count))")) {
-                showDylibFileImporter = true
-            }
-            if !dylibURLs.isEmpty {
-                plainDivider
-                PlainRow(label: "Remove Dylib", destructive: true) {
-                    onRemoveDylib()
-                }
-            }
-            plainDivider
-            PlainRow(label: "Share IPA") {
-                guard let shareURL, FileManager.default.fileExists(atPath: shareURL.path) else {
-                    showShareError = true
-                    return
-                }
-                showShareSheet = true
-            }
-            plainDivider
-            GlassToggleRow(label: "Remove App Extensions", isOn: $removeExtensions)
-            plainDivider
-            GlassToggleRow(label: "Enable Files import / sharing", isOn: $enableDocuments)
+            iconRow
+            divider
+            navRow(tr("Name", "الاسم"), value: appName, route: .name)
+            divider
+            navRow(tr("Identifier", "المعرف"), value: bundleID, route: .bundleID)
+            divider
+            navRow(tr("Version", "الإصدار"), value: version, route: .version)
         }
-        .padding(.horizontal, 2)
-        .glassSurface(.card, cornerRadius: 22)
+        .padding(.horizontal, 18)
+        .editorCard()
+    }
+
+    private var iconRow: some View {
+        HStack(spacing: 0) {
+            Button {
+                showIconOptions = true
+            } label: {
+                iconImage
+            }
+            .buttonStyle(GlassTactileButtonStyle())
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 14)
+    }
+
+    private var iconImage: some View {
+        Group {
+            if let iconURL, let image = UIImage(contentsOfFile: iconURL.path) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "app.fill")
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundColor(T.accent2)
+            }
+        }
+        .frame(width: 50, height: 50)
+        .background(Color.black.opacity(T.isDark ? 0.5 : 0.04))
+        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .stroke(T.rule, lineWidth: AppStroke.hairline)
         }
-        .padding(.horizontal, T.pad)
     }
 
-    private var signButton: some View {
-        HStack(spacing: 10) {
-            actionButton(title: "Sign Only", action: onSignOnly)
-            actionButton(title: "Sign & Install", action: onSign)
-        }
-        .disabled(!canSign || isSigning)
-        .opacity(canSign && !isSigning ? 1 : 0.45)
-        .padding(.horizontal, T.pad)
-    }
-
-    private func actionButton(title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if isSigning { ProgressView().tint(.white) }
-                Text(isSigning ? LocalizedStringKey("Signing…") : LocalizedStringKey(title))
-                    .font(T.sans(17, .bold))
+    private func navRow(_ label: String, value: String? = nil, route: EditorRoute) -> some View {
+        Button {
+            path.append(route)
+        } label: {
+            HStack(spacing: 10) {
+                Text(label)
+                    .font(T.sans(isArabic ? 21 : 18, .medium))
+                    .foregroundColor(T.ink)
+                    .layoutPriority(1)
+                Spacer(minLength: 12)
+                if let value {
+                    Text(value.isEmpty ? "—" : value)
+                        .font(T.sans(isArabic ? 21 : 18, .medium))
+                        .foregroundColor(T.ink3)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                chevron
             }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 58)
-            .background(Color(red: 0.25, green: 0.56, blue: 0.98), in: Capsule())
+            .frame(height: 49)
+            .contentShape(Rectangle())
         }
         .buttonStyle(GlassTactileButtonStyle())
     }
-}
 
+    // MARK: Signing card
+
+    private var certificateTitle: String {
+        guard let certificate else { return tr("Choose a certificate", "اختر شهادة") }
+        return certificate.displayName
+    }
+
+    private var certificateSubtitle: String {
+        guard let certificate else { return "" }
+        if let team = certificate.teamID, !team.isEmpty { return team }
+        return certificate.organization ?? ""
+    }
+
+    private var signingCard: some View {
+        Button {
+            showCertificates = true
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(certificateTitle)
+                        .font(T.sans(20, .bold))
+                        .foregroundColor(T.ink)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if !certificateSubtitle.isEmpty {
+                        Text(certificateSubtitle)
+                            .font(T.sans(19, .medium))
+                            .foregroundColor(T.ink3)
+                            .lineLimit(1)
+                    }
+                    if let expiry = certificate?.notAfter {
+                        expiryPill(expiry)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                chevron
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .editorCard()
+    }
+
+    private func expiryPill(_ expiry: Date) -> some View {
+        let expired = expiry < Date()
+        let days = Calendar.current.dateComponents([.day], from: Date(), to: expiry).day ?? 0
+        let tint: Color = expired ? T.bad : (days < 30 ? T.warn : T.good)
+        return HStack(spacing: 8) {
+            Image(systemName: expired ? "exclamationmark.circle" : "clock")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(tint)
+            Text(daysText(days: days, expired: expired))
+                .font(T.sans(isArabic ? 17 : 15, .bold))
+                .foregroundColor(T.ink)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 32)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(tint.opacity(0.22))
+        )
+    }
+
+    private func daysText(days: Int, expired: Bool) -> String {
+        if expired { return tr("Expired", "منتهية") }
+        if days == 0 { return tr("Expires today", "تنتهي اليوم") }
+        if !isArabic { return days == 1 ? "1 day" : "\(days) days" }
+        switch days {
+        case 1: return "يوم واحد"
+        case 2: return "يومان"
+        case 3...10: return "\(days) أيام"
+        default: return "\(days) يومًا"
+        }
+    }
+
+    /// Shown only when the selected certificate has no saved P12 password.
+    @ViewBuilder
+    private var passwordCard: some View {
+        if !hasSavedPassword {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("P12 Password", "كلمة مرور P12"))
+                    .font(T.sans(14, .medium))
+                    .foregroundColor(T.ink3)
+                SecureField(tr("Required", "مطلوبة"), text: $password)
+                    .textFieldStyle(.plain)
+                    .font(T.sans(19, .semibold))
+                    .foregroundColor(T.ink)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .editorCard()
+            .padding(.top, 12)
+        }
+    }
+
+    // MARK: Advanced card
+
+    private var advancedCard: some View {
+        VStack(spacing: 0) {
+            navRow(tr("Modify", "تعديل"), route: .modify)
+            divider
+            navRow(tr("Properties", "الخصائص"), route: .properties)
+        }
+        .padding(.horizontal, 18)
+        .editorCard()
+    }
+
+    // MARK: Start button
+
+    private var startButton: some View {
+        Button(action: onStartSigning) {
+            HStack(spacing: 8) {
+                if isSigning { ProgressView().tint(.white) }
+                Text(isSigning ? tr("Signing…", "جارٍ التوقيع…") : tr("Start Signing", "بدء التوقيع"))
+                    .font(T.sans(isArabic ? 22 : 19, .bold))
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 45)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(red: 0.67, green: 0.21, blue: 0.0))
+            )
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(!canSign || isSigning)
+        .opacity(canSign && !isSigning ? 1 : 0.45)
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .background(T.bg.opacity(T.isDark ? 0.92 : 0.94).ignoresSafeArea(edges: .bottom))
+    }
+
+    // MARK: Modify page
+
+    private var modifyPage: some View {
+        VStack(spacing: 0) {
+            EditorTopBar(title: tr("Modify", "تعديل"), onBack: popPage) { EmptyView() }
+            ScrollView {
+                VStack(spacing: 14) {
+                    VStack(spacing: 0) {
+                        actionRow(addDylibTitle) {
+                            showDylibFileImporter = true
+                        }
+                        if !dylibURLs.isEmpty {
+                            divider
+                            actionRow(tr("Remove Dylib", "إزالة الدايلوب"), destructive: true) {
+                                onRemoveDylib()
+                            }
+                        }
+                        divider
+                        actionRow(tr("Share IPA", "مشاركة ملف")) {
+                            guard let shareURL, FileManager.default.fileExists(atPath: shareURL.path) else {
+                                showShareError = true
+                                return
+                            }
+                            showShareSheet = true
+                        }
+                        divider
+                        toggleRow(tr("Remove App Extensions", "إزالة الامتداد"), $removeExtensions)
+                        divider
+                        toggleRow(tr("Enable Files import / sharing", "تفعيل استيراد ومشاركة الملفات"), $enableDocuments)
+                    }
+                    .padding(.horizontal, 18)
+                    .editorCard()
+
+                    if !dylibURLs.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(Array(dylibURLs.enumerated()), id: \.offset) { index, url in
+                                if index > 0 { divider }
+                                HStack {
+                                    Text(url.lastPathComponent)
+                                        .font(T.sans(17, .medium))
+                                        .foregroundColor(T.ink3)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Spacer(minLength: 0)
+                                }
+                                .frame(height: 46)
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                        .editorCard()
+                    }
+                }
+                .padding(.horizontal, T.pad)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .background { ForgeBackdrop() }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var addDylibTitle: String {
+        let base = tr("Add Dylib", "إضافة دايلوب")
+        return dylibURLs.isEmpty ? base : base + " (" + String(dylibURLs.count) + ")"
+    }
+
+    private func actionRow(_ label: String,
+                           destructive: Bool = false,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(label)
+                    .font(T.sans(isArabic ? 21 : 18, .medium))
+                    .foregroundColor(destructive ? T.bad : T.ink)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+    }
+
+    private func toggleRow(_ label: String, _ isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            Text(label)
+                .font(T.sans(isArabic ? 20 : 17, .medium))
+                .foregroundColor(T.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            GlassToggle(isOn: isOn)
+        }
+        .frame(minHeight: 52)
+        .padding(.vertical, 4)
+    }
+
+    // MARK: Properties page
+
+    private var propertyItems: [(String, String)] {
+        guard case .ready(let info) = preflightState else { return [] }
+        var items: [(String, String)] = []
+        items.append((tr("Build", "رقم البناء"), info.buildVersion))
+        if let minimum = info.minimumOSVersion {
+            items.append((tr("Minimum iOS", "أدنى إصدار iOS"), minimum))
+        }
+        items.append((tr("Size", "الحجم"), info.archiveSizeText))
+        items.append((tr("Extensions", "الامتدادات"), "\(info.extensionCount)"))
+        items.append((tr("Frameworks", "الأُطر"), "\(info.frameworkCount)"))
+        if info.watchAppCount > 0 {
+            items.append((tr("Watch apps", "تطبيقات الساعة"), "\(info.watchAppCount)"))
+        }
+        items.append((tr("Signed binaries", "الملفات الموقّعة"),
+                      "\(info.signedMachOCount)/\(info.totalMachOCount)"))
+        return items.filter { !$0.1.isEmpty }
+    }
+
+    private var propertiesMessage: String? {
+        switch preflightState {
+        case .ready: return nil
+        case .idle: return tr("No app information yet.", "لا توجد معلومات عن التطبيق بعد.")
+        case .inspecting: return tr("Reading app information…", "جارٍ قراءة معلومات التطبيق…")
+        case .failed(let message): return message
+        }
+    }
+
+    private var propertiesPage: some View {
+        VStack(spacing: 0) {
+            EditorTopBar(title: tr("Properties", "الخصائص"), onBack: popPage) { EmptyView() }
+            ScrollView {
+                VStack(spacing: 0) {
+                    if let message = propertiesMessage {
+                        Text(message)
+                            .font(T.sans(17, .medium))
+                            .foregroundColor(T.ink3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 16)
+                    } else {
+                        let items = propertyItems
+                        ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                            if index > 0 { divider }
+                            HStack(spacing: 10) {
+                                Text(item.0)
+                                    .font(T.sans(isArabic ? 21 : 18, .medium))
+                                    .foregroundColor(T.ink)
+                                    .layoutPriority(1)
+                                Spacer(minLength: 12)
+                                Text(item.1)
+                                    .font(T.sans(isArabic ? 21 : 18, .medium))
+                                    .foregroundColor(T.ink3)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .frame(height: 49)
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .editorCard()
+                .padding(.horizontal, T.pad)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .background { ForgeBackdrop() }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
 
 /// Small gray label above a larger value (matches the Sign tab layout).
 struct StackedField: View {
