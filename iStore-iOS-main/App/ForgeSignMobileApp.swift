@@ -126,7 +126,7 @@ struct ForgeSignMobileApp: App {
     }
 }
 
-/// Root: Apps + Sources + Favorites + About tabs, theme injection + Dynamic Type cap.
+/// Root: Apps + Sources + Favorites tabs, theme injection + Dynamic Type cap.
 /// Signing lives in the full-screen Library, hosted by `ContentView`.
 /// The ambient glass backdrop is mounted inside each tab's NavigationStack.
 private struct ForgeRootView: View {
@@ -200,18 +200,6 @@ private struct ForgeRootView: View {
                     }
                     .tag(2)
             }
-
-            AboutView()
-                .opacity(overlayShown ? 0 : 1)
-                .allowsHitTesting(!overlayShown)
-                .tabItem {
-                    Label {
-                        Text("About")
-                    } icon: {
-                        Image("TabAbout")
-                    }
-                }
-                .tag(4)
         }
         .onChange(of: tab) { _ in
             // Switching tabs closes the Library / Settings that sit above them.
