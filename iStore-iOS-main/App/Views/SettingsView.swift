@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Favorites helper
 
@@ -92,6 +93,7 @@ struct SettingsView: View {
 
     @Environment(\.forgeTheme) private var T
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var certStore: CertificateStore
     @EnvironmentObject private var profileStore: ProfileStore
@@ -193,6 +195,8 @@ struct SettingsView: View {
                         "إعادة تعيين مصادر التطبيقات، والشهادات، والتطبيقات الموقّعة، والمفضلة."
                     ))
 
+                    ksignSocialFooter
+
                     if let statusMessage {
                         Text(statusMessage)
                             .font(T.sans(15, .semibold))
@@ -210,6 +214,59 @@ struct SettingsView: View {
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
         }
+    }
+
+    // MARK: Ksign social footer
+
+    private let ksignInstagramURL = "https://www.instagram.com/k304?knvt=Z2tidGxmbnVpdDFm&utm_source=qr"
+    private let ksignTelegramURL = "https://t.me/ksign3"
+
+    private var ksignSocialFooter: some View {
+        VStack(spacing: 13) {
+            Text(verbatim: "Ksign")
+                .font(T.sans(20, .bold))
+                .foregroundColor(T.ink)
+
+            HStack(spacing: 13) {
+                Button {
+                    openKsignLink(ksignTelegramURL)
+                } label: {
+                    ZStack {
+                        Circle().fill(T.ink)
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundColor(Color(uiColor: .systemBackground))
+                            .offset(x: -1, y: 1)
+                    }
+                    .frame(width: 35, height: 35)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(GlassTactileButtonStyle())
+                .accessibilityLabel("Telegram")
+
+                Button {
+                    openKsignLink(ksignInstagramURL)
+                } label: {
+                    KsignInstagramGlyph(color: T.ink, cutout: Color(uiColor: .systemBackground))
+                        .frame(width: 35, height: 35)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(GlassTactileButtonStyle())
+                .accessibilityLabel("Instagram")
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 44)
+        .padding(.bottom, 8)
+    }
+
+    private func openKsignLink(_ urlString: String) {
+        let haptic = UIImpactFeedbackGenerator(style: .light)
+        haptic.prepare()
+        haptic.impactOccurred()
+        guard let url = URL(string: urlString) else { return }
+        openURL(url)
     }
 
     // MARK: Header
@@ -299,6 +356,32 @@ struct SettingsView: View {
         .frame(height: 54)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
+    }
+}
+
+/// Instagram-style camera glyph drawn with shapes (no image asset needed).
+private struct KsignInstagramGlyph: View {
+    let color: Color
+    let cutout: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack {
+                RoundedRectangle(cornerRadius: w * 0.28, style: .continuous)
+                    .fill(color)
+                RoundedRectangle(cornerRadius: w * 0.2, style: .continuous)
+                    .fill(cutout)
+                    .padding(w * 0.075)
+                Circle()
+                    .stroke(color, lineWidth: w * 0.085)
+                    .frame(width: w * 0.46, height: w * 0.46)
+                Circle()
+                    .fill(color)
+                    .frame(width: w * 0.12, height: w * 0.12)
+                    .offset(x: w * 0.27, y: -w * 0.27)
+            }
+        }
     }
 }
 
