@@ -155,7 +155,7 @@ struct HomeView: View {
 
     private var header: some View {
         VStack(spacing: 0) {
-            // Settings / library pill (about 101 x 39 pt).
+            // Settings / library pill (same size as in the Sources tab).
             HStack(spacing: 0) {
                 if isArabic {
                     pill
@@ -194,12 +194,10 @@ struct HomeView: View {
     }
 
     private var pill: some View {
+        // Default size, identical to the pill in the Sources tab.
         TopActionPill(
             onSettings: { showSettings = true },
-            onLibrary: { showLibrary = true },
-            buttonWidth: 46.5,
-            height: 39,
-            iconSize: 22
+            onLibrary: { showLibrary = true }
         )
     }
 
