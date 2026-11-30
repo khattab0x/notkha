@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var enableDocuments = false
     @State private var dylibURLs: [URL] = []
     @State private var injectIntoExtensions = false
+    @State private var injectionPath = "@executable_path"
+    @State private var injectionFolder = "/Frameworks/"
     @State private var preflightState: IPAPreflightState = .idle
     @State private var signedIPA: URL?
     @State private var signedBundleId = ""
@@ -215,7 +217,6 @@ struct ContentView: View {
                                password: $password,
                                hasSavedPassword: certStore.selected.flatMap { certStore.savedPassword(for: $0) } != nil,
                                certificate: certStore.selected,
-                               preflightState: preflightState,
                                isSigning: signer.phase == .signing,
                                canSign: canSign,
                                dylibURLs: dylibURLs,
@@ -223,6 +224,8 @@ struct ContentView: View {
                                shareURL: signedIPA ?? ipaURL,
                                removeExtensions: $removeExtensions,
                                enableDocuments: $enableDocuments,
+                               injectionPath: $injectionPath,
+                               injectionFolder: $injectionFolder,
                                onChooseIcon: { url in
                                    selectedIconURL = signer.stage(url, as: "custom-icon-\(url.lastPathComponent)")
                                },
@@ -237,9 +240,9 @@ struct ContentView: View {
                                    }
                                },
                                onChooseDylibs: { urls in stageDylibs(urls) },
-                               onRemoveDylib: {
-                                   dylibURLs = []
-                                   injectIntoExtensions = false
+                               onRemoveDylib: { url in
+                                   dylibURLs.removeAll { $0.path == url.path }
+                                   if dylibURLs.isEmpty { injectIntoExtensions = false }
                                },
                                onReset: {
                                    if case .ready(let inspection) = preflightState {
@@ -1795,6 +1798,8 @@ struct ContentView: View {
         let enDocs = enableDocuments
         let selectedDylibs = dylibURLs
         let injectExt = injectIntoExtensions
+        let injPath = injectionPath
+        let injFolder = injectionFolder
         let shouldInstall = installAfter
 
         Task.detached(priority: .userInitiated) {
@@ -1806,7 +1811,9 @@ struct ContentView: View {
                                                       dylibs: selectedDylibs,
                                                       output: prepared,
                                                       temporaryDirectory: tempDir,
-                                                      injectIntoExtensions: injectExt) {
+                                                      injectIntoExtensions: injectExt,
+                                                      injectionPath: injPath,
+                                                      injectionFolder: injFolder) {
                 case .success:
                     signingIPA = prepared
                     preparedIPA = prepared
