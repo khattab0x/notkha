@@ -15,7 +15,9 @@ enum DylibInjectionService {
                         dylibs: [URL],
                         output: URL,
                         temporaryDirectory: URL,
-                        injectIntoExtensions: Bool) -> Result<Void, Error> {
+                        injectIntoExtensions: Bool,
+                        injectionPath: String = "@executable_path",
+                        injectionFolder: String = "/") -> Result<Void, Error> {
         guard !dylibs.isEmpty else {
             return .failure(BridgeError(message: "No dylib selected."))
         }
@@ -35,7 +37,9 @@ enum DylibInjectionService {
                            dylib: dylib,
                            output: target,
                            temporaryDirectory: temporaryDirectory,
-                           injectIntoExtensions: injectIntoExtensions) {
+                           injectIntoExtensions: injectIntoExtensions,
+                           injectionPath: injectionPath,
+                           injectionFolder: injectionFolder) {
             case .success:
                 if !isLast { intermediates.append(target) }
                 currentInput = target
@@ -51,7 +55,9 @@ enum DylibInjectionService {
                         dylib: URL,
                         output: URL,
                         temporaryDirectory: URL,
-                        injectIntoExtensions: Bool) -> Result<Void, Error> {
+                        injectIntoExtensions: Bool,
+                        injectionPath: String,
+                        injectionFolder: String) -> Result<Void, Error> {
         #if !FORGE_BRIDGE
         return .failure(BridgeError(message: "Dylib injection is unavailable in this UI-preview build."))
         #else
@@ -60,13 +66,19 @@ enum DylibInjectionService {
             dylib.path.withCString { dylibPath in
                 output.path.withCString { outputPath in
                     temporaryDirectory.path.withCString { tempPath in
-                        forgesign_inject_dylib_ipa(ipaPath,
-                                                   dylibPath,
-                                                   outputPath,
-                                                   tempPath,
-                                                   injectIntoExtensions ? 1 : 0,
-                                                   &messageBuffer,
-                                                   Int32(messageBuffer.count))
+                        injectionPath.withCString { pathType in
+                            injectionFolder.withCString { folder in
+                                forgesign_inject_dylib_ipa(ipaPath,
+                                                           dylibPath,
+                                                           outputPath,
+                                                           tempPath,
+                                                           injectIntoExtensions ? 1 : 0,
+                                                           pathType,
+                                                           folder,
+                                                           &messageBuffer,
+                                                           Int32(messageBuffer.count))
+                            }
+                        }
                     }
                 }
             }
