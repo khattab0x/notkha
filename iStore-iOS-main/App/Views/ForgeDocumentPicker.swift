@@ -8,6 +8,7 @@ import UIKit
 struct ForgeDocumentPicker: UIViewControllerRepresentable {
     let contentTypes: [UTType]
     let allowsMultipleSelection: Bool
+    var initialDirectory: URL? = nil
     let onPick: ([URL]) -> Void
     let onCancel: () -> Void
 
@@ -21,10 +22,12 @@ struct ForgeDocumentPicker: UIViewControllerRepresentable {
 
     init(contentTypes: [UTType],
          allowsMultipleSelection: Bool = false,
+         initialDirectory: URL? = nil,
          onPick: @escaping ([URL]) -> Void,
          onCancel: @escaping () -> Void) {
         self.contentTypes = contentTypes
         self.allowsMultipleSelection = allowsMultipleSelection
+        self.initialDirectory = initialDirectory
         self.onPick = onPick
         self.onCancel = onCancel
     }
@@ -39,6 +42,8 @@ struct ForgeDocumentPicker: UIViewControllerRepresentable {
             asCopy: true
         )
         picker.allowsMultipleSelection = allowsMultipleSelection
+        // Opens Files inside the app's own folder (shown under the app name).
+        if let initialDirectory { picker.directoryURL = initialDirectory }
         picker.delegate = context.coordinator
         return picker
     }
