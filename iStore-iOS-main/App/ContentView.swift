@@ -326,9 +326,9 @@ struct ContentView: View {
                     .contentShape(Circle())
             } else {
                 Text(localized("Edit", "تعديل"))
-                    .font(T.sans(isArabic ? 20 : 17, .bold))
+                    .font(T.sans(isArabic ? 16 : 14, .bold))
                     .foregroundColor(glyph)
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, 16)
                     .frame(minWidth: 76)
                     .frame(height: 44)
                     .fLiquidGlassPill(in: Capsule())
