@@ -222,23 +222,23 @@ struct SettingsView: View {
     private let ksignTelegramURL = "https://t.me/ksign3"
 
     private var ksignSocialFooter: some View {
-        VStack(spacing: 13) {
+        VStack(spacing: 11) {
             Text(verbatim: "Ksign")
                 .font(T.sans(20, .bold))
                 .foregroundColor(T.ink)
 
-            HStack(spacing: 13) {
+            HStack(spacing: 21) {
                 Button {
                     openKsignLink(ksignTelegramURL)
                 } label: {
                     ZStack {
                         Circle().fill(T.ink)
                         Image(systemName: "paperplane.fill")
-                            .font(.system(size: 17, weight: .bold))
+                            .font(.system(size: 11.5, weight: .bold))
                             .foregroundColor(Color(uiColor: .systemBackground))
-                            .offset(x: -1, y: 1)
+                            .offset(x: -0.5, y: 0.5)
                     }
-                    .frame(width: 35, height: 35)
+                    .frame(width: 21, height: 21)
                     .contentShape(Circle())
                 }
                 .buttonStyle(GlassTactileButtonStyle())
@@ -248,7 +248,7 @@ struct SettingsView: View {
                     openKsignLink(ksignInstagramURL)
                 } label: {
                     KsignInstagramGlyph(color: T.ink, cutout: Color(uiColor: .systemBackground))
-                        .frame(width: 35, height: 35)
+                        .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(GlassTactileButtonStyle())
@@ -257,7 +257,7 @@ struct SettingsView: View {
             .environment(\.layoutDirection, .leftToRight)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 44)
+        .padding(.top, 40)
         .padding(.bottom, 8)
     }
 
@@ -376,10 +376,10 @@ private struct KsignInstagramGlyph: View {
                 Circle()
                     .stroke(color, lineWidth: w * 0.085)
                     .frame(width: w * 0.46, height: w * 0.46)
-                Circle()
+                RoundedRectangle(cornerRadius: w * 0.04, style: .continuous)
                     .fill(color)
-                    .frame(width: w * 0.12, height: w * 0.12)
-                    .offset(x: w * 0.27, y: -w * 0.27)
+                    .frame(width: w * 0.14, height: w * 0.14)
+                    .offset(x: w * 0.29, y: -w * 0.29)
             }
         }
     }
