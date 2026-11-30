@@ -30,9 +30,12 @@ struct GridTexture: View {
 /// The canvas intentionally stays uniform behind headers: no gradient bloom or
 /// material panel is applied here, so titles never acquire a rectangular halo.
 struct ForgeBackdrop: View {
+    @Environment(\.forgeTheme) private var T
+
     var body: some View {
-        // Pure black canvas, no grid texture.
-        Color.black
+        // Dark: pure black canvas. Light: the system grouped background.
+        // No grid texture in either mode.
+        (T.isDark ? Color.black : T.bg)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
