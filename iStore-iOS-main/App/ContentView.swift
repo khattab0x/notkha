@@ -376,7 +376,7 @@ struct ContentView: View {
     }
 
     private var libraryTitle: some View {
-        Text(localized("Library", "المكتبة"))
+        Text(localized("Signing", "التوقيع"))
             .font(T.sans(40, .bold))
             .foregroundColor(T.ink)
             .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
