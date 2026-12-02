@@ -353,37 +353,37 @@ struct SourcesView: View {
     /// Shown when no source has been added yet: globe, message and an
     /// "Add Source" glass button.
     private var noSourcesState: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             Image(systemName: "globe.desk.fill")
-                .font(.system(size: 56, weight: .regular))
+                .font(.system(size: 40, weight: .regular))
                 .foregroundColor(T.ink3)
-                .padding(.bottom, 14)
+                .padding(.bottom, 10)
             Text(tr("No Sources", "لا توجد مصادر", "هیچ سەرچاوەیەک نییە"))
-                .font(T.sans(26, .bold))
+                .font(T.sans(20, .bold))
                 .foregroundColor(T.ink)
             Text(tr("Start by adding your first source.",
                     "ابدأ بإضافة أول مصدر لك.",
                     "بە زیادکردنی یەکەم سەرچاوە دەست پێبکە."))
-                .font(T.sans(21, .medium))
+                .font(T.sans(20, .medium))
                 .foregroundColor(T.ink3)
                 .multilineTextAlignment(.center)
             Button {
                 showAddSheet = true
             } label: {
                 Text(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
-                    .font(T.sans(isArabic ? 20 : 17, .bold))
+                    .font(T.sans(14, .bold))
                     .foregroundColor(Color(hex: accentHex))
-                    .padding(.horizontal, 30)
-                    .frame(height: 50)
+                    .padding(.horizontal, 14)
+                    .frame(height: 30)
                     .fLiquidGlassPill(in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(GlassTactileButtonStyle())
-            .padding(.top, 22)
+            .padding(.top, 24)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, T.pad)
-        .padding(.top, 190)
+        .padding(.top, 212)
     }
 
     private var emptyState: some View {
