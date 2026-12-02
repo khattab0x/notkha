@@ -130,9 +130,8 @@ struct SourcesView: View {
 
     // MARK: Header
 
-    /// Top row: [+] on one side, Settings / App Library pill on the other.
-    /// It sits outside the pinned header so the buttons keep the real
-    /// Liquid Glass look and the bigger size from the reference.
+    /// Top row: only the round glass [+] button (add source), same size and
+    /// position as the [+] in the Signing screen.
     private var topButtonsRow: some View {
         let plus = Button {
             showAddSheet = true
@@ -140,31 +139,25 @@ struct SourcesView: View {
             Image(systemName: "plus")
                 .font(.system(size: 22, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 46, height: 46)
+                .frame(width: 44, height: 44)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
         .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
-        let pill = TopActionPill(
-            onSettings: { showSettings = true },
-            onLibrary: { showLibrary = true }
-        )
         return HStack(spacing: 8) {
-            // Arabic: [+] ........ [pill]. English: mirrored.
+            // Arabic: [+] on the left. English: mirrored.
             if isArabic {
                 plus
                 Spacer(minLength: 8)
-                pill
             } else {
-                pill
                 Spacer(minLength: 8)
                 plus
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, T.pad)
-        .padding(.top, 8)
+        .padding(.horizontal, 20)
+        .padding(.top, 0)
         .environment(\.layoutDirection, .leftToRight)
     }
 
