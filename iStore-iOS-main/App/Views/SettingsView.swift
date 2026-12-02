@@ -133,32 +133,7 @@ struct SettingsView: View {
                     if showsCloseButton { topRow }
                     titleView
 
-                    // General
-                    VStack(spacing: 0) {
-                        NavigationLink {
-                            NotificationsSettingsView().toolbar(.hidden, for: .navigationBar)
-                        } label: {
-                            menuRow(symbol: "bell.badge", title: tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان"))
-                        }
-                        rowDivider
-                        NavigationLink {
-                            LanguageSettingsView().toolbar(.hidden, for: .navigationBar)
-                        } label: {
-                            menuRow(symbol: "globe", title: tr("Language", "اللغة", "زمان"), value: languageName)
-                        }
-                        rowDivider
-                        NavigationLink {
-                            AppearanceSettingsView().toolbar(.hidden, for: .navigationBar)
-                        } label: {
-                            menuRow(symbol: "paintbrush.pointed", title: tr("Appearance", "المظهر", "ڕووکار"), value: appearanceName)
-                        }
-                    }
-                    .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface(radius: 28)
-                    .padding(.horizontal, 20)
-
-                    // Features
-                    sectionTitle(tr("Features", "الميزات", "تایبەتمەندییەکان"))
+                    // Main list (one card)
                     VStack(spacing: 0) {
                         NavigationLink {
                             CertificatesSheet().toolbar(.hidden, for: .navigationBar)
@@ -171,25 +146,39 @@ struct SettingsView: View {
                         } label: {
                             menuRow(symbol: "arrow.triangle.2.circlepath", title: tr("Updates", "التحديثات", "نوێکارییەکان"))
                         }
-                    }
-                    .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface(radius: 28)
-                    .padding(.horizontal, 20)
-                    footnote(tr(
-                        "Manage signing certificates, provisioning profiles and app updates.",
-                        "إدارة شهادات التوقيع وملفات الحماية وتحديثات التطبيقات."
-                    ))
-
-                    // Social
-                    sectionTitle(tr("Follow Us", "تابعنا", "شوێنمان بکەوە"))
-                    VStack(spacing: 0) {
+                        rowDivider
+                        NavigationLink {
+                            NotificationsSettingsView().toolbar(.hidden, for: .navigationBar)
+                        } label: {
+                            menuRow(symbol: "bell", title: tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان"))
+                        }
+                        rowDivider
+                        NavigationLink {
+                            AppearanceSettingsView().toolbar(.hidden, for: .navigationBar)
+                        } label: {
+                            menuRow(symbol: "paintbrush.pointed", title: tr("Appearance", "المظهر", "ڕووکار"))
+                        }
+                        rowDivider
+                        NavigationLink {
+                            LanguageSettingsView().toolbar(.hidden, for: .navigationBar)
+                        } label: {
+                            menuRow(symbol: "globe", title: tr("Language", "اللغة", "زمان"))
+                        }
+                        rowDivider
                         socialRow(symbol: "play.rectangle.fill", title: tr("YouTube", "يوتيوب", "یوتیوب"), url: ksignYouTubeURL)
                         rowDivider
-                        socialRow(symbol: "camera", title: tr("Instagram", "انستغرام", "ئینستاگرام"), url: ksignInstagramURL)
+                        Button {
+                            openKsignLink(ksignInstagramURL)
+                        } label: {
+                            menuRow(title: tr("Instagram", "انستغرام", "ئینستاگرام")) {
+                                InstagramOutlineGlyph(color: rowBlue)
+                                    .frame(width: 22, height: 22)
+                            }
+                        }
                         rowDivider
-                        socialRow(symbol: "music.note", title: tr("TikTok", "تيك توك", "تیکتۆک"), url: ksignTikTokURL)
+                        socialRow(symbol: "music.note", title: tr("TikTok", "تيك توك", "تیکتۆک"), url: ksignTikTokURL, weight: .bold)
                         rowDivider
-                        socialRow(symbol: "paperplane.fill", title: tr("Telegram", "تيليجرام", "تێلێگرام"), url: ksignTelegramURL)
+                        socialRow(symbol: "paperplane.circle.fill", title: tr("Telegram", "تيليجرام", "تێلێگرام"), url: ksignTelegramURL)
                     }
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface(radius: 28)
@@ -238,11 +227,11 @@ struct SettingsView: View {
     private let ksignYouTubeURL = "https://youtube.com/@lxe1k?si=BgoVbkumJVh9R_lh"
     private let ksignTikTokURL = "https://www.tiktok.com/@notkhattab"
 
-    private func socialRow(symbol: String, title: String, url: String) -> some View {
+    private func socialRow(symbol: String, title: String, url: String, weight: Font.Weight = .medium) -> some View {
         Button {
             openKsignLink(url)
         } label: {
-            menuRow(symbol: symbol, title: title)
+            menuRow(symbol: symbol, title: title, weight: weight)
         }
     }
 
@@ -358,14 +347,20 @@ struct SettingsView: View {
             .padding(.trailing, 20)
     }
 
-    private func menuRow(symbol: String, title: String, value: String? = nil) -> some View {
-        HStack(spacing: 16) {
+    private func menuRow(symbol: String, title: String, value: String? = nil, weight: Font.Weight = .medium) -> some View {
+        menuRow(title: title, value: value) {
             Image(systemName: symbol)
-                .font(.system(size: 21, weight: .regular))
+                .font(.system(size: 22, weight: weight))
                 .foregroundColor(rowBlue)
-                .frame(width: 24)
+        }
+    }
+
+    private func menuRow<Icon: View>(title: String, value: String? = nil, @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(spacing: 16) {
+            icon()
+                .frame(width: 26)
             Text(title)
-                .font(T.sans(16.5, .medium))
+                .font(T.sans(17, .semibold))
                 .foregroundColor(T.ink)
             Spacer(minLength: 8)
             if let value {
@@ -378,9 +373,32 @@ struct SettingsView: View {
                 .foregroundColor(T.ink3)
         }
         .padding(.horizontal, 20)
-        .frame(height: 54)
+        .frame(height: 50)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
+    }
+}
+
+/// Outlined Instagram glyph (rounded square + lens + dot) for the Settings list.
+private struct InstagramOutlineGlyph: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = min(geo.size.width, geo.size.height)
+            ZStack {
+                RoundedRectangle(cornerRadius: w * 0.3, style: .continuous)
+                    .stroke(color, lineWidth: w * 0.1)
+                Circle()
+                    .stroke(color, lineWidth: w * 0.1)
+                    .frame(width: w * 0.46, height: w * 0.46)
+                Circle()
+                    .fill(color)
+                    .frame(width: w * 0.11, height: w * 0.11)
+                    .offset(x: w * 0.26, y: -w * 0.26)
+            }
+            .frame(width: w, height: w)
+        }
     }
 }
 
