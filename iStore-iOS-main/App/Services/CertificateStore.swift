@@ -10,9 +10,20 @@ struct CertificateRecord: Codable, Identifiable, Equatable {
     let notAfter: Date?
     let addedAt: Date
     var hasSavedPassword: Bool
+    /// The provisioning profile imported together with this certificate, so the
+    /// pair shows up as one card in the Certificates screen.
+    var profileID: UUID? = nil
+    /// Name chosen by the user through "Rename" (nil = use the certificate's own name).
+    var customName: String? = nil
 
     /// Full certificate identity kept for signing, diagnostics, and history.
     var displayName: String { commonName ?? filename }
+
+    /// Name shown on the certificate card.
+    var title: String {
+        if let customName, !customName.isEmpty { return customName }
+        return displayName
+    }
 
     /// Compact label used by the iStore interface.
     var shortDisplayName: String { "Certificate" }
@@ -115,6 +126,19 @@ final class CertificateStore: ObservableObject {
         selectedID = record.id
         save()
         return .success(record)
+    }
+
+    func rename(_ record: CertificateRecord, to name: String) {
+        guard let index = certificates.firstIndex(where: { $0.id == record.id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        certificates[index].customName = trimmed.isEmpty ? nil : trimmed
+        save()
+    }
+
+    func linkProfile(_ profileID: UUID?, to record: CertificateRecord) {
+        guard let index = certificates.firstIndex(where: { $0.id == record.id }) else { return }
+        certificates[index].profileID = profileID
+        save()
     }
 
     func delete(_ record: CertificateRecord) {
