@@ -135,18 +135,7 @@ struct SourcesView: View {
     /// Top row: only the round glass [+] button (add source), same size and
     /// position as the [+] in the Signing screen.
     private var topButtonsRow: some View {
-        let plus = Button {
-            showAddSheet = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
+        let plus = addSourceButton
         return HStack(spacing: 8) {
             // Arabic: [+] on the left. English: mirrored.
             if isArabic {
@@ -161,6 +150,37 @@ struct SourcesView: View {
         .padding(.horizontal, 20)
         .padding(.top, 0)
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    /// Round [+] button using the system's native Liquid Glass (iOS 26+):
+    /// regular glass, no tint, no manual fill - so it is not dark. Older iOS
+    /// falls back to the frosted pill used elsewhere in the app.
+    @ViewBuilder
+    private var addSourceButton: some View {
+        let icon = Image(systemName: "plus")
+            .font(.system(size: 22, weight: .bold))
+            .foregroundColor(T.isDark ? .white : .black)
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+
+        if #available(iOS 26.0, *) {
+            Button {
+                showAddSheet = true
+            } label: {
+                icon
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: Circle())
+            .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
+        } else {
+            Button {
+                showAddSheet = true
+            } label: {
+                icon.fLiquidGlassPill(in: Circle())
+            }
+            .buttonStyle(GlassTactileButtonStyle())
+            .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
+        }
     }
 
     private var titleHeader: some View {
@@ -268,7 +288,19 @@ struct SourcesView: View {
             onPlus: {},
             action: { selectedRepo = repo }
         )
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 26, style: .continuous))
         .contextMenu {
+            Button {
+                UIPasteboard.general.string = repo.url.absoluteString
+                ForgeInteractionFeedback.playLightHaptic()
+                TopBannerCenter.shared.show(tr("Link copied", "تم نسخ الرابط", "بەستەر کۆپی کرا"))
+            } label: {
+                Label(tr("Copy source link", "نسخ رابط المصدر", "کۆپیکردنی بەستەری سەرچاوە"),
+                      systemImage: "doc.on.doc")
+            }
+
+            Divider()
+
             Button(role: .destructive) {
                 repoPendingDeletion = repo
                 showDeleteConfirmation = true
@@ -338,12 +370,6 @@ struct SourcesView: View {
                 .font(T.sans(30, .bold))
                 .foregroundColor(T.ink)
             Spacer()
-            Text("\(store.repositories.count)")
-                .font(T.sans(16, .semibold))
-                .foregroundColor(T.ink3)
-                .padding(.horizontal, 12)
-                .frame(minWidth: 36, minHeight: 30)
-                .background(Capsule().fill(T.isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07)))
         }
         .padding(.horizontal, T.pad)
         .padding(.top, 28)
