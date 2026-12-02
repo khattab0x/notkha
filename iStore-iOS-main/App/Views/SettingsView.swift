@@ -797,15 +797,23 @@ struct AppearanceSettingsView: View {
 
 // MARK: - Notifications
 
+/// Notifications screen: system-permission card (status + master switch) and
+/// a card with one switch per notification type.
 struct NotificationsSettingsView: View {
     @Environment(\.forgeTheme) private var T
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @AppStorage("settings.notifications") private var notifications = true
-    @AppStorage("settings.notifications.scope") private var scope = "all"
-    @AppStorage("favorites.ids") private var favoritesRaw = ""
+    @AppStorage(LocalNotifier.appAddedKey) private var notifyAppAdded = true
+    @AppStorage(LocalNotifier.appUpdatedKey) private var notifyAppUpdated = true
+    @AppStorage(LocalNotifier.newsKey) private var notifyNews = true
+
+    /// Whether iOS itself currently allows notifications for the app.
+    @State private var systemAllowed = true
 
     private var isRTL: Bool { AppLanguage.usesArabicScript(languageCode) }
-    private var favoritesCount: Int { Favorites.ids(favoritesRaw).count }
+    private var isActive: Bool { notifications && systemAllowed }
 
     private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
         AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
@@ -814,124 +822,179 @@ struct NotificationsSettingsView: View {
     var body: some View {
         ForgeScreen(title: tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان")) {
             VStack(spacing: 0) {
-                masterRow
-                    .flatRowSurface(radius: 28)
-                    .padding(.horizontal, T.pad)
-
-                if notifications {
-                    sectionLabel(tr("Customize", "تخصيص", "ڕێکخستن"),
-                                 size: 22, color: T.ink2)
-                    VStack(spacing: 0) {
-                        optionRow(tr("Favorites Only", "المفضلة فقط", "تەنها دڵخوازەکان"), value: "favorites")
-                        Rectangle().fill(T.rule).frame(height: AppStroke.hairline).padding(.horizontal, 18)
-                        optionRow(tr("All App Notifications", "كل إشعارات التطبيقات", "هەموو ئاگادارکردنەوەکان"), value: "all")
+                sectionLabel(tr("System Permission", "إذن النظام", "ڕێگەپێدانی سیستەم"))
+                VStack(spacing: 0) {
+                    statusRow
+                    divider
+                    switchRow(
+                        symbol: "bell.fill",
+                        color: .blue,
+                        title: tr("Enable Notifications", "تفعيل الإشعارات", "چالاککردنی ئاگادارکردنەوەکان"),
+                        isOn: $notifications
+                    )
+                    .onChange(of: notifications) { enabled in
+                        if enabled {
+                            LocalNotifier.requestPermission { refreshSystemStatus() }
+                        }
                     }
-                    .flatRowSurface(radius: 28)
-                    .padding(.horizontal, T.pad)
-
-                    footnote(scope == "favorites"
-                        ? tr("You'll only receive notifications for new or updated apps in your Favorites. Other apps won't send notifications.",
-                             "ستستلم إشعارات التطبيقات الجديدة أو المحدّثة التي في المفضلة فقط. باقي التطبيقات لن ترسل لك إشعارات.")
-                        : tr("You'll receive notifications for all new and updated apps.",
-                             "ستستلم إشعارات كل التطبيقات الجديدة والمحدّثة."))
-
-                    if scope == "favorites" {
-                        sectionLabel(tr("Favorites", "المفضلة", "دڵخوازەکان"),
-                                     size: 28, color: T.ink)
-                        Text(favoritesText)
-                            .font(T.sans(20, .medium))
-                            .foregroundColor(T.ink2)
-                            .multilineTextAlignment(isRTL ? .trailing : .leading)
-                            .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
-                            .environment(\.layoutDirection, .leftToRight)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 16)
-                            .flatRowSurface(radius: 28)
-                            .padding(.horizontal, T.pad)
-                    }
-                } else {
-                    footnote(tr("You won't receive any notifications about new apps or updates.",
-                                "لن تستلم أي إشعارات عن تطبيقات جديدة أو تحديثات."))
                 }
+                .flatRowSurface(radius: 28)
+                .padding(.horizontal, T.pad)
+
+                sectionLabel(tr("Notification Types", "أنواع الإشعارات", "جۆرەکانی ئاگادارکردنەوە"))
+                VStack(spacing: 0) {
+                    switchRow(
+                        symbol: "square.and.arrow.down.fill",
+                        color: .blue,
+                        title: tr("Notify when an app is added", "اشعار عند اضافة تطبيق", "ئاگادارکردنەوە کاتێک بەرنامە زیاد دەکرێت"),
+                        isOn: $notifyAppAdded,
+                        dimmed: !isActive
+                    )
+                    divider
+                    switchRow(
+                        symbol: "arrow.triangle.2.circlepath.circle.fill",
+                        color: .green,
+                        title: tr("Notify when an app is updated", "اشعار عند تحديث تطبيق", "ئاگادارکردنەوە کاتێک بەرنامە نوێ دەکرێتەوە"),
+                        isOn: $notifyAppUpdated,
+                        dimmed: !isActive
+                    )
+                    divider
+                    switchRow(
+                        symbol: "newspaper.fill",
+                        color: Color(red: 0.91, green: 0.25, blue: 0.96),
+                        title: tr("Notify when news is added", "اشعار عند اضافة خبر جديد", "ئاگادارکردنەوە کاتێک هەواڵ زیاد دەکرێت"),
+                        isOn: $notifyNews,
+                        dimmed: !isActive
+                    )
+                }
+                .flatRowSurface(radius: 28)
+                .padding(.horizontal, T.pad)
+
+                footnote(tr("You can customize which notifications you receive from Ksign.",
+                            "يمكنك تخصيص أنواع الإشعارات التي تريد استقبالها من Ksign.",
+                            "دەتوانیت جۆرەکانی ئاگادارکردنەوە کە دەتەوێت لە Ksign وەربگریت ڕێکبخەیت."))
             }
+        }
+        .onAppear { refreshSystemStatus() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { refreshSystemStatus() }
         }
     }
 
-    private var favoritesText: String {
-        if favoritesCount == 0 {
-            return tr("You have no apps in Favorites. Add apps to Favorites to get their notifications.",
-                      "ليس لديك أي تطبيق في المفضلة. أضف تطبيقات إلى المفضلة لتصلك إشعاراتها.")
-        }
-        return tr("You have \(favoritesCount) app(s) in Favorites. Notifications will be sent for these apps only.",
-                  "لديك \(favoritesCount) تطبيق في المفضلة. ستُرسل الإشعارات لهذه التطبيقات فقط.")
+    private func refreshSystemStatus() {
+        LocalNotifier.fetchSystemAllowed { systemAllowed = $0 }
     }
 
-    private var masterRow: some View {
-        let icon = Image(systemName: "app.badge")
-            .font(.system(size: 24, weight: .regular))
-            .foregroundColor(T.accent2)
-            .frame(width: 30)
-        let label = Text(tr("App Notifications", "إشعارات التطبيقات", "ئاگادارکردنەوەی بەرنامەکان"))
-            .font(T.sans(18, .medium))
-            .foregroundColor(T.ink)
-        let toggle = Toggle("", isOn: $notifications)
-            .labelsHidden()
-            .tint(.green)
-            .onChange(of: notifications) { enabled in
-                if enabled { LocalNotifier.requestPermission() }
-            }
-        return HStack(spacing: 12) {
-            if isRTL {
-                toggle
-                Spacer()
-                label
-                icon
-            } else {
-                icon
-                label
-                Spacer()
-                toggle
-            }
-        }
-        .environment(\.layoutDirection, .leftToRight)
-        .padding(.horizontal, 18)
-        .frame(height: 50)
-    }
+    // MARK: Pieces
 
-    private func optionRow(_ title: String, value: String) -> some View {
-        let label = Text(title)
-            .font(T.sans(18, .medium))
-            .foregroundColor(T.ink)
-        let tick = Image(systemName: "checkmark")
-            .font(.system(size: 20, weight: .semibold))
-            .foregroundColor(T.accent2)
-            .opacity(scope == value ? 1 : 0)
+    private var statusRow: some View {
+        let title: String
+        let subtitle: String
+        if isActive {
+            title = tr("Notifications Enabled", "الإشعارات مفعلة", "ئاگادارکردنەوەکان چالاکن")
+            subtitle = tr("You'll receive Ksign notifications instantly.",
+                          "ستستقبل إشعارات Ksign فورياً",
+                          "ئاگادارکردنەوەکانی Ksign دەستبەجێ وەردەگریت.")
+        } else if notifications && !systemAllowed {
+            title = tr("Notifications Disabled", "الإشعارات معطلة", "ئاگادارکردنەوەکان ڕاگیراون")
+            subtitle = tr("Allow notifications for Ksign in iOS Settings.",
+                          "اسمح بالإشعارات لتطبيق Ksign من إعدادات النظام",
+                          "ڕێگە بە ئاگادارکردنەوەکانی Ksign بدە لە ڕێکخستنەکانی سیستەم.")
+        } else {
+            title = tr("Notifications Disabled", "الإشعارات معطلة", "ئاگادارکردنەوەکان ڕاگیراون")
+            subtitle = tr("Turn on notifications to get the latest apps.",
+                          "قم بتفعيل الإشعارات لتصلك أحدث التطبيقات",
+                          "ئاگادارکردنەوەکان چالاک بکە بۆ وەرگرتنی نوێترین بەرنامەکان.")
+        }
+        let tile = iconTile(symbol: isActive ? "bell.badge.fill" : "bell.slash.fill",
+                            color: isActive ? .green : .gray)
+        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 4) {
+            Text(title)
+                .font(T.sans(21, .bold))
+                .foregroundColor(T.ink)
+            Text(subtitle)
+                .font(T.sans(15, .medium))
+                .foregroundColor(T.ink3)
+                .multilineTextAlignment(isRTL ? .trailing : .leading)
+        }
         return Button {
-            withAnimation(.easeInOut(duration: 0.2)) { scope = value }
+            // Only when iOS itself blocks notifications is there something to open.
+            if notifications && !systemAllowed,
+               let url = URL(string: UIApplication.openSettingsURLString) {
+                openURL(url)
+            }
         } label: {
-            HStack {
+            HStack(spacing: 14) {
                 if isRTL {
-                    tick
-                    Spacer()
-                    label
+                    Spacer(minLength: 0)
+                    texts
+                    tile
                 } else {
-                    label
-                    Spacer()
-                    tick
+                    tile
+                    texts
+                    Spacer(minLength: 0)
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
-            .padding(.horizontal, 18)
-            .frame(height: 49)
+            .padding(.horizontal, 14)
+            .frame(height: 76)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func sectionLabel(_ text: String, size: CGFloat, color: Color) -> some View {
-        Text(text)
-            .font(T.sans(size, .bold))
+    private func switchRow(symbol: String, color: Color, title: String,
+                           isOn: Binding<Bool>, dimmed: Bool = false) -> some View {
+        let label = Text(title)
+            .font(T.sans(20, .bold))
+            .foregroundColor(T.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        let toggle = Toggle("", isOn: isOn)
+            .labelsHidden()
+            .tint(.green)
+        return HStack(spacing: 14) {
+            if isRTL {
+                toggle
+                Spacer(minLength: 8)
+                label
+                iconTile(symbol: symbol, color: color)
+            } else {
+                iconTile(symbol: symbol, color: color)
+                label
+                Spacer(minLength: 8)
+                toggle
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 14)
+        .frame(height: 64)
+        .opacity(dimmed ? 0.45 : 1)
+        .disabled(dimmed)
+    }
+
+    private func iconTile(symbol: String, color: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 20, weight: .bold))
             .foregroundColor(color)
+            .frame(width: 40, height: 40)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(color.opacity(0.18))
+            )
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(T.rule)
+            .frame(height: AppStroke.hairline)
+            .padding(.horizontal, 14)
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(T.sans(22, .bold))
+            .foregroundColor(T.ink2)
             .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
             .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, T.pad + 6)
@@ -947,7 +1010,7 @@ struct NotificationsSettingsView: View {
             .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
             .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, T.pad + 6)
-            .padding(.top, 10)
+            .padding(.top, 12)
     }
 }
 
