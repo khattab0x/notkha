@@ -104,7 +104,7 @@ struct SettingsView: View {
 
     @State private var statusMessage: String?
 
-    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    @AppStorage("app.accentHex") private var accentHex = "3B8BF5"
     /// Row icons follow the color chosen in Appearance → "لون المظهر".
     private var rowBlue: Color { Color(hex: accentHex) }
 
@@ -545,7 +545,7 @@ struct AppearanceSettingsView: View {
     @Environment(\.forgeTheme) private var T
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @AppStorage("app.appearance") private var appearance = "dark"
-    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    @AppStorage("app.accentHex") private var accentHex = "3B8BF5"
     /// "standard" or "largeDescription" - how an app row looks in the source lists.
     @AppStorage("app.sourceRowStyle") private var sourceRowStyle = "standard"
 
@@ -565,38 +565,18 @@ struct AppearanceSettingsView: View {
         AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
     }
 
-    private var accentBinding: Binding<Color> {
-        Binding(
-            get: { Color(hex: accentHex) },
-            set: { accentHex = $0.hexString }
-        )
-    }
-
     var body: some View {
         ForgeScreen(title: tr("Appearance", "المظهر", "ڕووکار")) {
             VStack(spacing: 0) {
-                segmentedControl
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 13)
-                    .flatRowSurface(radius: 28)
-                    .padding(.horizontal, T.pad)
-
-                sectionTitle(tr("Sources", "المصادر", "سەرچاوەکان"), topPadding: 22)
+                sectionTitle(tr("Sources", "المصادر", "سەرچاوەکان"), topPadding: 0)
 
                 sourcesCard
                     .flatRowSurface(radius: 28)
                     .padding(.horizontal, T.pad)
 
-                Text(tr("Appearance", "المظهر", "ڕووکار"))
-                    .font(T.sans(28, .bold))
-                    .foregroundColor(T.ink)
-                    .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
-                    .environment(\.layoutDirection, .leftToRight)
-                    .padding(.horizontal, T.pad + 6)
-                    .padding(.top, 26)
-                    .padding(.bottom, 10)
+                sectionTitle(tr("App Color", "لون التطبيق", "ڕەنگی بەرنامە"), topPadding: 26)
 
-                colorRow
+                colorCard
                     .flatRowSurface(radius: 28)
                     .padding(.horizontal, T.pad)
             }
@@ -725,73 +705,127 @@ struct AppearanceSettingsView: View {
         .buttonStyle(.plain)
     }
 
-    // Default / Light / Dark — one rounded track with a sliding pill.
-    private var segmentedControl: some View {
-        // Physical left→right order. Arabic/Kurdish read right-to-left, so
-        // the first option ("Default") sits on the right.
-        let ordered = isRTL ? Array(Self.options.reversed()) : Self.options
-        let selected = ordered.firstIndex(of: appearance) ?? 0
-        let trackHeight: CGFloat = 30
-        let track = T.isDark ? Color(white: 0.20) : Color(white: 0.935)
-        let pill = T.isDark ? Color(white: 0.43) : Color.white
+    // MARK: App color (tap a color to apply it - no color picker)
 
-        return GeometryReader { geo in
-            let w = geo.size.width / CGFloat(ordered.count)
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(pill)
-                    .frame(width: w - 6, height: trackHeight - 6)
-                    .offset(x: CGFloat(selected) * w + 3)
-                HStack(spacing: 0) {
-                    ForEach(ordered, id: \.self) { option in
-                        Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                appearance = option
-                            }
-                        } label: {
-                            Text(Self.title(for: option, languageCode: languageCode))
-                                .font(T.sans(15, .medium))
-                                .foregroundColor(T.isDark ? .white : .black)
-                                .frame(width: w, height: trackHeight)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+    private struct AccentOption: Identifiable {
+        let hex: String
+        let en: String
+        let ar: String
+        let ku: String
+        var id: String { hex }
+    }
+
+    /// The only selectable colors. The first one is the app default.
+    private static let accentOptions: [AccentOption] = [
+        AccentOption(hex: "3B8BF5", en: "Blue (Default)", ar: "أزرق (الافتراضي)", ku: "شین (بنەڕەت)"),
+        AccentOption(hex: "5E8DF0", en: "Sky Blue", ar: "أزرق سماوي", ku: "شینی ئاسمانی"),
+        AccentOption(hex: "F08A91", en: "Cherry", ar: "كرزي", ku: "گیلاسی"),
+        AccentOption(hex: "EB4F4A", en: "Red", ar: "أحمر", ku: "سور"),
+        AccentOption(hex: "F29A45", en: "Orange", ar: "برتقالي", ku: "پرتەقاڵی"),
+        AccentOption(hex: "F7D54A", en: "Yellow", ar: "أصفر", ku: "زەرد"),
+        AccentOption(hex: "5FCB63", en: "Green", ar: "أخضر", ku: "سەوز"),
+        AccentOption(hex: "C943EA", en: "Purple", ar: "بنفسجي", ku: "مۆر"),
+        AccentOption(hex: "E94560", en: "Pink", ar: "وردي", ku: "پەمەیی"),
+        AccentOption(hex: "6B77F5", en: "Indigo", ar: "نيلي", ku: "نیلی"),
+        AccentOption(hex: "4EC5B8", en: "Mint", ar: "نعناعي", ku: "نعناعی"),
+        AccentOption(hex: "56A9E0", en: "Light Blue", ar: "سماوي", ku: "ئاسمانی"),
+        AccentOption(hex: "4FD1D9", en: "Teal", ar: "تيل", ku: "تیل")
+    ]
+
+    private var colorCard: some View {
+        let sideInset: CGFloat = 18
+        // Hairline between color rows stops before the color dot (18pt dot + gap).
+        let dotInset: CGFloat = sideInset + 18 + 6
+        // Hairline under the preview stops before the big circle.
+        let circleInset: CGFloat = 77
+        let previewDivider = Rectangle()
+            .fill(T.rule)
+            .frame(height: AppStroke.hairline)
+            .padding(.leading, isRTL ? sideInset : circleInset)
+            .padding(.trailing, isRTL ? circleInset : sideInset)
+        let rowDivider = Rectangle()
+            .fill(T.rule)
+            .frame(height: AppStroke.hairline)
+            .padding(.leading, isRTL ? sideInset : dotInset)
+            .padding(.trailing, isRTL ? dotInset : sideInset)
+
+        return VStack(spacing: 0) {
+            colorPreviewRow
+            previewDivider
+            ForEach(Array(Self.accentOptions.enumerated()), id: \.element.id) { index, option in
+                colorOptionRow(option)
+                if index < Self.accentOptions.count - 1 { rowDivider }
             }
-            .background(track, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
-        .frame(height: trackHeight)
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    // "لون المظهر" — system color picker; the chosen color drives the
-    // buttons / tab bar / checkmarks accent across the app.
-    private var colorRow: some View {
-        let label = Text(tr("Accent Color", "لون المظهر", "ڕەنگی ڕووکار"))
-            .font(T.sans(18, .medium))
-            .foregroundColor(T.ink)
-        let picker = ColorPicker(
-            tr("Accent Color", "لون المظهر", "ڕەنگی ڕووکار"),
-            selection: accentBinding,
-            supportsOpacity: false
-        )
-        .labelsHidden()
-
-        return HStack {
+    private var colorPreviewRow: some View {
+        let circle = Circle()
+            .fill(Color(hex: accentHex))
+            .frame(width: 51, height: 51)
+        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 3) {
+            Text(tr("App Color", "لون التطبيق", "ڕەنگی بەرنامە"))
+                .font(T.sans(20, .bold))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
+            Text(tr("This is the current main color",
+                    "هذا هو اللون الأساسي الحالي",
+                    "ئەمە ڕەنگی سەرەکی ئێستایە"))
+                .font(T.sans(16, .medium))
+                .foregroundColor(T.ink3)
+                .lineLimit(1)
+        }
+        return HStack(spacing: 9) {
             if isRTL {
-                picker
-                Spacer()
-                label
+                Spacer(minLength: 0)
+                texts
+                circle
             } else {
-                label
-                Spacer()
-                picker
+                circle
+                texts
+                Spacer(minLength: 0)
             }
         }
-        .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 18)
-        .frame(height: 52)
+        .padding(.vertical, 13)
+    }
+
+    private func colorOptionRow(_ option: AccentOption) -> some View {
+        let selected = accentHex.caseInsensitiveCompare(option.hex) == .orderedSame
+        let dot = Circle()
+            .fill(Color(hex: option.hex))
+            .frame(width: 18, height: 18)
+        let label = Text(tr(option.en, option.ar, option.ku))
+            .font(T.sans(18, .medium))
+            .foregroundColor(T.ink)
+            .lineLimit(1)
+        let tick = Image(systemName: "checkmark")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundColor(Color(hex: accentHex))
+            .opacity(selected ? 1 : 0)
+        return Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            withAnimation(.easeInOut(duration: 0.2)) { accentHex = option.hex }
+        } label: {
+            HStack(spacing: 8) {
+                if isRTL {
+                    tick
+                    Spacer(minLength: 8)
+                    label
+                    dot
+                } else {
+                    dot
+                    label
+                    Spacer(minLength: 8)
+                    tick
+                }
+            }
+            .padding(.horizontal, 18)
+            .frame(height: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
