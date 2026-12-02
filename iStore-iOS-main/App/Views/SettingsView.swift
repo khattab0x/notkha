@@ -546,6 +546,8 @@ struct AppearanceSettingsView: View {
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @AppStorage("app.appearance") private var appearance = "dark"
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    /// "standard" or "largeDescription" - how an app row looks in the source lists.
+    @AppStorage("app.sourceRowStyle") private var sourceRowStyle = "standard"
 
     static let options = ["system", "light", "dark"]
 
@@ -579,6 +581,12 @@ struct AppearanceSettingsView: View {
                     .flatRowSurface(radius: 28)
                     .padding(.horizontal, T.pad)
 
+                sectionTitle(tr("Sources", "المصادر", "سەرچاوەکان"), topPadding: 22)
+
+                sourcesCard
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, T.pad)
+
                 Text(tr("Appearance", "المظهر", "ڕووکار"))
                     .font(T.sans(28, .bold))
                     .foregroundColor(T.ink)
@@ -593,6 +601,128 @@ struct AppearanceSettingsView: View {
                     .padding(.horizontal, T.pad)
             }
         }
+    }
+
+    // MARK: Sources preview card (Standard / Large description)
+
+    private var appVersionText: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0"
+    }
+
+    private var previewTagline: String {
+        tr("Great app", "تطبيق رائع", "بەرنامەیەکی نایاب")
+    }
+
+    private func sectionTitle(_ text: String, topPadding: CGFloat) -> some View {
+        Text(text)
+            .font(T.sans(28, .bold))
+            .foregroundColor(T.ink)
+            .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, T.pad + 6)
+            .padding(.top, topPadding)
+            .padding(.bottom, 10)
+    }
+
+    /// Live preview of an app row (Ksign icon + name + "version - tagline"),
+    /// followed by the two style options.
+    private var sourcesCard: some View {
+        let large = sourceRowStyle == "largeDescription"
+        // Standard: the hairline stops before the icon. Large: full width.
+        let iconInset: CGFloat = 77
+        let sideInset: CGFloat = 18
+        let firstDivider = Rectangle()
+            .fill(T.rule)
+            .frame(height: AppStroke.hairline)
+            .padding(.leading, isRTL ? sideInset : (large ? sideInset : iconInset))
+            .padding(.trailing, isRTL ? (large ? sideInset : iconInset) : sideInset)
+        let divider = Rectangle()
+            .fill(T.rule)
+            .frame(height: AppStroke.hairline)
+            .padding(.horizontal, sideInset)
+
+        return VStack(spacing: 0) {
+            previewRow(large: large)
+            firstDivider
+            styleOption(tr("Standard", "قياسي", "ستاندارد"), value: "standard")
+            divider
+            styleOption(tr("Large Description", "وصف كبير", "وەسفی گەورە"), value: "largeDescription")
+        }
+        .animation(.easeInOut(duration: 0.2), value: sourceRowStyle)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func previewRow(large: Bool) -> some View {
+        let icon = Image("KsignLogo")
+            .resizable()
+            .scaledToFill()
+            .frame(width: 50, height: 50)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 3) {
+            Text(verbatim: "Ksign")
+                .font(T.sans(20, .bold))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
+            Text(verbatim: "\(appVersionText) \u{2022} \(previewTagline)")
+                .font(T.sans(16, .medium))
+                .foregroundColor(T.ink3)
+                .lineLimit(1)
+                .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+        }
+
+        return VStack(spacing: 7) {
+            HStack(spacing: 9) {
+                if isRTL {
+                    Spacer(minLength: 0)
+                    texts
+                    icon
+                } else {
+                    icon
+                    texts
+                    Spacer(minLength: 0)
+                }
+            }
+            if large {
+                Text(previewTagline)
+                    .font(T.sans(18, .medium))
+                    .foregroundColor(T.ink3)
+                    .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+                    .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+    }
+
+    private func styleOption(_ title: String, value: String) -> some View {
+        let label = Text(title)
+            .font(T.sans(18, .medium))
+            .foregroundColor(T.ink)
+        let tick = Image(systemName: "checkmark")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundColor(T.accent2)
+            .opacity(sourceRowStyle == value ? 1 : 0)
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) { sourceRowStyle = value }
+        } label: {
+            HStack {
+                if isRTL {
+                    tick
+                    Spacer()
+                    label
+                } else {
+                    label
+                    Spacer()
+                    tick
+                }
+            }
+            .padding(.horizontal, 18)
+            .frame(height: 49)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // Default / Light / Dark — one rounded track with a sliding pill.
