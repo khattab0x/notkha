@@ -225,7 +225,7 @@ final class RepositoryStore: ObservableObject {
 
     private let indexURL: URL
     private let cacheURL: URL
-    private let downloadsDir: URL
+    let downloadsDir: URL
     private var installWatchdogTask: Task<Void, Never>?
 
     private struct Index: Codable { var repositories: [Repository] = [] }
