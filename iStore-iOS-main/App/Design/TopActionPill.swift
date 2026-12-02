@@ -126,12 +126,15 @@ extension View {
 }
 
 
-// MARK: - Glass pill (Settings / Library / "+")
+// MARK: - Glass pill (every capsule / circle button)
 
-/// Real iOS 26 Liquid Glass for the Settings / Library pill and the "+"
-/// button. The project-wide flag in GlassEffects.swift stays off; this local
-/// flag only controls these controls. Set to false for the gray fallback
-/// (also used automatically below iOS 26 and with Reduce Transparency).
+/// Real, colorless iOS 26 Liquid Glass for every capsule and circle button
+/// (bell, download, filter, Settings / Library pill, "+", back, Edit ...).
+///
+/// It uses `.clear` glass: no dark tint and no manual fill, so the button is
+/// truly transparent and only shows the system refraction + edge light.
+/// Below iOS 26 (or with Reduce Transparency) a light frosted material with a
+/// thin rim is used instead - never a solid dark-gray fill.
 private let pillNativeGlassEnabled = true
 
 private struct LiquidGlassPillModifier<S: InsettableShape>: ViewModifier {
@@ -142,26 +145,31 @@ private struct LiquidGlassPillModifier<S: InsettableShape>: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if pillNativeGlassEnabled, #available(iOS 26.0, *), !reduceTransparency {
-            content.glassEffect(.regular.interactive(), in: shape)
+            content.glassEffect(.clear.interactive(), in: shape)
         } else {
             fallback(content)
         }
     }
 
-    /// Dark-gray fill with a faint top-to-bottom gradient and a thin light
-    /// rim, matching the reference (about #373737 in dark mode).
+    /// Transparent frosted glass: thin material + a soft top sheen + a thin
+    /// bright rim. No opaque gray/black fill.
     private func fallback(_ content: Content) -> some View {
         let dark = T.isDark
         return content
             .background {
                 shape
-                    .fill(
-                        LinearGradient(
-                            colors: dark
-                                ? [Color(white: 0.26), Color(white: 0.205)]
-                                : [Color(white: 0.94), Color(white: 0.88)],
-                            startPoint: .top,
-                            endPoint: .bottom
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        shape.fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .white.opacity(dark ? 0.14 : 0.30), location: 0.0),
+                                    .init(color: .white.opacity(dark ? 0.03 : 0.08), location: 0.55),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
                     )
                     .allowsHitTesting(false)
@@ -171,18 +179,18 @@ private struct LiquidGlassPillModifier<S: InsettableShape>: ViewModifier {
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                .white.opacity(dark ? 0.28 : 0.70),
-                                .white.opacity(dark ? 0.05 : 0.15),
-                                .white.opacity(dark ? 0.10 : 0.30)
+                                .white.opacity(dark ? 0.38 : 0.70),
+                                .white.opacity(dark ? 0.06 : 0.15),
+                                .white.opacity(dark ? 0.18 : 0.32)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
                         ),
-                        lineWidth: 1
+                        lineWidth: 0.8
                     )
                     .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(dark ? 0.25 : 0.10), radius: 6, y: 2)
+            .shadow(color: .black.opacity(dark ? 0.18 : 0.08), radius: 6, y: 2)
     }
 }
 
