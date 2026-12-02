@@ -61,7 +61,8 @@ struct ContentView: View {
     @State private var isEditing = false
     /// Keys of rows ticked in Edit mode: "imp:<path>" or "sig:<uuid>".
     @State private var selectedKeys: Set<String> = []
-    @State private var showURLScreen = false
+    @State private var showURLScreen = false   // drives the "Import from URL" alert
+    @State private var showDownloadsPicker = false
     @State private var activeRecord: SigningRecord?
     @State private var shareRecord: SigningRecord?
     @FocusState private var searchFocused: Bool
@@ -158,7 +159,6 @@ struct ContentView: View {
                         downloadBanner
                     }
                     topButtonsRow
-                    libraryTitle
                     librarySearchBar
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
@@ -171,11 +171,24 @@ struct ContentView: View {
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showURLScreen) {
-                ImportURLScreen(urlText: $importURLText) {
-                    importFromURL()
+            .alert(localized("Import from URL", "استيراد من رابط"), isPresented: $showURLScreen) {
+                TextField("URL", text: $importURLText)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button(localized("Cancel", "إلغاء"), role: .cancel) {
+                    importURLText = ""
                 }
-                .toolbar(.hidden, for: .navigationBar)
+                Button(localized("OK", "موافق")) {
+                    let raw = importURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let url = URL(string: raw), url.host != nil,
+                       ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                        importFromURL()
+                        importURLText = ""
+                    } else {
+                        TopBannerCenter.shared.show(localized("Enter a valid URL.", "أدخل رابطًا صحيحًا."))
+                    }
+                }
             }
         }
     }
@@ -194,6 +207,22 @@ struct ContentView: View {
                     stageIPA(url)
                 } onCancel: {
                     showIPAImporter = false
+                }
+                .ignoresSafeArea()
+            }
+            .sheet(isPresented: $showDownloadsPicker) {
+                ForgeDocumentPicker(contentTypes: [.item],
+                                    initialDirectory: repoStore.downloadsDir) { urls in
+                    showDownloadsPicker = false
+                    guard let url = urls.first else { return }
+                    let ext = url.pathExtension.lowercased()
+                    guard ext == "ipa" || ext == "zip" else {
+                        TopBannerCenter.shared.show(localized("Choose an IPA file.", "اختر ملف IPA."))
+                        return
+                    }
+                    stageIPA(url)
+                } onCancel: {
+                    showDownloadsPicker = false
                 }
                 .ignoresSafeArea()
             }
@@ -286,7 +315,12 @@ struct ContentView: View {
         Button {
             showURLScreen = true
         } label: {
-            Label(localized("Import from URL", "استيراد من رابط"), systemImage: "globe")
+            Label(localized("IPA Link", "رابط IPA"), systemImage: "link")
+        }
+        Button {
+            showDownloadsPicker = true
+        } label: {
+            Label(localized("Downloads", "التنزيلات"), systemImage: "icloud.and.arrow.down")
         }
     }
 
@@ -356,7 +390,7 @@ struct ContentView: View {
             router.isPresented = false
         })
 
-        return HStack(spacing: 12) {
+        let row = HStack(spacing: 12) {
             if isArabic {
                 leading
                 Spacer(minLength: 8)
@@ -369,21 +403,21 @@ struct ContentView: View {
                 leading
             }
         }
+
+        // "التوقيع" sits in the exact middle of the bar, like the reference.
+        return ZStack {
+            row
+            Text(localized("Signing", "التوقيع"))
+                .font(T.sans(isArabic ? 21 : 20, .bold))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
+                .allowsHitTesting(false)
+        }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
         .padding(.top, 0)
+        .padding(.bottom, 10)
         .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private var libraryTitle: some View {
-        Text(localized("Signing", "التوقيع"))
-            .font(T.sans(40, .bold))
-            .foregroundColor(T.ink)
-            .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-            .environment(\.layoutDirection, .leftToRight)
     }
 
     private var librarySearchBar: some View {
@@ -540,9 +574,7 @@ struct ContentView: View {
                 Text(localized("Import", "استيراد"))
                     .font(T.sans(isArabic ? 17 : 15, .bold))
                     .foregroundColor(libraryRed)
-                    .padding(.horizontal, 12)
-                    .frame(minWidth: 64)
-                    .frame(height: 29)
+                    .frame(width: 76, height: 29)
                     .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.90)))
                     .contentShape(Capsule())
             }
