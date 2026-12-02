@@ -180,6 +180,21 @@ struct SettingsView: View {
                         "إدارة شهادات التوقيع وملفات الحماية وتحديثات التطبيقات."
                     ))
 
+                    // Social
+                    sectionTitle(tr("Follow Us", "تابعنا", "شوێنمان بکەوە"))
+                    VStack(spacing: 0) {
+                        socialRow(symbol: "play.rectangle.fill", title: tr("YouTube", "يوتيوب", "یوتیوب"), url: ksignYouTubeURL)
+                        rowDivider
+                        socialRow(symbol: "camera", title: tr("Instagram", "انستغرام", "ئینستاگرام"), url: ksignInstagramURL)
+                        rowDivider
+                        socialRow(symbol: "music.note", title: tr("TikTok", "تيك توك", "تیکتۆک"), url: ksignTikTokURL)
+                        rowDivider
+                        socialRow(symbol: "paperplane.fill", title: tr("Telegram", "تيليجرام", "تێلێگرام"), url: ksignTelegramURL)
+                    }
+                    .buttonStyle(FlatRowButtonStyle())
+                    .flatRowSurface(radius: 28)
+                    .padding(.horizontal, 20)
+
                     // Reset
                     NavigationLink {
                         ResetSettingsView().toolbar(.hidden, for: .navigationBar)
@@ -218,8 +233,18 @@ struct SettingsView: View {
 
     // MARK: Ksign social footer
 
-    private let ksignInstagramURL = "https://www.instagram.com/k304?knvt=Z2tidGxmbnVpdDFm&utm_source=qr"
+    private let ksignInstagramURL = "https://www.instagram.com/k304?bqrl=Z2tidGxmbnVpdDFm&utm_source=qr"
     private let ksignTelegramURL = "https://t.me/ksign3"
+    private let ksignYouTubeURL = "https://youtube.com/@lxe1k?si=BgoVbkumJVh9R_lh"
+    private let ksignTikTokURL = "https://www.tiktok.com/@notkhattab"
+
+    private func socialRow(symbol: String, title: String, url: String) -> some View {
+        Button {
+            openKsignLink(url)
+        } label: {
+            menuRow(symbol: symbol, title: title)
+        }
+    }
 
     private var ksignSocialFooter: some View {
         VStack(spacing: 11) {
