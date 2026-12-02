@@ -343,8 +343,14 @@ final class RepositoryStore: ObservableObject {
             let source = try await Task.detached(priority: .utility) {
                 try JSONDecoder().decode(RepoSource.self, from: data)
             }.value
+            let previousApps = catalog[repo.id]?.apps
             catalog[repo.id] = source
             saveCatalogCache()
+            // Only compare against a catalog we already had, so the very
+            // first load of a source never floods the user with "new app" alerts.
+            if let previousApps {
+                announceChanges(old: previousApps, new: source.apps)
+            }
             // Adopt the source's own display name once we know it.
             if let name = source.name, !name.isEmpty,
                let i = repositories.firstIndex(where: { $0.id == repo.id }),
@@ -354,6 +360,60 @@ final class RepositoryStore: ObservableObject {
             }
         } catch {
             fetchError[repo.id] = error.localizedDescription
+        }
+    }
+
+    /// Posts "app added" / "app updated" notifications (each one respects its
+    /// own switch in Settings → Notifications).
+    private func announceChanges(old: [RepoApp], new: [RepoApp]) {
+        let oldByKey = Dictionary(old.map { ($0.favoriteKey, $0) }, uniquingKeysWith: { first, _ in first })
+        var added: [RepoApp] = []
+        var updated: [RepoApp] = []
+        for app in new {
+            guard let before = oldByKey[app.favoriteKey] else {
+                added.append(app)
+                continue
+            }
+            if let version = app.version, !version.isEmpty, version != before.version {
+                updated.append(app)
+            }
+        }
+        let english = UserDefaults.standard.string(forKey: "app.language") == "en"
+
+        if added.count > 3 {
+            LocalNotifier.postIfEnabled(
+                title: "Ksign",
+                body: english ? "\(added.count) new apps were added." : "تمت إضافة \(added.count) تطبيقات جديدة.",
+                kind: .appAdded
+            )
+        } else {
+            for app in added {
+                LocalNotifier.postIfEnabled(
+                    title: app.name,
+                    body: english ? "New app added." : "تمت إضافة تطبيق جديد.",
+                    app: app,
+                    kind: .appAdded
+                )
+            }
+        }
+
+        if updated.count > 3 {
+            LocalNotifier.postIfEnabled(
+                title: "Ksign",
+                body: english ? "\(updated.count) apps were updated." : "تم تحديث \(updated.count) تطبيقات.",
+                kind: .appUpdated
+            )
+        } else {
+            for app in updated {
+                LocalNotifier.postIfEnabled(
+                    title: app.name,
+                    body: english
+                        ? "Updated to version \(app.version ?? "")."
+                        : "تم التحديث إلى الإصدار \(app.version ?? "").",
+                    app: app,
+                    kind: .appUpdated
+                )
+            }
         }
     }
 
