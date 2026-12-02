@@ -6,6 +6,11 @@ import SwiftUI
 // keeps the same silhouettes without blocking the main touch/render pipeline.
 private let nativeLiquidGlassEnabled = false
 
+// Capsule / circle controls (navigation + primary action buttons) use real
+// clear Liquid Glass independently of the project-wide flag above, exactly
+// like `fLiquidGlassPill` in TopActionPill.swift.
+private let controlNativeGlassEnabled = true
+
 enum GlassRole: Sendable {
     case hero
     case card
@@ -179,9 +184,9 @@ private struct PrimaryActionGlassModifier<S: InsettableShape>: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if nativeLiquidGlassEnabled, #available(iOS 26.0, *), !reduceTransparency {
+        if controlNativeGlassEnabled, #available(iOS 26.0, *), !reduceTransparency {
             content
-                .glassEffect(.regular.interactive(), in: shape)
+                .glassEffect(.clear.interactive(), in: shape)
         } else {
             content
                 .background(.ultraThinMaterial, in: shape)
@@ -198,7 +203,7 @@ private struct NavigationGlassModifier<S: InsettableShape>: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if nativeLiquidGlassEnabled, #available(iOS 26.0, *), !reduceTransparency {
+        if controlNativeGlassEnabled, #available(iOS 26.0, *), !reduceTransparency {
             // The control now lives outside ToolbarItem, so the native clear
             // glass can render its real interactive reflection without the
             // toolbar container adding a second white capsule around it.
