@@ -551,14 +551,7 @@ struct ContentView: View {
 
     private var emptyLibraryState: some View {
         VStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(white: 0.56))
-                .frame(width: 36, height: 36)
-                .overlay {
-                    Image(systemName: "questionmark")
-                        .font(.system(size: 20, weight: .heavy))
-                        .foregroundColor(.black)
-                }
+            AnimatedEmptyBox()
                 .padding(.bottom, 8)
             Text(localized("No Apps", "لا توجد تطبيقات"))
                 .font(T.sans(22, .bold))
