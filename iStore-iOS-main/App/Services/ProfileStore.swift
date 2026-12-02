@@ -11,8 +11,16 @@ struct ProfileRecord: Codable, Identifiable, Equatable {
     let provisionsAllDevices: Bool?
     let getTaskAllow: Bool?
     let addedAt: Date
+    /// Name chosen by the user through "Rename" (nil = use the profile's own name).
+    var customName: String? = nil
 
     var displayName: String { name ?? filename }
+
+    /// Name shown on the card.
+    var title: String {
+        if let customName, !customName.isEmpty { return customName }
+        return displayName
+    }
 }
 
 /// Remembers imported provisioning profiles (.mobileprovision) on-device
@@ -103,6 +111,13 @@ final class ProfileStore: ObservableObject {
         selectedID = record.id
         save()
         return .success(record)
+    }
+
+    func rename(_ record: ProfileRecord, to name: String) {
+        guard let index = profiles.firstIndex(where: { $0.id == record.id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        profiles[index].customName = trimmed.isEmpty ? nil : trimmed
+        save()
     }
 
     func delete(_ record: ProfileRecord) {
