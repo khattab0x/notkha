@@ -39,6 +39,7 @@ struct SourcesView: View {
     @State private var showSettings = false
     @State private var showLibrary = false
     @FocusState private var searchFocused: Bool
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
 
@@ -72,15 +73,16 @@ struct SourcesView: View {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                     topButtonsRow
                     Section {
-                        if query.isEmpty {
-                            yourSourcesRow
-                        }
                         ForEach(filteredFeatured) { featuredRow($0) }
-                        repositoriesHeader
-                        if filteredRepos.isEmpty {
-                            emptyState
+                        if store.repositories.isEmpty && query.isEmpty {
+                            noSourcesState
                         } else {
-                            ForEach(filteredRepos) { repoRow($0) }
+                            repositoriesHeader
+                            if filteredRepos.isEmpty {
+                                emptyState
+                            } else {
+                                ForEach(filteredRepos) { repoRow($0) }
+                            }
                         }
                     } header: {
                         VStack(spacing: 0) {
@@ -243,31 +245,6 @@ struct SourcesView: View {
 
     // MARK: Rows
 
-    private var yourSourcesRow: some View {
-        sourceRowShell(
-            icon: AnyView(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(Color.gray.opacity(0.55))
-                    .frame(width: 54, height: 54)
-                    .overlay {
-                        Image(systemName: "globe")
-                            .font(.system(size: 28, weight: .regular))
-                            .foregroundColor(.white.opacity(0.9))
-                    }
-            ),
-            title: tr("Your Sources", "مصادرك", "سەرچاوەکانت"),
-            subtitle: tr("View all apps from your sources",
-                         "عرض جميع التطبيقات من مصادرك",
-                         "پیشاندانی هەموو بەرنامەکان لە سەرچاوەکانت"),
-            showsPlus: false,
-            onPlus: {},
-            action: {
-                onShowAllApps()
-                dismiss() // no-op in the tab, closes the sheet opened from Sign
-            }
-        )
-    }
-
     private func featuredRow(_ item: FeaturedSource) -> some View {
         sourceRowShell(
             icon: AnyView(CachedAppIcon(url: item.iconURL, size: 54, cornerRadius: 13)),
@@ -371,6 +348,42 @@ struct SourcesView: View {
         .padding(.horizontal, T.pad)
         .padding(.top, 28)
         .padding(.bottom, 8)
+    }
+
+    /// Shown when no source has been added yet: globe, message and an
+    /// "Add Source" glass button.
+    private var noSourcesState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "globe.desk.fill")
+                .font(.system(size: 56, weight: .regular))
+                .foregroundColor(T.ink3)
+                .padding(.bottom, 14)
+            Text(tr("No Sources", "لا توجد مصادر", "هیچ سەرچاوەیەک نییە"))
+                .font(T.sans(26, .bold))
+                .foregroundColor(T.ink)
+            Text(tr("Start by adding your first source.",
+                    "ابدأ بإضافة أول مصدر لك.",
+                    "بە زیادکردنی یەکەم سەرچاوە دەست پێبکە."))
+                .font(T.sans(21, .medium))
+                .foregroundColor(T.ink3)
+                .multilineTextAlignment(.center)
+            Button {
+                showAddSheet = true
+            } label: {
+                Text(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
+                    .font(T.sans(isArabic ? 20 : 17, .bold))
+                    .foregroundColor(Color(hex: accentHex))
+                    .padding(.horizontal, 30)
+                    .frame(height: 50)
+                    .fLiquidGlassPill(in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(GlassTactileButtonStyle())
+            .padding(.top, 22)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, T.pad)
+        .padding(.top, 190)
     }
 
     private var emptyState: some View {
