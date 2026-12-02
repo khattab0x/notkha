@@ -12,6 +12,9 @@ struct AppsView: View {
     @State private var showSettings = false
     @State private var showLibrary = false
     @State private var searchText = ""
+    @State private var showNotifications = false
+    /// "default", "az" or "za" — chosen from the filter button in the top bar.
+    @State private var sortMode = "default"
     @State private var displayedApps: [RepoApp] = []
     @State private var didInitialRefresh = false
     @FocusState private var searchFieldFocused: Bool
@@ -24,15 +27,25 @@ struct AppsView: View {
 
     private func refreshDisplayedApps() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else {
-            displayedApps = allApps
-            return
+        var result: [RepoApp]
+        if query.isEmpty {
+            result = allApps
+        } else {
+            result = allApps.filter { app in
+                app.name.localizedCaseInsensitiveContains(query) ||
+                (app.developerName?.localizedCaseInsensitiveContains(query) ?? false) ||
+                (app.localizedDescription?.localizedCaseInsensitiveContains(query) ?? false)
+            }
         }
-        displayedApps = allApps.filter { app in
-            app.name.localizedCaseInsensitiveContains(query) ||
-            (app.developerName?.localizedCaseInsensitiveContains(query) ?? false) ||
-            (app.localizedDescription?.localizedCaseInsensitiveContains(query) ?? false)
+        switch sortMode {
+        case "az":
+            result.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case "za":
+            result.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedDescending }
+        default:
+            break
         }
+        displayedApps = result
     }
 
     var body: some View {
@@ -116,6 +129,10 @@ struct AppsView: View {
                 RepoAppDetailSheet(app: app)
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
+            .onChange(of: sortMode) { _ in refreshDisplayedApps() }
+            .sheet(isPresented: $showNotifications) {
+                NotificationsSettingsView()
+            }
             .alert(
                 AppLanguage.usesArabicScript(languageCode) ? "تعذر تثبيت التطبيق" : "App Installation Failed",
                 isPresented: Binding(
@@ -151,52 +168,99 @@ struct AppsView: View {
 
     private var titleHeader: some View {
         let isArabic = AppLanguage.usesArabicScript(languageCode)
-        let title = Text(isArabic ? "التطبيقات" : "Apps")
-            .font(T.sans(40, .bold))
-            .foregroundColor(T.ink)
-        let pill = TopActionPill(
-            onSettings: { showSettings = true },
-            onLibrary: { showLibrary = true }
-        )
-        return HStack(spacing: 12) {
-            // Arabic: pill on the left, title on the right. English: mirrored.
-            if isArabic {
-                pill
-                Spacer(minLength: 8)
-                title
-            } else {
-                title
-                Spacer(minLength: 8)
-                pill
-            }
+        let iconColor: Color = T.isDark ? .white : .black
+
+        // Round glass bell on the left → Notifications.
+        let bell = Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            showNotifications = true
+        } label: {
+            Image(systemName: "bell")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundColor(iconColor)
+                .frame(width: 46, height: 42)
+                .contentShape(Capsule())
         }
-            // Use the selected language as the source of truth. The parent
-            // layout direction can be LTR while the app language is Arabic.
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, T.pad)
-            .padding(.top, 24)
-            .padding(.bottom, 16)
-            // Soft App Store-style separation: a blurred fade keeps the pinned
-            // title readable without creating a hard horizontal edge above search.
-            .background {
-                LinearGradient(
-                    colors: [
-                        T.bg.opacity(T.isDark ? 0.96 : 0.92),
-                        T.bg.opacity(T.isDark ? 0.68 : 0.56),
-                        .clear
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .blur(radius: 14)
-                .padding(.horizontal, -22)
-                .padding(.top, -12)
-                .padding(.bottom, -8)
-                .allowsHitTesting(false)
+        .buttonStyle(GlassTactileButtonStyle())
+        .fLiquidGlassPill(in: Capsule())
+        .accessibilityLabel(isArabic ? "الإشعارات" : "Notifications")
+
+        // Glass pill on the right: download → Signing screen, filter → sort menu.
+        let download = Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            showLibrary = true
+        } label: {
+            Image(systemName: "arrow.down.circle")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundColor(iconColor)
+                .frame(width: 48, height: 42)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(isArabic ? "التوقيع" : "Signing")
+
+        let filter = Menu {
+            Button {
+                sortMode = "default"
+            } label: {
+                Label(isArabic ? "الافتراضي" : "Default",
+                      systemImage: sortMode == "default" ? "checkmark" : "list.bullet")
             }
-            // Keep the title's physical placement stable: Arabic text remains
-            // Arabic, while trailing maps to the right edge of the screen.
-            .environment(\.layoutDirection, .leftToRight)
+            Button {
+                sortMode = "az"
+            } label: {
+                Label(isArabic ? "الاسم (أ - ي)" : "Name (A–Z)",
+                      systemImage: sortMode == "az" ? "checkmark" : "textformat.abc")
+            }
+            Button {
+                sortMode = "za"
+            } label: {
+                Label(isArabic ? "الاسم (ي - أ)" : "Name (Z–A)",
+                      systemImage: sortMode == "za" ? "checkmark" : "textformat.abc")
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundColor(iconColor)
+                .frame(width: 48, height: 42)
+                .contentShape(Capsule())
+        }
+
+        let pill = HStack(spacing: 0) {
+            download
+            filter
+        }
+        .padding(.horizontal, 3)
+        .frame(height: 42)
+        .fLiquidGlassPill(in: Capsule())
+
+        return HStack(spacing: 12) {
+            bell
+            Spacer(minLength: 8)
+            pill
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, T.pad)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .background {
+            LinearGradient(
+                colors: [
+                    T.bg.opacity(T.isDark ? 0.96 : 0.92),
+                    T.bg.opacity(T.isDark ? 0.68 : 0.56),
+                    .clear
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .blur(radius: 14)
+            .padding(.horizontal, -22)
+            .padding(.top, -12)
+            .padding(.bottom, -8)
+            .allowsHitTesting(false)
+        }
+        // Bell stays on the physical left, pill on the right in every language.
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private var searchBar: some View {
