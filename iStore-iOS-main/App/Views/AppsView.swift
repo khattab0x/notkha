@@ -243,22 +243,8 @@ struct AppsView: View {
         .padding(.horizontal, T.pad)
         .padding(.top, 8)
         .padding(.bottom, 12)
-        .background {
-            LinearGradient(
-                colors: [
-                    T.bg.opacity(T.isDark ? 0.96 : 0.92),
-                    T.bg.opacity(T.isDark ? 0.68 : 0.56),
-                    .clear
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .blur(radius: 14)
-            .padding(.horizontal, -22)
-            .padding(.top, -12)
-            .padding(.bottom, -8)
-            .allowsHitTesting(false)
-        }
+        // No dark gradient behind the glass buttons: the header stays fully
+        // transparent so the Liquid Glass can refract the real content.
         // Bell stays on the physical left, pill on the right in every language.
         .environment(\.layoutDirection, .leftToRight)
     }
