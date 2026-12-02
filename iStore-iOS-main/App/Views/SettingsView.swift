@@ -907,13 +907,14 @@ struct NotificationsSettingsView: View {
                           "ئاگادارکردنەوەکان چالاک بکە بۆ وەرگرتنی نوێترین بەرنامەکان.")
         }
         let tile = iconTile(symbol: isActive ? "bell.badge.fill" : "bell.slash.fill",
-                            color: isActive ? .green : .gray)
-        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 4) {
+                            color: isActive ? .green : .gray,
+                            size: 39)
+        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 3) {
             Text(title)
-                .font(T.sans(21, .bold))
+                .font(T.sans(20, .bold))
                 .foregroundColor(T.ink)
             Text(subtitle)
-                .font(T.sans(15, .medium))
+                .font(T.sans(14, .medium))
                 .foregroundColor(T.ink3)
                 .multilineTextAlignment(isRTL ? .trailing : .leading)
         }
@@ -937,7 +938,7 @@ struct NotificationsSettingsView: View {
             }
             .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, 14)
-            .frame(height: 76)
+            .frame(height: 64)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -946,7 +947,7 @@ struct NotificationsSettingsView: View {
     private func switchRow(symbol: String, color: Color, title: String,
                            isOn: Binding<Bool>, dimmed: Bool = false) -> some View {
         let label = Text(title)
-            .font(T.sans(20, .bold))
+            .font(T.sans(18, .bold))
             .foregroundColor(T.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -958,9 +959,9 @@ struct NotificationsSettingsView: View {
                 toggle
                 Spacer(minLength: 8)
                 label
-                iconTile(symbol: symbol, color: color)
+                iconTile(symbol: symbol, color: color, size: 32)
             } else {
-                iconTile(symbol: symbol, color: color)
+                iconTile(symbol: symbol, color: color, size: 32)
                 label
                 Spacer(minLength: 8)
                 toggle
@@ -968,18 +969,18 @@ struct NotificationsSettingsView: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 14)
-        .frame(height: 64)
+        .frame(height: 54)
         .opacity(dimmed ? 0.45 : 1)
         .disabled(dimmed)
     }
 
-    private func iconTile(symbol: String, color: Color) -> some View {
+    private func iconTile(symbol: String, color: Color, size: CGFloat) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 20, weight: .bold))
+            .font(.system(size: size * 0.48, weight: .bold))
             .foregroundColor(color)
-            .frame(width: 40, height: 40)
+            .frame(width: size, height: size)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
                     .fill(color.opacity(0.18))
             )
     }
@@ -993,24 +994,24 @@ struct NotificationsSettingsView: View {
 
     private func sectionLabel(_ text: String) -> some View {
         Text(text)
-            .font(T.sans(22, .bold))
+            .font(T.sans(20, .semibold))
             .foregroundColor(T.ink2)
             .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
             .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, T.pad + 6)
-            .padding(.top, 24)
-            .padding(.bottom, 10)
+            .padding(.top, 20)
+            .padding(.bottom, 8)
     }
 
     private func footnote(_ text: String) -> some View {
         Text(text)
-            .font(T.sans(16, .medium))
+            .font(T.sans(15, .medium))
             .foregroundColor(T.ink3)
             .multilineTextAlignment(isRTL ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
             .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, T.pad + 6)
-            .padding(.top, 12)
+            .padding(.top, 10)
     }
 }
 
