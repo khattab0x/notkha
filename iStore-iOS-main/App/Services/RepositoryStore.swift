@@ -380,6 +380,10 @@ final class RepositoryStore: ObservableObject {
         }
         let english = UserDefaults.standard.string(forKey: "app.language") == "en"
 
+        // Every new / updated app also goes into the in-app feed that the bell
+        // button in the Apps tab opens (one row per app, with its icon).
+        NotificationFeed.shared.record(added: added, updated: updated)
+
         if added.count > 3 {
             LocalNotifier.postIfEnabled(
                 title: "Ksign",
