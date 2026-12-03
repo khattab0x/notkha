@@ -12,7 +12,8 @@ struct AppsView: View {
     @State private var showSettings = false
     @State private var showLibrary = false
     @State private var searchText = ""
-    @State private var showUpdates = false
+    @State private var showNotifications = false
+    @ObservedObject private var notificationFeed = NotificationFeed.shared
     /// "default", "az" or "za" — chosen from the filter button in the top bar.
     @State private var sortMode = "default"
     @State private var displayedApps: [RepoApp] = []
@@ -130,8 +131,8 @@ struct AppsView: View {
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
             .onChange(of: sortMode) { _ in refreshDisplayedApps() }
-            .sheet(isPresented: $showUpdates) {
-                UpdatesSheet()
+            .fullScreenCover(isPresented: $showNotifications) {
+                NotificationsFeedView()
             }
             .alert(
                 AppLanguage.usesArabicScript(languageCode) ? "تعذر تثبيت التطبيق" : "App Installation Failed",
@@ -170,11 +171,12 @@ struct AppsView: View {
         let isArabic = AppLanguage.usesArabicScript(languageCode)
         let iconColor: Color = T.isDark ? .white : .black
 
-        // Round glass bell on the left → Updates. (Notifications settings
-        // now live only inside Settings.)
+        // Round glass bell on the left → Notifications feed. A red badge shows
+        // how many notifications have not been opened yet.
+        let unread = notificationFeed.unreadCount
         let bell = Button {
             ForgeInteractionFeedback.playLightHaptic()
-            showUpdates = true
+            showNotifications = true
         } label: {
             Image(systemName: "bell")
                 .font(.system(size: 21, weight: .semibold))
@@ -184,7 +186,20 @@ struct AppsView: View {
         }
         .buttonStyle(GlassTactileButtonStyle())
         .fLiquidGlassPill(in: Capsule())
-        .accessibilityLabel(isArabic ? "التحديثات" : "Updates")
+        .overlay(alignment: .topLeading) {
+            if unread > 0 {
+                Text(unread > 99 ? "99+" : "\(unread)")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 24, minHeight: 24)
+                    .background(Color(red: 0.93, green: 0.33, blue: 0.31), in: Capsule())
+                    .overlay(Capsule().stroke(Color.black.opacity(T.isDark ? 0.9 : 0.15), lineWidth: 2))
+                    .offset(x: -8, y: -9)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityLabel(isArabic ? "الإشعارات" : "Notifications")
 
         // Glass pill on the right: download → Signing screen, filter → sort menu.
         let download = Button {
