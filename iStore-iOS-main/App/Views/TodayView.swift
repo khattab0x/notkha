@@ -3,12 +3,19 @@ import SwiftUI
 /// Today tab — top bar only for now:
 /// round Ksign logo on the left (opens Settings) and a small translucent
 /// glass "Ksign" title on the right, like the App Store "Today" page.
+///
+/// Both capsules use the exact same size, shape and glass as the Apps tab
+/// capsules (bell on the left, download/filter pill on the right):
+/// 46 x 42 pt left capsule, 102 x 42 pt right capsule, clear Liquid Glass
+/// applied from outside the button so there is no dark fill.
 struct TodayView: View {
     @Environment(\.forgeTheme) private var T
     @EnvironmentObject private var router: LibraryRouter
 
-    private let sideMargin: CGFloat = 18
+    // Same metrics as AppsView.titleHeader.
     private let barHeight: CGFloat = 42
+    private let logoCapsuleWidth: CGFloat = 46
+    private let titleCapsuleWidth: CGFloat = 102
 
     var body: some View {
         NavigationStack {
@@ -29,24 +36,27 @@ struct TodayView: View {
     // MARK: Top bar
 
     private var topBar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 12) {
             logoButton
             Spacer(minLength: 8)
             titlePill
         }
-        .padding(.horizontal, sideMargin)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, T.pad)
         .padding(.top, 8)
-        .padding(.bottom, 14)
+        .padding(.bottom, 12)
         // Same physical placement in every language: logo left, title right.
         .environment(\.layoutDirection, .leftToRight)
     }
 
     private var titlePill: some View {
         Text(verbatim: "Ksign")
-            .font(T.sans(24, .bold))
+            .font(T.sans(22, .bold))
             .foregroundColor(T.ink)
-            .padding(.horizontal, 18)
-            .frame(height: barHeight)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: titleCapsuleWidth, height: barHeight)
+            .contentShape(Capsule())
             .fLiquidGlassPill(in: Capsule())
     }
 
@@ -59,13 +69,13 @@ struct TodayView: View {
             Image("KsignLogo")
                 .resizable()
                 .scaledToFill()
-                .frame(width: barHeight - 8, height: barHeight - 8)
+                .frame(width: barHeight - 12, height: barHeight - 12)
                 .clipShape(Circle())
-                .frame(width: barHeight, height: barHeight)
-                .fLiquidGlassPill(in: Circle())
-                .contentShape(Circle())
+                .frame(width: logoCapsuleWidth, height: barHeight)
+                .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
+        .fLiquidGlassPill(in: Capsule())
         .accessibilityLabel("Settings")
     }
 }
