@@ -162,7 +162,7 @@ struct SettingsView: View {
                         NavigationLink {
                             LanguageSettingsView().toolbar(.hidden, for: .navigationBar)
                         } label: {
-                            menuRow(symbol: "globe", title: tr("Language", "اللغة", "زمان"))
+                            menuRow(symbol: "globe", title: tr("Translation", "الترجمة", "وەرگێڕان"))
                         }
                         rowDivider
                         socialRow(symbol: "play.rectangle.fill", title: tr("YouTube", "يوتيوب", "یوتیوب"), url: ksignYouTubeURL)
@@ -473,69 +473,138 @@ struct ForgeScreen<Content: View>: View {
     }
 }
 
-// MARK: - Language
+// MARK: - Language (Translation)
 
+/// "Translation" screen: compact centered title, round glass back button,
+/// a gray "Choose language" label and one rounded card with one row per
+/// language (name on the right, accent checkmark on the left in Arabic).
+/// Only the languages that exist in the project are listed.
 struct LanguageSettingsView: View {
     @Environment(\.forgeTheme) private var T
+    @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
-    /// (language, native name, English name) — only these three languages.
-    private let options: [(AppLanguage, String, String)] = [
-        (.english, "English", "English"),
-        (.arabic, "العربية", "Arabic"),
-        (.kurdish, "کوردی", "Kurdish")
-    ]
+    /// Only the project's own languages.
+    private let options: [AppLanguage] = [.arabic, .english, .kurdish]
+
+    private let rowHeight: CGFloat = 50
+    private let cardRadius: CGFloat = 30
+
+    private var isRTL: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
+        AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
+    }
+
+    /// Language name written in the current app language.
+    private func name(for language: AppLanguage) -> String {
+        switch language {
+        case .arabic:  return tr("Arabic", "العربية", "عەرەبی")
+        case .english: return tr("English", "الإنجليزية", "ئینگلیزی")
+        case .kurdish: return tr("Kurdish", "الكردية", "کوردی")
+        }
+    }
 
     var body: some View {
-        ForgeScreen(title: AppLanguage.pick(languageCode, en: "Language", ar: "اللغة", ku: "زمان")) {
-            VStack(spacing: 0) {
-                ForEach(options.indices, id: \.self) { index in
-                    let option = options[index]
-                    Button {
-                        languageCode = option.0.rawValue
-                        UserDefaults.standard.set(true, forKey: "app.language.userSelected")
-                    } label: {
-                        let isRTL = AppLanguage.usesArabicScript(languageCode)
-                        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 4) {
-                            Text(verbatim: option.1)
-                                .font(T.sans(24, .semibold))
-                                .foregroundColor(T.ink)
-                            Text(verbatim: option.2)
-                                .font(T.sans(16, .semibold))
-                                .foregroundColor(T.ink2)
-                        }
-                        let tick = Image(systemName: "checkmark")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(T.accent2)
-                            .opacity(languageCode == option.0.rawValue ? 1 : 0)
-                        // Fixed physical layout (independent of the inherited
-                        // layout direction): Arabic/Kurdish → text on the
-                        // right, tick on the left; English → mirrored.
-                        HStack {
-                            if isRTL {
-                                tick
-                                Spacer()
-                                texts
-                            } else {
-                                texts
-                                Spacer()
-                                tick
-                            }
-                        }
-                        .environment(\.layoutDirection, .leftToRight)
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    header
+                        .padding(.horizontal, T.pad)
+                    sectionLabel
+                    card
+                        .padding(.horizontal, T.pad)
+                }
+                .padding(.top, 12)
+                .padding(.bottom, 40)
+            }
+            .scrollIndicators(.hidden)
+            .scrollContentBackground(.hidden)
+            .background { ForgeBackdrop() }
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        ZStack {
+            Text(tr("Translation", "الترجمة", "وەرگێڕان"))
+                .font(T.sans(24, .bold))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
+            // Back button on the right in Arabic / Kurdish, left in English.
+            DirectionalGlassBackButton(action: { dismiss() })
+        }
+        .frame(height: 44)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var sectionLabel: some View {
+        Text(tr("Choose language", "اختر اللغة", "زمان هەڵبژێرە"))
+            .font(T.sans(20, .semibold))
+            .foregroundColor(T.ink2)
+            .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, T.pad + 6)
+            .padding(.top, 26)
+            .padding(.bottom, 12)
+    }
+
+    // MARK: Card
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            ForEach(options.indices, id: \.self) { index in
+                languageRow(options[index])
+                if index < options.count - 1 {
+                    Rectangle()
+                        .fill(T.rule)
+                        .frame(height: AppStroke.hairline)
                         .padding(.horizontal, 18)
-                        .frame(height: 66)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    if index < options.count - 1 {
-                        Rectangle().fill(T.rule).frame(height: AppStroke.hairline).padding(.horizontal, 18)
-                    }
                 }
             }
-            .flatRowSurface()
-            .padding(.horizontal, T.pad)
         }
+        .flatRowSurface(radius: cardRadius)
+    }
+
+    private func languageRow(_ language: AppLanguage) -> some View {
+        let selected = languageCode == language.rawValue
+
+        let label = Text(verbatim: name(for: language))
+            .font(T.sans(20, .semibold))
+            .foregroundColor(T.ink)
+            .lineLimit(1)
+
+        let tick = Image(systemName: "checkmark")
+            .font(.system(size: 20, weight: .bold))
+            .foregroundColor(T.accent2)
+            .opacity(selected ? 1 : 0)
+
+        return Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            languageCode = language.rawValue
+            UserDefaults.standard.set(true, forKey: "app.language.userSelected")
+        } label: {
+            // Fixed physical layout: Arabic / Kurdish -> name on the right,
+            // checkmark on the left; English -> mirrored.
+            HStack(spacing: 0) {
+                if isRTL {
+                    tick
+                    Spacer(minLength: 8)
+                    label
+                } else {
+                    label
+                    Spacer(minLength: 8)
+                    tick
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, 20)
+            .frame(height: rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FlatRowButtonStyle())
     }
 }
 
