@@ -12,7 +12,7 @@ struct AppsView: View {
     @State private var showSettings = false
     @State private var showLibrary = false
     @State private var searchText = ""
-    @State private var showNotifications = false
+    @State private var showUpdates = false
     /// "default", "az" or "za" — chosen from the filter button in the top bar.
     @State private var sortMode = "default"
     @State private var displayedApps: [RepoApp] = []
@@ -130,8 +130,8 @@ struct AppsView: View {
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
             .onChange(of: sortMode) { _ in refreshDisplayedApps() }
-            .sheet(isPresented: $showNotifications) {
-                NotificationsSettingsView()
+            .sheet(isPresented: $showUpdates) {
+                UpdatesSheet()
             }
             .alert(
                 AppLanguage.usesArabicScript(languageCode) ? "تعذر تثبيت التطبيق" : "App Installation Failed",
@@ -170,10 +170,11 @@ struct AppsView: View {
         let isArabic = AppLanguage.usesArabicScript(languageCode)
         let iconColor: Color = T.isDark ? .white : .black
 
-        // Round glass bell on the left → Notifications.
+        // Round glass bell on the left → Updates. (Notifications settings
+        // now live only inside Settings.)
         let bell = Button {
             ForgeInteractionFeedback.playLightHaptic()
-            showNotifications = true
+            showUpdates = true
         } label: {
             Image(systemName: "bell")
                 .font(.system(size: 21, weight: .semibold))
@@ -183,7 +184,7 @@ struct AppsView: View {
         }
         .buttonStyle(GlassTactileButtonStyle())
         .fLiquidGlassPill(in: Capsule())
-        .accessibilityLabel(isArabic ? "الإشعارات" : "Notifications")
+        .accessibilityLabel(isArabic ? "التحديثات" : "Updates")
 
         // Glass pill on the right: download → Signing screen, filter → sort menu.
         let download = Button {
