@@ -62,6 +62,8 @@ struct ContentView: View {
     /// Keys of rows ticked in Edit mode: "imp:<path>" or "sig:<uuid>".
     @State private var selectedKeys: Set<String> = []
     @State private var showURLScreen = false   // drives the "Import from URL" alert
+    /// Several IPA files found in one GitHub release: the user picks one.
+    @State private var ipaChoices: [IPALinkCandidate] = []
     @State private var showDownloadsPicker = false
     @State private var activeRecord: SigningRecord?
     @State private var shareRecord: SigningRecord?
@@ -160,7 +162,7 @@ struct ContentView: View {
                     }
                     topButtonsRow
                     librarySearchBar
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, barSideMargin)
                         .padding(.bottom, 8)
                     libraryContent
                 }
@@ -172,7 +174,7 @@ struct ContentView: View {
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
             .alert(localized("Import from URL", "استيراد من رابط"), isPresented: $showURLScreen) {
-                TextField("URL", text: $importURLText)
+                TextField("https://github.com/user/repo", text: $importURLText)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -180,15 +182,33 @@ struct ContentView: View {
                     importURLText = ""
                 }
                 Button(localized("OK", "موافق")) {
-                    let raw = importURLText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if let url = URL(string: raw), url.host != nil,
-                       ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                    if IPALinkResolver.normalize(importURLText) != nil {
                         importFromURL()
                         importURLText = ""
                     } else {
                         TopBannerCenter.shared.show(localized("Enter a valid URL.", "أدخل رابطًا صحيحًا."))
                     }
                 }
+            } message: {
+                Text(localized(
+                    "Paste a direct IPA link or a GitHub project / release link.",
+                    "الصق رابط IPA مباشر أو رابط مشروع / إصدار من GitHub."
+                ))
+            }
+            .confirmationDialog(
+                localized("Choose an IPA", "اختر ملف IPA"),
+                isPresented: Binding(
+                    get: { !ipaChoices.isEmpty },
+                    set: { if !$0 { ipaChoices = [] } }
+                ),
+                titleVisibility: .visible
+            ) {
+                ForEach(ipaChoices) { choice in
+                    Button(choice.name) {
+                        Task { await downloadIPA(from: choice.url, fileName: choice.name) }
+                    }
+                }
+                Button(localized("Cancel", "إلغاء"), role: .cancel) {}
             }
         }
     }
@@ -324,16 +344,24 @@ struct ContentView: View {
         }
     }
 
-    /// [+] on one side, Edit + Back on the other (mirrored in English).
+    /// Size of the round / capsule glass controls in the Signing top bar.
+    private let barControlSize: CGFloat = 40
+    private let barSideMargin: CGFloat = 18
+
+    /// [import] on one side, Edit + Back on the other (mirrored in English).
+    /// The import button is a round glass button with the circled-lines icon;
+    /// it still opens the import menu (Files / IPA link / Downloads).
     private var topButtonsRow: some View {
         let glyph: Color = T.isDark ? .white : .black
+        let size = barControlSize
+
         let plus = Menu {
             importMenuButtons
         } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 22, weight: .bold))
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.system(size: 26, weight: .semibold))
                 .foregroundColor(glyph)
-                .frame(width: 44, height: 44)
+                .frame(width: size, height: size)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
@@ -344,9 +372,9 @@ struct ContentView: View {
             deleteSelected()
         } label: {
             Image(systemName: "trash")
-                .font(.system(size: 22, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundColor(glyph.opacity(hasSelection ? 1 : 0.35))
-                .frame(width: 44, height: 44)
+                .frame(width: size, height: size)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
@@ -359,19 +387,19 @@ struct ContentView: View {
         } label: {
             if isEditing {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundColor(.white)
-                    .frame(width: 44, height: 44)
+                    .frame(width: size, height: size)
                     .background(Circle().fill(libraryRed))
                     .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 0.8))
                     .contentShape(Circle())
             } else {
                 Text(localized("Edit", "تعديل"))
-                    .font(T.sans(isArabic ? 16 : 14, .bold))
+                    .font(T.sans(isArabic ? 17 : 15, .bold))
                     .foregroundColor(glyph)
-                    .padding(.horizontal, 16)
-                    .frame(minWidth: 76)
-                    .frame(height: 44)
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: 68)
+                    .frame(height: size)
                     .fLiquidGlassPill(in: Capsule())
                     .contentShape(Capsule())
             }
@@ -379,16 +407,25 @@ struct ContentView: View {
         .buttonStyle(GlassTactileButtonStyle())
         .accessibilityLabel(isEditing ? localized("Done", "تم") : localized("Edit", "تعديل"))
 
-        // Trash only exists while editing; otherwise the [+] import menu.
+        // Trash only exists while editing; otherwise the import button.
         let leading = Group {
             if isEditing { trash } else { plus }
         }
 
-        let back = GlassBackButton(action: {
+        let back = Button {
             isEditing = false
             searchFocused = false
             router.isPresented = false
-        })
+        } label: {
+            Image(systemName: isArabic ? "chevron.right" : "chevron.left")
+                .font(.system(size: 19, weight: .bold))
+                .foregroundColor(glyph)
+                .frame(width: size, height: size)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(localized("Back", "رجوع"))
 
         let row = HStack(spacing: 12) {
             if isArabic {
@@ -404,17 +441,17 @@ struct ContentView: View {
             }
         }
 
-        // "التوقيع" sits in the exact middle of the bar, like the reference.
+        // "التوقيع" sits in the exact middle of the bar, between the buttons.
         return ZStack {
             row
             Text(localized("Signing", "التوقيع"))
-                .font(T.sans(isArabic ? 21 : 20, .bold))
+                .font(T.sans(isArabic ? 20 : 19, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, barSideMargin)
         .padding(.top, 0)
         .padding(.bottom, 10)
         .environment(\.layoutDirection, .leftToRight)
@@ -461,7 +498,7 @@ struct ContentView: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        .frame(height: barControlSize)
         .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93)))
         .overlay(
             Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
@@ -1591,43 +1628,68 @@ struct ContentView: View {
     // MARK: - Import URL
 
     private func importFromURL() {
-        let raw = importURLText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: raw),
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              !isDownloadingImport else {
-            return
+        guard let url = IPALinkResolver.normalize(importURLText), !isDownloadingImport else { return }
+
+        // The banner is shown while the link is being resolved too (a GitHub
+        // project link is first turned into its IPA file).
+        isDownloadingImport = true
+        importProgress.fileName = url.host ?? "IPA"
+        importProgress.fraction = 0
+
+        Task { @MainActor in
+            do {
+                switch try await IPALinkResolver.resolve(url) {
+                case .direct(let file):
+                    await downloadIPA(from: file.url, fileName: file.name)
+                case .choices(let files):
+                    isDownloadingImport = false
+                    ipaChoices = files
+                }
+            } catch {
+                isDownloadingImport = false
+                TopBannerCenter.shared.show(importLinkMessage(for: error))
+            }
         }
+    }
 
-        var name = url.lastPathComponent
-        if name.isEmpty || name == "/" { name = url.host ?? "app" }
-        let lowered = name.lowercased()
-        let fileName = (lowered.hasSuffix(".ipa") || lowered.hasSuffix(".zip")) ? name : name + ".ipa"
+    private func importLinkMessage(for error: Error) -> String {
+        switch error as? IPALinkError {
+        case .invalidURL:
+            return localized("Enter a valid URL.", "أدخل رابطًا صحيحًا.")
+        case .noIPAFound:
+            return localized("No IPA file was found at this link.", "لم يتم العثور على ملف IPA في هذا الرابط.")
+        case .rateLimited:
+            return localized("GitHub is limiting requests. Try again in a few minutes.",
+                             "GitHub يحدّ الطلبات حاليًا. حاول بعد دقائق.")
+        case .notFound:
+            return localized("Project not found or it is private.", "المشروع غير موجود أو خاص.")
+        case nil:
+            return localized("Could not download the IPA from this URL.",
+                             "تعذر تنزيل ملف IPA من هذا الرابط.")
+        }
+    }
 
+    /// Downloads one IPA file (with progress) and adds it to the imported list.
+    private func downloadIPA(from url: URL, fileName: String) async {
         isDownloadingImport = true
         importProgress.fileName = fileName
         importProgress.fraction = 0
+        defer { isDownloadingImport = false }
+
         let progressModel = importProgress
         let downloader = ImportDownloader()
-
-        Task { @MainActor in
-            defer { isDownloadingImport = false }
-            do {
-                let (downloaded, response) = try await downloader.download(from: url) { fraction in
-                    Task { @MainActor in progressModel.fraction = fraction }
-                }
-                if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
-                    try? FileManager.default.removeItem(at: downloaded)
-                    throw URLError(.badServerResponse)
-                }
-                stageIPA(downloaded, as: fileName)
-                try? FileManager.default.removeItem(at: downloaded)
-            } catch {
-                TopBannerCenter.shared.show(localized(
-                    "Could not download the IPA from this URL.",
-                    "تعذر تنزيل ملف IPA من هذا الرابط."
-                ))
+        do {
+            let (downloaded, response) = try await downloader.download(from: url) { fraction in
+                Task { @MainActor in progressModel.fraction = fraction }
             }
+            if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
+                try? FileManager.default.removeItem(at: downloaded)
+                throw URLError(.badServerResponse)
+            }
+            stageIPA(downloaded, as: fileName)
+            try? FileManager.default.removeItem(at: downloaded)
+        } catch {
+            TopBannerCenter.shared.show(importLinkMessage(for: error))
         }
     }
 
