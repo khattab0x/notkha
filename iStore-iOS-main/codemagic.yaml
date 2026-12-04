@@ -1,6 +1,6 @@
 workflows:
   ios-unsigned:
-    name: Ksign Unsigned IPA
+    name: iStore Unsigned IPA
     max_build_duration: 30
     instance_type: mac_mini_m2
     environment:
@@ -33,9 +33,9 @@ workflows:
         script: |
           set -e
           cd "$CM_BUILD_DIR/build"
-          rm -rf Payload Ksign.ipa
+          rm -rf Payload iStore.ipa
           mkdir Payload
-          cp -R iStore.xcarchive/Products/Applications/Ksign.app Payload/
-          zip -qry Ksign.ipa Payload
+          cp -R iStore.xcarchive/Products/Applications/iStore.app Payload/
+          zip -qry iStore.ipa Payload
     artifacts:
-      - build/Ksign.ipa
+      - build/iStore.ipa
