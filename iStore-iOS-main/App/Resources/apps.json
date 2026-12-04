@@ -1,0 +1,42 @@
+{
+  "cards": [
+    {
+      "title": "تطبيق شام كاش معتمد في كل سوريا",
+      "subtitle": "دليلك لاختيار افضل وكيل",
+      "badge": null,
+      "bannerURL": "https://example.com/banners/shamcash.jpg",
+      "gradient": ["5E6F69", "1F2A27"],
+      "height": 400,
+      "app": {
+        "name": "ShamCash",
+        "bundleIdentifier": "com.example.shamcash",
+        "developerName": "ShamCash",
+        "category": "تطبيقات المعدلة",
+        "iconURL": "https://example.com/icons/shamcash.png",
+        "version": "3.0.3",
+        "downloadURL": "https://example.com/ipa/shamcash.ipa",
+        "size": 52000000,
+        "localizedDescription": "تطبيق شام كاش معتمد في كل سوريا."
+      }
+    },
+    {
+      "title": "فيديوهات وموسيقى وبث مباشر",
+      "subtitle": "مميزات اليوتيوب\n1- تحميل ( فيديو - شورتس - صوت )",
+      "badge": "متوفر الآن",
+      "bannerURL": "https://example.com/banners/iqtube.jpg",
+      "gradient": ["C62E36", "4A0F14"],
+      "height": 560,
+      "app": {
+        "name": "iQTube",
+        "bundleIdentifier": "com.example.iqtube",
+        "developerName": "iQ",
+        "category": "أدوات",
+        "iconURL": "https://example.com/icons/iqtube.png",
+        "version": "21.44.4",
+        "downloadURL": "https://example.com/ipa/iqtube.ipa",
+        "size": 98000000,
+        "localizedDescription": "فيديوهات وموسيقى وبث مباشر."
+      }
+    }
+  ]
+}
