@@ -61,9 +61,7 @@ struct TodayFeed: Decodable, Sendable {
 /// then the last cached copy, then the copy bundled inside the app.
 @MainActor
 final class TodayStore: ObservableObject {
-    /// ضع هنا رابط ملف apps.json المباشر (Raw) بعد رفعه على GitHub أو أي استضافة.
-    /// مثال: https://raw.githubusercontent.com/USER/REPO/main/apps.json
-    static let remoteFeedURL = URL(string: "https://raw.githubusercontent.com/USER/REPO/main/apps.json")
+    static let remoteFeedURL = URL(string: "https://raw.githubusercontent.com/khattab0x/TodayStore/main/apps.json")
 
     @Published private(set) var cards: [TodayCard] = []
     private var didLoad = false
@@ -80,14 +78,12 @@ final class TodayStore: ObservableObject {
     }
 
     func reload() {
-        // 1) show cached or bundled data immediately
         if let data = try? Data(contentsOf: cacheURL), let feed = Self.decode(data) {
             cards = feed.cards
         } else if let url = Bundle.main.url(forResource: "apps", withExtension: "json"),
                   let data = try? Data(contentsOf: url), let feed = Self.decode(data) {
             cards = feed.cards
         }
-        // 2) then refresh from the server
         Task { await fetchRemote() }
     }
 
