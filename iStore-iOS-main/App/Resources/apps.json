@@ -6,7 +6,7 @@
       "badge": null,
       "bannerURL": "https://example.com/banners/shamcash.jpg",
       "gradient": ["5E6F69", "1F2A27"],
-      "height": 400,
+      "height": 560,
       "app": {
         "name": "ShamCash",
         "bundleIdentifier": "com.example.shamcash",
