@@ -57,11 +57,21 @@ struct TodayFeed: Decodable, Sendable {
     }
 }
 
-/// Loads the local app library (`apps.json`, bundled inside the app).
+/// Loads the app library. Order: remote `apps.json` (live updates, no rebuild),
+/// then the last cached copy, then the copy bundled inside the app.
 @MainActor
 final class TodayStore: ObservableObject {
+    /// ضع هنا رابط ملف apps.json المباشر (Raw) بعد رفعه على GitHub أو أي استضافة.
+    /// مثال: https://raw.githubusercontent.com/USER/REPO/main/apps.json
+    static let remoteFeedURL = URL(string: "https://raw.githubusercontent.com/USER/REPO/main/apps.json")
+
     @Published private(set) var cards: [TodayCard] = []
     private var didLoad = false
+
+    private var cacheURL: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("today-apps.json")
+    }
 
     func loadIfNeeded() {
         guard !didLoad else { return }
@@ -70,12 +80,29 @@ final class TodayStore: ObservableObject {
     }
 
     func reload() {
-        guard let url = Bundle.main.url(forResource: "apps", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let feed = try? JSONDecoder().decode(TodayFeed.self, from: data) else {
-            cards = []
-            return
+        // 1) show cached or bundled data immediately
+        if let data = try? Data(contentsOf: cacheURL), let feed = Self.decode(data) {
+            cards = feed.cards
+        } else if let url = Bundle.main.url(forResource: "apps", withExtension: "json"),
+                  let data = try? Data(contentsOf: url), let feed = Self.decode(data) {
+            cards = feed.cards
         }
+        // 2) then refresh from the server
+        Task { await fetchRemote() }
+    }
+
+    private func fetchRemote() async {
+        guard let url = Self.remoteFeedURL else { return }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let feed = Self.decode(data), !feed.cards.isEmpty else { return }
         cards = feed.cards
+        try? data.write(to: cacheURL, options: .atomic)
+    }
+
+    private static func decode(_ data: Data) -> TodayFeed? {
+        try? JSONDecoder().decode(TodayFeed.self, from: data)
     }
 }
