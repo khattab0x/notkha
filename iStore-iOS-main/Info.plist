@@ -32,8 +32,8 @@
 	<string>Ksign</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
-		<key>CFBundleShortVersionString</key>
-		<string>1.2</string>
+	<key>CFBundleShortVersionString</key>
+	<string>5.2</string>
 	<key>CFBundleVersion</key>
 	<string>2</string>
 	<key>LSApplicationQueriesSchemes</key>
@@ -45,7 +45,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>MinimumOSVersion</key>
-		<string>16.4</string>
+	<string>16.4</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
