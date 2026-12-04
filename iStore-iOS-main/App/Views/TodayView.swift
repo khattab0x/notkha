@@ -11,6 +11,10 @@ import SwiftUI
 struct TodayView: View {
     @Environment(\.forgeTheme) private var T
     @EnvironmentObject private var router: LibraryRouter
+    @EnvironmentObject private var repositories: RepositoryStore
+    @StateObject private var store = TodayStore()
+    @State private var selectedApp: RepoApp?
+    @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
 
     // Same metrics as AppsView.titleHeader.
     private let barHeight: CGFloat = 42
@@ -22,7 +26,7 @@ struct TodayView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     topBar
-                    // Content of the Today page goes here.
+                    cardsList
                 }
                 .padding(.bottom, 40)
             }
@@ -30,7 +34,41 @@ struct TodayView: View {
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
+            .onAppear { store.loadIfNeeded() }
+            .sheet(item: $selectedApp) { app in
+                RepoAppDetailSheet(app: app)
+            }
+            .alert(
+                AppLanguage.usesArabicScript(languageCode) ? "تعذر تثبيت التطبيق" : "App Installation Failed",
+                isPresented: Binding(
+                    get: { repositories.downloadError != nil || repositories.installError != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            repositories.downloadError = nil
+                            repositories.installError = nil
+                        }
+                    }
+                )
+            ) {
+                Button(AppLanguage.usesArabicScript(languageCode) ? "حسناً" : "OK", role: .cancel) {
+                    repositories.downloadError = nil
+                    repositories.installError = nil
+                }
+            } message: {
+                Text(repositories.downloadError ?? repositories.installError ?? "")
+            }
         }
+    }
+
+    // MARK: Cards (from the local apps.json)
+
+    private var cardsList: some View {
+        LazyVStack(spacing: 22) {
+            ForEach(store.cards) { card in
+                TodayCardView(card: card) { selectedApp = card.app }
+            }
+        }
+        .padding(.horizontal, T.pad)
     }
 
     // MARK: Top bar
