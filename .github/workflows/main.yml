@@ -59,11 +59,11 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R "$RUNNER_TEMP/iStore.xcarchive/Products/Applications/iStore.app" Payload/
-          zip -qry iStore-unsigned.ipa Payload
+          cp -R "$RUNNER_TEMP/iStore.xcarchive/Products/Applications/Ksign.app" Payload/
+          zip -qry Ksign-unsigned.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: iStore-unsigned-ipa
-          path: iStore-unsigned.ipa
+          name: Ksign-unsigned-ipa
+          path: Ksign-unsigned.ipa
           if-no-files-found: error
