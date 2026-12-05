@@ -556,27 +556,31 @@ struct AppCustomizeSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Capsule()
+                .fill(Color.gray.opacity(0.55))
+                .frame(width: 36, height: 5)
+                .padding(.top, 58)
             header
             card
-                .padding(.horizontal, 22)
-                .padding(.top, 18)
+                .padding(.horizontal, 16)
+                .padding(.top, 13)
             Button(action: save) {
                 Text(isArabic ? "تثبيت التخصيص" : "Install Customization")
-                    .font(T.sans(22, .bold))
+                    .font(T.sans(16.5, .bold))
                     .foregroundColor(.white)
-                    .padding(.horizontal, 44)
-                    .frame(height: 58)
+                    .padding(.horizontal, 28)
+                    .frame(height: 38)
                     .background(Capsule().fill(accent))
                     .contentShape(Capsule())
             }
             .buttonStyle(GlassTactileButtonStyle())
-            .padding(.top, 22)
+            .padding(.top, 16)
             Spacer(minLength: 0)
         }
         .background(sheetFill.ignoresSafeArea())
-        .presentationDetents([.height(400)])
+        .presentationDetents([.height(365)])
         .presentationCornerRadius(34)
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .onAppear {
             if name.isEmpty { name = app.name }
             if bundleID.isEmpty { bundleID = app.bundleIdentifier }
@@ -596,16 +600,16 @@ struct AppCustomizeSheet: View {
             dismiss()
         } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: 9, weight: .bold))
                 .foregroundColor(T.isDark ? .white.opacity(0.85) : .black.opacity(0.7))
-                .frame(width: 36, height: 36)
+                .frame(width: 21, height: 21)
                 .background(Circle().fill(T.isDark ? Color(white: 0.28) : Color(white: 0.85)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
 
         let title = Text(isArabic ? "تخصيص التطبيق" : "Customize App")
-            .font(T.sans(26, .bold))
+            .font(T.sans(17, .bold))
             .foregroundColor(T.ink)
 
         return HStack {
@@ -620,23 +624,23 @@ struct AppCustomizeSheet: View {
             }
         }
         .environment(\.layoutDirection, .leftToRight)
-        .padding(.horizontal, 22)
-        .padding(.top, 34)
+        .padding(.horizontal, 17)
+        .padding(.top, 16)
     }
 
     private var card: some View {
-        let fields = VStack(alignment: isArabic ? .trailing : .leading, spacing: 8) {
+        let fields = VStack(alignment: isArabic ? .trailing : .leading, spacing: 4) {
             Text(isArabic ? "تعديل الاسم" : "Edit name")
-                .font(T.sans(16, .medium))
+                .font(T.sans(11.5, .medium))
                 .foregroundColor(T.ink3)
             fieldBox(icon: "pencil", iconColor: accent) {
                 TextField(app.name, text: $name)
                     .autocorrectionDisabled()
             }
             Text(isArabic ? "تعديل البندل" : "Edit bundle ID")
-                .font(T.sans(16, .medium))
+                .font(T.sans(11.5, .medium))
                 .foregroundColor(T.ink3)
-                .padding(.top, 4)
+                .padding(.top, 3)
             fieldBox(icon: "number", iconColor: accent) {
                 TextField(app.bundleIdentifier.isEmpty ? "com.example.app" : app.bundleIdentifier,
                           text: $bundleID)
@@ -655,9 +659,9 @@ struct AppCustomizeSheet: View {
             }
         }
         .environment(\.layoutDirection, .leftToRight)
-        .padding(16)
+        .padding(13.5)
         .background(
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(cardStroke, lineWidth: 1)
         )
     }
@@ -666,16 +670,16 @@ struct AppCustomizeSheet: View {
                                          @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 8) {
             content()
-                .font(T.sans(20, .bold))
+                .font(T.sans(13.5, .bold))
                 .foregroundColor(T.ink)
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(iconColor)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 52)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(fieldFill))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(cardStroke, lineWidth: 1))
+        .padding(.horizontal, 10.5)
+        .frame(height: 31)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fieldFill))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(cardStroke, lineWidth: 1))
     }
 
     private var iconPicker: some View {
@@ -685,23 +689,23 @@ struct AppCustomizeSheet: View {
                     Image(uiImage: pickedImage)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: 100, height: 100)
-                        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                 } else {
-                    CachedAppIcon(url: app.iconURL, size: 100, cornerRadius: 23)
+                    CachedAppIcon(url: app.iconURL, size: 64, cornerRadius: 15)
                 }
             }
             PhotosPicker(selection: $pickedItem, matching: .images) {
                 Image(systemName: "camera.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundColor(.white)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 22, height: 22)
                     .background(Circle().fill(accent.opacity(0.9)))
                     .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
             }
-            .offset(x: -10, y: 10)
+            .offset(x: -3, y: 3)
         }
-        .frame(width: 100, height: 100)
+        .frame(width: 64, height: 64)
     }
 
     private func save() {
