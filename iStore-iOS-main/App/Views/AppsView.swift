@@ -52,92 +52,75 @@ struct AppsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                            // Zero-height anchor used by the fast scroller to jump to the very top.
-                            Color.clear.frame(height: 0).id("appsTop")
-                            Section {
-                                searchBar
-                                    .padding(.horizontal, T.pad)
-                                    .padding(.vertical, 8)
-                                if displayedApps.isEmpty {
-                                    emptyState
-                                } else {
-                                    // Do not nest a LazyVStack inside the section's
-                                    // lazy container: nested lazy layout can preserve
-                                    // stale row positions while filtering.
-                                    ForEach(displayedApps.indices, id: \.self) { index in
-                                        appRow(displayedApps[index])
-                                            .padding(.horizontal, T.pad)
-                                            .transaction { transaction in
-                                                transaction.animation = nil
-                                            }
-                                    }
+                ScrollView {
+                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        Section {
+                            searchBar
+                                .padding(.horizontal, T.pad)
+                                .padding(.vertical, 8)
+                            if displayedApps.isEmpty {
+                                emptyState
+                            } else {
+                                // Do not nest a LazyVStack inside the section's
+                                // lazy container: nested lazy layout can preserve
+                                // stale row positions while filtering.
+                                ForEach(displayedApps.indices, id: \.self) { index in
+                                    appRow(displayedApps[index])
+                                        .padding(.horizontal, T.pad)
+                                        .transaction { transaction in
+                                            transaction.animation = nil
+                                        }
                                 }
-                            } header: {
-                                // No background: rows scroll visibly under the capsules.
-                                titleHeader
-                                    .zIndex(2)
                             }
+                        } header: {
+                            // No background: rows scroll visibly under the capsules.
+                            titleHeader
+                                .zIndex(2)
                         }
-                        .padding(.bottom, 40)
-                        .background(
-                            GeometryReader { geo in
-                                let frame = geo.frame(in: .named("appsScroll"))
-                                Color.clear.preference(
-                                    key: AppsScrollMetricsKey.self,
-                                    value: AppsScrollMetrics(minY: frame.minY, maxY: frame.maxY)
-                                )
-                            }
-                        )
                     }
-                    .coordinateSpace(name: "appsScroll")
-                    .scrollIndicators(.hidden)
-                    .scrollDismissesKeyboard(.immediately)
-                    .scrollContentBackground(.hidden)
-                    .background { ForgeBackdrop() }
-                    .overlayPreferenceValue(AppsScrollMetricsKey.self) { metrics in
-                        AppsFastScroller(metrics: metrics, apps: displayedApps, proxy: proxy)
+                    .padding(.bottom, 40)
+                }
+                .scrollIndicators(.visible)
+                .scrollDismissesKeyboard(.immediately)
+                .scrollContentBackground(.hidden)
+                .background { ForgeBackdrop() }
+                .toolbar(.hidden, for: .navigationBar)
+                .overlay(alignment: .top) {
+                    LinearGradient(
+                        colors: [
+                            T.bg.opacity(0.88),
+                            T.bg.opacity(0.45),
+                            .clear
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 64)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+                }
+                .task {
+                    guard !didInitialRefresh else { return }
+                    while !repositories.catalogCacheLoaded {
+                        try? await Task.sleep(nanoseconds: 20_000_000)
                     }
-                    .toolbar(.hidden, for: .navigationBar)
-                    .overlay(alignment: .top) {
-                        LinearGradient(
-                            colors: [
-                                T.bg.opacity(0.88),
-                                T.bg.opacity(0.45),
-                                .clear
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 64)
-                        .ignoresSafeArea(edges: .top)
-                        .allowsHitTesting(false)
+                    refreshDisplayedApps()
+                    didInitialRefresh = true
+                    if autoRefresh { await refreshAll() }
+                    refreshDisplayedApps()
+                }
+                .refreshable {
+                    await refreshAll()
+                    refreshDisplayedApps()
+                }
+                .task(id: searchText) {
+                    do {
+                        try await Task.sleep(nanoseconds: 120_000_000)
+                    } catch {
+                        return
                     }
-                    .task {
-                        guard !didInitialRefresh else { return }
-                        while !repositories.catalogCacheLoaded {
-                            try? await Task.sleep(nanoseconds: 20_000_000)
-                        }
-                        refreshDisplayedApps()
-                        didInitialRefresh = true
-                        if autoRefresh { await refreshAll() }
-                        refreshDisplayedApps()
-                    }
-                    .refreshable {
-                        await refreshAll()
-                        refreshDisplayedApps()
-                    }
-                    .task(id: searchText) {
-                        do {
-                            try await Task.sleep(nanoseconds: 120_000_000)
-                        } catch {
-                            return
-                        }
-                        guard !Task.isCancelled else { return }
-                        refreshDisplayedApps()
-                    }
+                    guard !Task.isCancelled else { return }
+                    refreshDisplayedApps()
                 }
             }
             .contentShape(Rectangle())
@@ -457,160 +440,5 @@ struct AppsView: View {
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.52 : 1)
-    }
-}
-
-// MARK: - Fast scroller (drag the bar on the left edge to move up / down the list)
-
-/// Frame of the apps list content inside the "appsScroll" coordinate space.
-private struct AppsScrollMetrics: Equatable {
-    var minY: CGFloat = 0
-    var maxY: CGFloat = 0
-}
-
-private struct AppsScrollMetricsKey: PreferenceKey {
-    static let defaultValue = AppsScrollMetrics()
-    static func reduce(value: inout AppsScrollMetrics, nextValue: () -> AppsScrollMetrics) {
-        value = nextValue()
-    }
-}
-
-/// A slim thumb on the physical left edge. It follows the list while scrolling
-/// and can be dragged to jump quickly through the apps, showing the name of the
-/// app it is currently on.
-private struct AppsFastScroller: View {
-    @Environment(\.forgeTheme) private var T
-
-    let metrics: AppsScrollMetrics
-    let apps: [RepoApp]
-    let proxy: ScrollViewProxy
-
-    @State private var restMinY: CGFloat?
-    @State private var isActive = false
-    @State private var isScrubbing = false
-    @State private var scrubProgress: CGFloat = 0
-    @State private var scrubIndex = -1
-    @State private var hideTask: Task<Void, Never>?
-    @State private var haptics = UISelectionFeedbackGenerator()
-
-    private let topInset: CGFloat = 130      // keeps clear of the bell / filter capsules
-    private let bottomInset: CGFloat = 120   // keeps clear of the floating tab bar
-    private let thumbHeight: CGFloat = 64
-    private let stripWidth: CGFloat = 24
-
-    var body: some View {
-        GeometryReader { geo in
-            let trackHeight = max(geo.size.height - topInset - bottomInset, thumbHeight + 1)
-            let travel = trackHeight - thumbHeight
-            let progress = isScrubbing ? scrubProgress : scrollProgress(viewport: geo.size.height)
-            let thumbY = topInset + progress * travel
-
-            ZStack(alignment: .topLeading) {
-                if apps.count >= 8 {
-                    Capsule()
-                        .fill((T.isDark ? Color.white : Color.black).opacity(isScrubbing ? 0.95 : (isActive ? 0.75 : 0.42)))
-                        .frame(width: isScrubbing ? 9 : 6, height: thumbHeight)
-                        .offset(x: 4, y: thumbY)
-                        .animation(.easeOut(duration: 0.2), value: isActive)
-                        .animation(.easeOut(duration: 0.15), value: isScrubbing)
-                        .allowsHitTesting(false)
-
-                    if isScrubbing, apps.indices.contains(scrubIndex) {
-                        Text(apps[scrubIndex].name)
-                            .font(T.sans(17, .bold))
-                            .foregroundColor(T.isDark ? .white : .black)
-                            .lineLimit(1)
-                            .padding(.horizontal, 14)
-                            .frame(maxWidth: 220)
-                            .frame(height: 38)
-                            .fLiquidGlassPill(in: Capsule())
-                            .offset(x: 32, y: thumbY + thumbHeight / 2 - 19)
-                            .allowsHitTesting(false)
-                    }
-
-                    // Touch strip along the left edge.
-                    Color.clear
-                        .frame(width: stripWidth, height: trackHeight)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    scrub(to: value.location.y, travel: travel)
-                                }
-                                .onEnded { _ in
-                                    endScrub()
-                                }
-                        )
-                        .position(x: stripWidth / 2, y: topInset + trackHeight / 2)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-        }
-        .ignoresSafeArea()
-        // The bar stays on the physical left in every language.
-        .environment(\.layoutDirection, .leftToRight)
-        .onAppear { captureRestPosition() }
-        .onChange(of: metrics.maxY) { _ in captureRestPosition() }
-        .onChange(of: metrics.minY) { _ in
-            if !isScrubbing { flash() }
-        }
-    }
-
-    /// The content's resting position (before the user scrolls) is the reference for progress.
-    private func captureRestPosition() {
-        guard restMinY == nil, metrics.maxY > 0 else { return }
-        restMinY = metrics.minY
-    }
-
-    private func scrollProgress(viewport: CGFloat) -> CGFloat {
-        let rest = restMinY ?? metrics.minY
-        let scrolled = max(rest - metrics.minY, 0)
-        let remaining = max(metrics.maxY - viewport, 0)
-        let total = scrolled + remaining
-        guard total > 1 else { return 0 }
-        return min(scrolled / total, 1)
-    }
-
-    private func scrub(to y: CGFloat, travel: CGFloat) {
-        if !isScrubbing {
-            isScrubbing = true
-            hideTask?.cancel()
-            haptics.prepare()
-        }
-        let fraction = min(max((y - thumbHeight / 2) / max(travel, 1), 0), 1)
-        scrubProgress = fraction
-        guard !apps.isEmpty else { return }
-
-        let index = Int((fraction * CGFloat(apps.count - 1)).rounded())
-        guard index != scrubIndex else { return }
-        scrubIndex = index
-        haptics.selectionChanged()
-
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            if index == 0 {
-                proxy.scrollTo("appsTop", anchor: .top)
-            } else {
-                proxy.scrollTo(index, anchor: .top)
-            }
-        }
-    }
-
-    private func endScrub() {
-        isScrubbing = false
-        scrubIndex = -1
-        flash()
-    }
-
-    /// The thumb is always on screen; it gets brighter while the list moves and dims shortly after it stops.
-    private func flash() {
-        if !isActive { isActive = true }
-        hideTask?.cancel()
-        hideTask = Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run { isActive = false }
-        }
     }
 }
