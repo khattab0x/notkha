@@ -156,8 +156,8 @@ struct AppsView: View {
                 RepoAppDetailSheet(app: app)
             }
             .sheet(item: $customizeApp) { app in
-                AppCustomizeSheet(app: app) { name, bundleID in
-                    startCopies(app, count: 1, customName: name, customBundleID: bundleID)
+                AppCustomizeSheet(app: app) { name, bundleID, iconURL in
+                    startCopies(app, count: 1, customName: name, customBundleID: bundleID, customIconURL: iconURL)
                 }
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
@@ -456,7 +456,7 @@ struct AppsView: View {
 
     /// Creates `count` separately signed copies one after another. A custom
     /// name / bundle ID (from the Customize sheet) is only used for one copy.
-    private func startCopies(_ app: RepoApp, count: Int, customName: String? = nil, customBundleID: String? = nil) {
+    private func startCopies(_ app: RepoApp, count: Int, customName: String? = nil, customBundleID: String? = nil, customIconURL: URL? = nil) {
         guard app.downloadURL != nil, repositories.activeInstallID == nil else { return }
         Task {
             await MainActor.run { repositories.installError = nil }
@@ -465,7 +465,8 @@ struct AppsView: View {
                     app,
                     asAdditionalCopy: true,
                     customName: customName,
-                    customBundleID: customBundleID
+                    customBundleID: customBundleID,
+                    customIconURL: customIconURL
                 )
                 // Stop if the download failed or was cancelled.
                 let started = await MainActor.run {
@@ -529,7 +530,7 @@ struct AppsView: View {
 /// the copy, then "تثبيت التخصيص" starts the download and install.
 struct AppCustomizeSheet: View {
     let app: RepoApp
-    let onSave: (_ name: String, _ bundleID: String?) -> Void
+    let onSave: (_ name: String, _ bundleID: String?, _ iconURL: URL?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.forgeTheme) private var T
@@ -710,7 +711,23 @@ struct AppCustomizeSheet: View {
         // that case a unique copy identifier is generated automatically.
         let customBundle = (typedBundle.isEmpty || typedBundle == app.bundleIdentifier) ? nil : typedBundle
         dismiss()
-        onSave(finalName.isEmpty ? app.name : finalName, customBundle)
+        onSave(finalName.isEmpty ? app.name : finalName, customBundle, savePickedIcon())
+    }
+
+    /// Writes the photo picked from the library to a PNG that the signer can use
+    /// as the app icon. Returns nil when no photo was picked.
+    private func savePickedIcon() -> URL? {
+        guard let pickedImage, let data = pickedImage.pngData() else { return nil }
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("custom-icons", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("custom-icon-\(UUID().uuidString.prefix(8)).png")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
     }
 }
 
