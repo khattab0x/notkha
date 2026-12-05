@@ -459,40 +459,33 @@ struct AddSourceSheet: View {
         VStack(spacing: 0) {
             topBar
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(tr("Source URL", "رابط المصدر", "بەستەری سەرچاوە"))
-                        .font(T.sans(22, .bold))
-                        .foregroundColor(T.ink)
-                        .padding(.horizontal, 19)
-                        .padding(.top, 8)
-
+                VStack(alignment: .leading, spacing: 10) {
                     urlField
 
                     if let errorText {
-                        Text(errorText)
-                            .font(T.sans(12, .medium))
-                            .foregroundColor(T.bad)
-                            .padding(.horizontal, 19)
+                        footnote(errorText, color: T.bad)
+                    } else {
+                        footnote(tr("Enter the URL to verify it.",
+                                    "أدخل الرابط للتحقق منه.",
+                                    "بەستەرەکە بنووسە بۆ پشتڕاستکردنەوە."))
                     }
 
-                    footnote(tr("The only supported repositories are AltStore repositories.",
-                                "المستودعات المدعومة الوحيدة هي مستودعات AltStore.",
-                                "تەنها کۆگاکانی AltStore پشتگیری دەکرێن."))
+                    clipboardButton
+                        .padding(.top, 16)
 
-                    actionsCard
-                        .padding(.top, 14)
-
-                    footnote(tr("Import is supported from KravaSign/MapleSign and ESign.",
-                                "يدعم الاستيراد من KravaSign/MapleSign و ESign.",
-                                "هاوردەکردن لە KravaSign/MapleSign و ESign پشتگیری دەکرێت."))
+                    footnote(tr("Supports importing from ESign and similar apps.",
+                                "يدعم الاستيراد من ESign وغيرها من التطبيقات المماثلة.",
+                                "هاوردەکردن لە ESign و بەرنامە هاوشێوەکان پشتگیری دەکرێت."))
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 19.5)
+                .padding(.top, 45)
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
         }
-        .background(sheetColor.ignoresSafeArea())
+        // No solid background here: the system sheet material (liquid glass on iOS 26) shows through.
+        .presentationDetents([.height(480), .large])
         .presentationDragIndicator(.hidden)
         .sheet(isPresented: $showImporter) {
             ForgeDocumentPicker(contentTypes: [.item], onPick: { urls in
@@ -512,8 +505,8 @@ struct AddSourceSheet: View {
 
     private var topBar: some View {
         ZStack {
-            Text(tr("Add Source", "اضافة مصدر", "زیادکردنی سەرچاوە"))
-                .font(T.sans(16, .bold))
+            Text(tr("Add Repository", "إضافة مستودع", "زیادکردنی کۆگا"))
+                .font(T.sans(17, .bold))
                 .foregroundColor(T.ink)
 
             HStack {
@@ -529,31 +522,31 @@ struct AddSourceSheet: View {
             }
             .environment(\.layoutDirection, .leftToRight)
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 19.5)
+        .padding(.top, 19)
     }
 
     private var closeButton: some View {
         Button { dismiss() } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 16, weight: .bold))
+            Text(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"))
+                .font(T.sans(17, .semibold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 40, height: 40)
-                .fNavigationGlass(in: Circle())
-                .contentShape(Circle())
+                .padding(.horizontal, 17)
+                .frame(height: 43)
+                .fNavigationGlass(in: Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(tr("Close", "إغلاق", "داخستن"))
+        .accessibilityLabel(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"))
     }
 
     private var saveButton: some View {
         Button(action: save) {
-            Text(tr("Save", "حفظ", "پاشەکەوتکردن"))
-                .font(T.sans(16, .bold))
+            Text(tr("Add", "إضافة", "زیادکردن"))
+                .font(T.sans(17, .semibold))
                 .foregroundColor((T.isDark ? Color.white : Color.black).opacity(isEmpty ? 0.35 : 1))
-                .padding(.horizontal, 16)
-                .frame(height: 40)
+                .padding(.horizontal, 17)
+                .frame(height: 43)
                 .fNavigationGlass(in: Capsule())
                 .contentShape(Capsule())
         }
@@ -564,13 +557,13 @@ struct AddSourceSheet: View {
     private var urlField: some View {
         ZStack(alignment: .leading) {
             if urlText.isEmpty {
-                Text(tr("Enter source URL", "أدخل رابط المصدر", "بەستەری سەرچاوە بنووسە"))
-                    .font(T.sans(16, .medium))
+                Text(tr("Repository URL", "رابط المستودع", "بەستەری کۆگا"))
+                    .font(T.sans(17, .medium))
                     .foregroundColor(T.ink3)
                     .allowsHitTesting(false)
             }
             TextField("", text: $urlText)
-                .font(T.sans(16, .semibold))
+                .font(T.sans(17, .semibold))
                 .foregroundColor(T.ink)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
@@ -580,56 +573,40 @@ struct AddSourceSheet: View {
                 .onSubmit { if !isEmpty { save() } }
                 .onChange(of: urlText) { _ in errorText = nil }
         }
-        .padding(.horizontal, 19)
-        .frame(height: 48)
+        .padding(.horizontal, 20)
+        .frame(height: 52)
         .background(Capsule().fill(cardFill))
     }
 
-    private var actionsCard: some View {
-        VStack(spacing: 0) {
-            actionRow(symbol: "square.and.arrow.down",
-                      title: tr("Import", "استيراد", "هاوردەکردن")) {
-                fieldFocused = false
-                showImporter = true
-            }
-            Rectangle()
-                .fill(T.rule)
-                .frame(height: 1)
-                .padding(.leading, 20 + 22 + 12)
-                .padding(.trailing, 18)
-            actionRow(symbol: "doc.on.doc",
-                      title: tr("Export", "تصدير", "هەناردەکردن")) {
-                fieldFocused = false
-                exportSources()
-            }
-        }
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(cardFill))
-    }
-
-    private func actionRow(symbol: String, title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundColor(peach)
-                    .frame(width: 22)
-                Text(title)
-                    .font(T.sans(16, .semibold))
-                    .foregroundColor(peach)
+    /// Single capsule button: reads the clipboard (iOS shows the "Allow Paste"
+    /// prompt when the text was copied in another app) and adds the links found.
+    private var clipboardButton: some View {
+        Button {
+            fieldFocused = false
+            importFromClipboard()
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 21, weight: .regular))
+                    .frame(width: 24)
+                Text(tr("Import from Clipboard", "استيراد من الحافظة", "هاوردەکردن لە کلیپبۆرد"))
+                    .font(T.sans(17, .medium))
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 20)
-            .frame(height: 48)
-            .contentShape(Rectangle())
+            .foregroundColor(Color(red: 0.04, green: 0.52, blue: 1.0))
+            .padding(.horizontal, 21)
+            .frame(height: 52)
+            .background(Capsule().fill(cardFill))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
 
-    private func footnote(_ text: String) -> some View {
+    private func footnote(_ text: String, color: Color? = nil) -> some View {
         Text(text)
-            .font(T.sans(12, .medium))
-            .foregroundColor(T.ink3)
-            .padding(.horizontal, 19)
+            .font(T.sans(13, .medium))
+            .foregroundColor(color ?? T.ink3)
+            .padding(.horizontal, 20)
     }
 
     // MARK: Actions
@@ -653,6 +630,23 @@ struct AddSourceSheet: View {
             TopBannerCenter.shared.show(tr("Could not read the file", "تعذرت قراءة الملف", "فایلەکە نەخوێندرایەوە"))
             return
         }
+        importLinks(from: text, emptyMessage: tr("No new sources found", "لم يتم العثور على مصادر جديدة", "هیچ سەرچاوەیەکی نوێ نەدۆزرایەوە"))
+    }
+
+    /// Reading `UIPasteboard.general.string` is what makes iOS ask "Allow Paste?".
+    private func importFromClipboard() {
+        guard let text = UIPasteboard.general.string,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            TopBannerCenter.shared.show(tr("Clipboard is empty", "الحافظة فارغة", "کلیپبۆرد بەتاڵە"))
+            return
+        }
+        importLinks(from: text, emptyMessage: tr("No links found in the clipboard",
+                                                 "لم يتم العثور على روابط في الحافظة",
+                                                 "هیچ بەستەرێک لە کلیپبۆرد نەدۆزرایەوە"))
+    }
+
+    /// Pulls every http(s) link out of `text` and adds each one as a source.
+    private func importLinks(from text: String, emptyMessage: String) {
         let skipped: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "ico", "ipa"]
         var found: [String] = []
         if let regex = try? NSRegularExpression(pattern: "https?://[^\\s\"'<>\\\\),\\]\\}]+") {
@@ -675,7 +669,7 @@ struct AddSourceSheet: View {
         TopBannerCenter.shared.show(
             added > 0
                 ? tr("Imported \(added) sources", "تم استيراد \(added) مصدر", "\(added) سەرچاوە هاوردە کرا")
-                : tr("No new sources found", "لم يتم العثور على مصادر جديدة", "هیچ سەرچاوەیەکی نوێ نەدۆزرایەوە")
+                : emptyMessage
         )
         if added > 0 { dismiss() }
     }
