@@ -2079,61 +2079,70 @@ struct ImportedAppIcon: View {
 /// its normal place without deleting anything.
 struct SwipeToDeleteRow<Content: View>: View {
     let deleteTitle: String
-    var isEnabled: Bool = true
+    let isEnabled: Bool
     let onDelete: () -> Void
-    @ViewBuilder var content: () -> Content
+    let content: Content
 
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.forgeTheme) private var T
 
     @State private var offset: CGFloat = 0
-    @State private var isOpen = false
-    /// nil until the drag direction is known: only horizontal drags move the
-    /// row, vertical drags keep scrolling the list.
-    @State private var isHorizontalDrag: Bool?
+    @State private var isOpen: Bool = false
+    /// 0 = not decided yet, 1 = horizontal drag, 2 = vertical drag (ignored).
+    @State private var dragAxis: Int = 0
 
-    private let openWidth: CGFloat = 110
+    init(deleteTitle: String,
+         isEnabled: Bool = true,
+         onDelete: @escaping () -> Void,
+         @ViewBuilder content: () -> Content) {
+        self.deleteTitle = deleteTitle
+        self.isEnabled = isEnabled
+        self.onDelete = onDelete
+        self.content = content()
+    }
+
+    private var openWidth: CGFloat { 110 }
 
     var body: some View {
-        ZStack(alignment: .leading) {
+        let deleteOpacity: Double = Double(min(1, max(0, offset / 50)))
+        let cardOpacity: Double = Double(min(1, max(0, offset / 40)))
+
+        return ZStack(alignment: .leading) {
             deleteButton
                 .padding(.leading, 20)
-                .opacity(min(1, max(0, offset / 50)))
+                .opacity(deleteOpacity)
                 .allowsHitTesting(isOpen)
 
-            content()
+            content
                 .environment(\.layoutDirection, layoutDirection)
-                .background {
+                .background(
                     RoundedRectangle(cornerRadius: 30, style: .continuous)
                         .fill(Color(white: 0.17))
                         .padding(.horizontal, 6)
-                        .opacity(min(1, max(0, offset / 40)))
-                }
-                .overlay {
-                    if isOpen {
-                        // While open, a tap anywhere on the row just closes it.
-                        Color.black.opacity(0.001)
-                            .contentShape(Rectangle())
-                            .onTapGesture { close() }
-                    }
-                }
+                        .opacity(cardOpacity)
+                )
+                .overlay(tapToCloseLayer)
                 .offset(x: offset)
-                .simultaneousGesture(dragGesture, including: isEnabled ? .all : .subviews)
+                .simultaneousGesture(dragGesture)
         }
         // Delete stays on the physical left in every language.
         .environment(\.layoutDirection, .leftToRight)
-        .onChange(of: isEnabled) { enabled in
-            if !enabled { close() }
+    }
+
+    @ViewBuilder
+    private var tapToCloseLayer: some View {
+        if isOpen {
+            // While open, a tap anywhere on the row just closes it.
+            Color.black.opacity(0.001)
+                .contentShape(Rectangle())
+                .onTapGesture { close() }
         }
     }
 
     private var deleteButton: some View {
         Button {
             ForgeInteractionFeedback.playLightHaptic()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                isOpen = false
-                offset = 0
-            }
+            close()
             onDelete()
         } label: {
             VStack(spacing: 6) {
@@ -2161,12 +2170,13 @@ struct SwipeToDeleteRow<Content: View>: View {
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .onChanged { value in
-                if isHorizontalDrag == nil {
-                    isHorizontalDrag = abs(value.translation.width) > abs(value.translation.height)
+                guard isEnabled else { return }
+                if dragAxis == 0 {
+                    dragAxis = abs(value.translation.width) > abs(value.translation.height) ? 1 : 2
                 }
-                guard isHorizontalDrag == true else { return }
+                guard dragAxis == 1 else { return }
                 let base: CGFloat = isOpen ? openWidth : 0
-                let raw = base + value.translation.width
+                let raw: CGFloat = base + value.translation.width
                 if raw > openWidth {
                     // Rubber-band past the open position.
                     offset = openWidth + (raw - openWidth) * 0.25
@@ -2175,11 +2185,14 @@ struct SwipeToDeleteRow<Content: View>: View {
                 }
             }
             .onEnded { value in
-                defer { isHorizontalDrag = nil }
-                guard isHorizontalDrag == true else { return }
+                let wasHorizontal = (dragAxis == 1)
+                dragAxis = 0
+                guard isEnabled, wasHorizontal else { return }
                 let base: CGFloat = isOpen ? openWidth : 0
-                let predicted = base + value.predictedEndTranslation.width
-                let shouldOpen = predicted > openWidth * 0.5 && offset > openWidth * 0.25
+                let predicted: CGFloat = base + value.predictedEndTranslation.width
+                let passedHalf: Bool = predicted > openWidth * 0.5
+                let movedEnough: Bool = offset > openWidth * 0.25
+                let shouldOpen: Bool = passedHalf && movedEnough
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                     isOpen = shouldOpen
                     offset = shouldOpen ? openWidth : 0
