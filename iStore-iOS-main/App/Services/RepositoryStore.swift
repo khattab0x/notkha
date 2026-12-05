@@ -219,6 +219,8 @@ final class RepositoryStore: ObservableObject {
     /// Optional name / bundle ID typed in the "Customize" sheet for a repeated copy.
     @Published var pendingCustomName: String?
     @Published var pendingCustomBundleID: String?
+    /// Icon picked in the Customize App sheet; applied when the copy is signed.
+    @Published var pendingCustomIconURL: URL?
 
     /// Set when a download finishes — the silent installer observes this and loads it.
     @Published var pendingIPA: URL?
@@ -443,6 +445,7 @@ final class RepositoryStore: ObservableObject {
             self.pendingInstallAsAdditionalCopy = false
             self.pendingCustomName = nil
             self.pendingCustomBundleID = nil
+            self.pendingCustomIconURL = nil
             self.installWatchdogTask = nil
         }
     }
@@ -461,6 +464,7 @@ final class RepositoryStore: ObservableObject {
             pendingInstallAsAdditionalCopy = false
             pendingCustomName = nil
             pendingCustomBundleID = nil
+            pendingCustomIconURL = nil
             installWatchdogTask?.cancel()
             installWatchdogTask = nil
         }
@@ -476,6 +480,7 @@ final class RepositoryStore: ObservableObject {
         pendingInstallAsAdditionalCopy = false
         pendingCustomName = nil
         pendingCustomBundleID = nil
+        pendingCustomIconURL = nil
         pendingIPA = nil
         installError = nil
         installWatchdogTask?.cancel()
@@ -590,7 +595,8 @@ final class RepositoryStore: ObservableObject {
         _ app: RepoApp,
         asAdditionalCopy: Bool = false,
         customName: String? = nil,
-        customBundleID: String? = nil
+        customBundleID: String? = nil,
+        customIconURL: URL? = nil
     ) async {
         guard let url = app.downloadURL else {
             downloadError = "This app has no download URL."
@@ -603,6 +609,7 @@ final class RepositoryStore: ObservableObject {
         pendingInstallAsAdditionalCopy = asAdditionalCopy
         pendingCustomName = customName
         pendingCustomBundleID = customBundleID
+        pendingCustomIconURL = customIconURL
         downloadError = nil
 
         // Keep downloading if the user leaves the app or the screen locks: a plain
