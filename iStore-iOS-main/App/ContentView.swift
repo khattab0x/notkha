@@ -556,13 +556,25 @@ struct ContentView: View {
             if !imported.isEmpty {
                 librarySectionHeader(localized("Imported", "المستورد"), count: imported.count)
                 ForEach(imported, id: \.path) { url in
-                    importedRow(url)
+                    SwipeToDeleteRow(
+                        deleteTitle: localized("Delete", "حذف"),
+                        isEnabled: !isEditing,
+                        onDelete: { removeImported(url) }
+                    ) {
+                        importedRow(url)
+                    }
                 }
             }
             if !signed.isEmpty {
                 librarySectionHeader(localized("Signed", "الموقّعة"), count: signed.count)
                 ForEach(signed) { record in
-                    signedRow(record)
+                    SwipeToDeleteRow(
+                        deleteTitle: localized("Delete", "حذف"),
+                        isEnabled: !isEditing,
+                        onDelete: { history.delete(record) }
+                    ) {
+                        signedRow(record)
+                    }
                 }
             }
         }
@@ -2056,5 +2068,122 @@ struct ImportedAppIcon: View {
             }
             image = UIImage(contentsOfFile: url.path)
         }
+    }
+}
+
+
+// MARK: - Swipe right to reveal Delete
+
+/// Wraps a list row: drag it to the right to reveal a round "Delete" button
+/// on the left. Drag it back to the left (or tap the row) and it returns to
+/// its normal place without deleting anything.
+struct SwipeToDeleteRow<Content: View>: View {
+    let deleteTitle: String
+    var isEnabled: Bool = true
+    let onDelete: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.forgeTheme) private var T
+
+    @State private var offset: CGFloat = 0
+    @State private var isOpen = false
+    /// nil until the drag direction is known: only horizontal drags move the
+    /// row, vertical drags keep scrolling the list.
+    @State private var isHorizontalDrag: Bool?
+
+    private let openWidth: CGFloat = 110
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            deleteButton
+                .padding(.leading, 20)
+                .opacity(min(1, max(0, offset / 50)))
+                .allowsHitTesting(isOpen)
+
+            content()
+                .environment(\.layoutDirection, layoutDirection)
+                .background {
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .fill(Color(white: 0.17))
+                        .padding(.horizontal, 6)
+                        .opacity(min(1, max(0, offset / 40)))
+                }
+                .overlay {
+                    if isOpen {
+                        // While open, a tap anywhere on the row just closes it.
+                        Color.black.opacity(0.001)
+                            .contentShape(Rectangle())
+                            .onTapGesture { close() }
+                    }
+                }
+                .offset(x: offset)
+                .simultaneousGesture(dragGesture, including: isEnabled ? .all : .subviews)
+        }
+        // Delete stays on the physical left in every language.
+        .environment(\.layoutDirection, .leftToRight)
+        .onChange(of: isEnabled) { enabled in
+            if !enabled { close() }
+        }
+    }
+
+    private var deleteButton: some View {
+        Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                isOpen = false
+                offset = 0
+            }
+            onDelete()
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "trash")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 68, height: 68)
+                    .background(Circle().fill(Color(white: 0.28)))
+                Text(deleteTitle)
+                    .font(T.sans(15, .medium))
+                    .foregroundColor(T.ink3)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(deleteTitle)
+    }
+
+    private func close() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            isOpen = false
+            offset = 0
+        }
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                if isHorizontalDrag == nil {
+                    isHorizontalDrag = abs(value.translation.width) > abs(value.translation.height)
+                }
+                guard isHorizontalDrag == true else { return }
+                let base: CGFloat = isOpen ? openWidth : 0
+                let raw = base + value.translation.width
+                if raw > openWidth {
+                    // Rubber-band past the open position.
+                    offset = openWidth + (raw - openWidth) * 0.25
+                } else {
+                    offset = max(0, raw)
+                }
+            }
+            .onEnded { value in
+                defer { isHorizontalDrag = nil }
+                guard isHorizontalDrag == true else { return }
+                let base: CGFloat = isOpen ? openWidth : 0
+                let predicted = base + value.predictedEndTranslation.width
+                let shouldOpen = predicted > openWidth * 0.5 && offset > openWidth * 0.25
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    isOpen = shouldOpen
+                    offset = shouldOpen ? openWidth : 0
+                }
+            }
     }
 }
