@@ -1187,6 +1187,7 @@ struct FavoritesView: View {
     @State private var selection = Set<String>()
     @State private var confirmDeleteAll = false
     @State private var confirmDeleteSelected = false
+    @State private var isRefreshing = false
 
     /// Soft purple used for the download button (matches the tab tint).
     private let tint = Color(red: 0.72, green: 0.62, blue: 0.91)
@@ -1260,6 +1261,7 @@ struct FavoritesView: View {
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
+            .refreshable { await refreshSources() }
             .sheet(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
@@ -1298,15 +1300,54 @@ struct FavoritesView: View {
         }
     }
 
+    /// Re-downloads every source so favorites show the latest versions.
+    private func refreshSources() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        let repos = repositories.repositories
+        await withTaskGroup(of: Void.self) { group in
+            for repo in repos {
+                group.addTask {
+                    await repositories.refresh(repo)
+                }
+            }
+        }
+    }
+
+    /// Round glass refresh button next to the "…" menu.
+    private var refreshButton: some View {
+        Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            Task { await refreshSources() }
+        } label: {
+            Group {
+                if isRefreshing {
+                    ProgressView()
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 20, weight: .semibold))
+                }
+            }
+            .foregroundColor(T.isDark ? .white : .black)
+            .frame(width: 44, height: 44)
+            .fNavigationGlass(in: Circle())
+            .contentShape(Circle())
+        }
+        .disabled(isRefreshing)
+        .accessibilityLabel(tr("Refresh", "تحديث", "نوێکردنەوە"))
+    }
+
     // MARK: Header
 
     private func header(hasItems: Bool) -> some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 10) {
                 if !isRootTab {
                     GlassBackButton(action: { dismiss() })
                 }
                 Spacer(minLength: 0)
+                if !isEditing { refreshButton }
                 if hasItems {
                     if isEditing { editControls } else { moreMenu }
                 }
