@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 /// Apps tab — a compact storefront for apps discovered from connected sources.
 struct AppsView: View {
     @EnvironmentObject private var repositories: RepositoryStore
@@ -7,8 +8,9 @@ struct AppsView: View {
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
     @AppStorage("settings.autoRefreshSources") private var autoRefresh = true
-    @AppStorage("favorites.ids") private var favoritesRaw = ""
     @State private var selectedApp: RepoApp?
+    /// App whose "Customize App" sheet is open (long-press menu).
+    @State private var customizeApp: RepoApp?
     @State private var showSettings = false
     @State private var showLibrary = false
     @State private var searchText = ""
@@ -152,6 +154,11 @@ struct AppsView: View {
             .contentShape(Rectangle())
             .sheet(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
+            }
+            .sheet(item: $customizeApp) { app in
+                AppCustomizeSheet(app: app) { name, bundleID in
+                    startCopies(app, count: 1, customName: name, customBundleID: bundleID)
+                }
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
             .onChange(of: selectedCategory) { _ in refreshDisplayedApps() }
@@ -389,7 +396,6 @@ struct AppsView: View {
     }
 
     private func appRow(_ app: RepoApp) -> some View {
-        let isFavorite = Favorites.ids(favoritesRaw).contains(app.favoriteKey)
         let isArabic = AppLanguage.usesArabicScript(languageCode)
         return HStack(spacing: 14) {
             Button {
@@ -407,23 +413,6 @@ struct AppsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .contextMenu {
-                // The heart button was removed from the row for a cleaner
-                // storefront look; favorites stay available on long press.
-                Button {
-                    favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
-                    TopBannerCenter.shared.show(isFavorite
-                        ? (isArabic ? "تمت الإزالة من المفضلة" : "Removed from Favorites")
-                        : (isArabic ? "تمت الإضافة إلى المفضلة" : "Added to Favorites"))
-                } label: {
-                    Label(
-                        isFavorite
-                            ? (isArabic ? "إزالة من المفضلة" : "Remove from Favorites")
-                            : (isArabic ? "إضافة إلى المفضلة" : "Add to Favorites"),
-                        systemImage: isFavorite ? "heart.slash" : "heart"
-                    )
-                }
-            }
 
             getButton(app)
         }
@@ -437,6 +426,62 @@ struct AppsView: View {
                 .frame(height: 1)
                 .padding(.leading, 13 + 54 + 11)
                 .padding(.trailing, 13)
+        }
+        // Long press lifts the whole row, like the system context menu.
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contextMenu {
+            Menu {
+                ForEach(1...5, id: \.self) { count in
+                    Button {
+                        ForgeInteractionFeedback.playLightHaptic()
+                        startCopies(app, count: count)
+                    } label: {
+                        Label(isArabic ? "نسخة \(count)" : "Copy \(count)",
+                              systemImage: "\(count).circle")
+                    }
+                }
+            } label: {
+                Label(isArabic ? "تكرار التطبيق" : "Repeat App",
+                      systemImage: "plus.square.on.square")
+            }
+            Button {
+                ForgeInteractionFeedback.playLightHaptic()
+                customizeApp = app
+            } label: {
+                Label(isArabic ? "تخصيص التطبيق" : "Customize App",
+                      systemImage: "slider.horizontal.3")
+            }
+        }
+    }
+
+    /// Creates `count` separately signed copies one after another. A custom
+    /// name / bundle ID (from the Customize sheet) is only used for one copy.
+    private func startCopies(_ app: RepoApp, count: Int, customName: String? = nil, customBundleID: String? = nil) {
+        guard app.downloadURL != nil, repositories.activeInstallID == nil else { return }
+        Task {
+            await MainActor.run { repositories.installError = nil }
+            for _ in 0..<max(count, 1) {
+                await repositories.download(
+                    app,
+                    asAdditionalCopy: true,
+                    customName: customName,
+                    customBundleID: customBundleID
+                )
+                // Stop if the download failed or was cancelled.
+                let started = await MainActor.run {
+                    repositories.activeInstallID != nil && repositories.downloadError == nil && repositories.installError == nil
+                }
+                if !started { break }
+                // Wait for signing + installing of this copy before the next one.
+                while await MainActor.run(body: { repositories.activeInstallID != nil }) {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    if Task.isCancelled { break }
+                }
+                let failed = await MainActor.run {
+                    repositories.installError != nil || repositories.downloadError != nil
+                }
+                if failed { break }
+            }
         }
     }
 
@@ -475,6 +520,197 @@ struct AppsView: View {
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.52 : 1)
+    }
+}
+
+// MARK: - Customize App sheet (long-press menu)
+
+/// Bottom sheet opened from the long-press menu: edit the name and Bundle ID of
+/// the copy, then "تثبيت التخصيص" starts the download and install.
+struct AppCustomizeSheet: View {
+    let app: RepoApp
+    let onSave: (_ name: String, _ bundleID: String?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    @State private var name = ""
+    @State private var bundleID = ""
+    @State private var pickedItem: PhotosPickerItem?
+    @State private var pickedImage: UIImage?
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+    private let accent = Color(red: 0.25, green: 0.55, blue: 1.0)
+
+    private var sheetFill: Color {
+        T.isDark ? Color(red: 0.075, green: 0.075, blue: 0.085) : Color(red: 0.95, green: 0.95, blue: 0.97)
+    }
+    private var cardStroke: Color {
+        T.isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.10)
+    }
+    private var fieldFill: Color {
+        T.isDark ? Color(white: 0.13) : Color(white: 0.92)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            card
+                .padding(.horizontal, 22)
+                .padding(.top, 18)
+            Button(action: save) {
+                Text(isArabic ? "تثبيت التخصيص" : "Install Customization")
+                    .font(T.sans(22, .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 44)
+                    .frame(height: 58)
+                    .background(Capsule().fill(accent))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(GlassTactileButtonStyle())
+            .padding(.top, 22)
+            Spacer(minLength: 0)
+        }
+        .background(sheetFill.ignoresSafeArea())
+        .presentationDetents([.height(400)])
+        .presentationCornerRadius(34)
+        .presentationDragIndicator(.visible)
+        .onAppear {
+            if name.isEmpty { name = app.name }
+            if bundleID.isEmpty { bundleID = app.bundleIdentifier }
+        }
+        .onChange(of: pickedItem) { _ in
+            Task {
+                if let data = try? await pickedItem?.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    pickedImage = image
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        let close = Button {
+            dismiss()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(T.isDark ? .white.opacity(0.85) : .black.opacity(0.7))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(T.isDark ? Color(white: 0.28) : Color(white: 0.85)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+
+        let title = Text(isArabic ? "تخصيص التطبيق" : "Customize App")
+            .font(T.sans(26, .bold))
+            .foregroundColor(T.ink)
+
+        return HStack {
+            if isArabic {
+                close
+                Spacer(minLength: 8)
+                title
+            } else {
+                title
+                Spacer(minLength: 8)
+                close
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 22)
+        .padding(.top, 34)
+    }
+
+    private var card: some View {
+        let fields = VStack(alignment: isArabic ? .trailing : .leading, spacing: 8) {
+            Text(isArabic ? "تعديل الاسم" : "Edit name")
+                .font(T.sans(16, .medium))
+                .foregroundColor(T.ink3)
+            fieldBox(icon: "pencil", iconColor: accent) {
+                TextField(app.name, text: $name)
+                    .autocorrectionDisabled()
+            }
+            Text(isArabic ? "تعديل البندل" : "Edit bundle ID")
+                .font(T.sans(16, .medium))
+                .foregroundColor(T.ink3)
+                .padding(.top, 4)
+            fieldBox(icon: "number", iconColor: accent) {
+                TextField(app.bundleIdentifier.isEmpty ? "com.example.app" : app.bundleIdentifier,
+                          text: $bundleID)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+        }
+
+        return HStack(alignment: .center, spacing: 14) {
+            if isArabic {
+                fields
+                iconPicker
+            } else {
+                iconPicker
+                fields
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .stroke(cardStroke, lineWidth: 1)
+        )
+    }
+
+    private func fieldBox<Content: View>(icon: String, iconColor: Color,
+                                         @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            content()
+                .font(T.sans(20, .bold))
+                .foregroundColor(T.ink)
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(iconColor)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 52)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(fieldFill))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(cardStroke, lineWidth: 1))
+    }
+
+    private var iconPicker: some View {
+        ZStack(alignment: .bottomLeading) {
+            Group {
+                if let pickedImage {
+                    Image(uiImage: pickedImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 100, height: 100)
+                        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+                } else {
+                    CachedAppIcon(url: app.iconURL, size: 100, cornerRadius: 23)
+                }
+            }
+            PhotosPicker(selection: $pickedItem, matching: .images) {
+                Image(systemName: "camera.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(accent.opacity(0.9)))
+                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+            }
+            .offset(x: -10, y: 10)
+        }
+        .frame(width: 100, height: 100)
+    }
+
+    private func save() {
+        let finalName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typedBundle = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Keeping the original Bundle ID would overwrite the original app, so in
+        // that case a unique copy identifier is generated automatically.
+        let customBundle = (typedBundle.isEmpty || typedBundle == app.bundleIdentifier) ? nil : typedBundle
+        dismiss()
+        onSave(finalName.isEmpty ? app.name : finalName, customBundle)
     }
 }
 
