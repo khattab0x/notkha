@@ -194,7 +194,7 @@ private struct ForgeRootView: View {
                     Label {
                         Text("Sources")
                     } icon: {
-                        Image(systemName: "globe.desk")
+                        Image(systemName: "cart.fill")
                     }
                 }
                 .tag(5)
