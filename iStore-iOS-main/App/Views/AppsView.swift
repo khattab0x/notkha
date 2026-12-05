@@ -16,15 +16,44 @@ struct AppsView: View {
     @ObservedObject private var notificationFeed = NotificationFeed.shared
     /// "default", "az" or "za" — chosen from the filter button in the top bar.
     @State private var sortMode = "default"
+    /// "all", "iq" or "jailbreak" — chosen from the filter menu in the top bar.
+    @State private var selectedCategory = "all"
     @State private var displayedApps: [RepoApp] = []
     @State private var didInitialRefresh = false
     // Reads / drives the list's UIScrollView. Held in @State (not observed) so scrolling never re-renders this view.
     @State private var scrollController = AppsScrollController()
     @FocusState private var searchFieldFocused: Bool
 
+    /// Each category has its own AltStore-style apps.json on GitHub. Upload the
+    /// apps of a category to its file and they show up under that category only.
+    private static let iqSourceURL =
+        "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/iq.json"
+    private static let jailbreakSourceURL =
+        "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/jailbreak.json"
+
+    /// Adds the category files as sources (once) so they are fetched like any other source.
+    private func registerCategorySources() {
+        repositories.add(urlString: Self.iqSourceURL)
+        repositories.add(urlString: Self.jailbreakSourceURL)
+    }
+
     private var allApps: [RepoApp] {
-        repositories.repositories.flatMap { repo in
-            repositories.catalog[repo.id]?.apps ?? []
+        repositories.repositories
+            .filter { matchesSelectedCategory($0) }
+            .flatMap { repo in
+                repositories.catalog[repo.id]?.apps ?? []
+            }
+    }
+
+    /// "All" shows every source; "iQ" and "Jailbreak" show only their own file.
+    private func matchesSelectedCategory(_ repo: Repository) -> Bool {
+        switch selectedCategory {
+        case "iq":
+            return repo.url.absoluteString == Self.iqSourceURL
+        case "jailbreak":
+            return repo.url.absoluteString == Self.jailbreakSourceURL
+        default:
+            return true
         }
     }
 
@@ -107,6 +136,7 @@ struct AppsView: View {
                 }
                 .task {
                     guard !didInitialRefresh else { return }
+                    registerCategorySources()
                     while !repositories.catalogCacheLoaded {
                         try? await Task.sleep(nanoseconds: 20_000_000)
                     }
@@ -135,6 +165,7 @@ struct AppsView: View {
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
             .onChange(of: sortMode) { _ in refreshDisplayedApps() }
+            .onChange(of: selectedCategory) { _ in refreshDisplayedApps() }
             .fullScreenCover(isPresented: $showNotifications) {
                 NotificationsFeedView()
             }
@@ -220,6 +251,34 @@ struct AppsView: View {
         .accessibilityLabel(isArabic ? "التوقيع" : "Signing")
 
         let filter = Menu {
+            Button {
+                selectedCategory = "all"
+            } label: {
+                if selectedCategory == "all" {
+                    Label(isArabic ? "الكل" : "All", systemImage: "checkmark")
+                } else {
+                    Text(isArabic ? "الكل" : "All")
+                }
+            }
+            Button {
+                selectedCategory = "iq"
+            } label: {
+                if selectedCategory == "iq" {
+                    Label(isArabic ? "أدوات iQ" : "iQ Tools", systemImage: "checkmark")
+                } else {
+                    Text(isArabic ? "أدوات iQ" : "iQ Tools")
+                }
+            }
+            Button {
+                selectedCategory = "jailbreak"
+            } label: {
+                if selectedCategory == "jailbreak" {
+                    Label(isArabic ? "تطبيقات الجلبريك" : "Jailbreak Apps", systemImage: "checkmark")
+                } else {
+                    Text(isArabic ? "تطبيقات الجلبريك" : "Jailbreak Apps")
+                }
+            }
+            Divider()
             Button {
                 sortMode = "default"
             } label: {
