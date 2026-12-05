@@ -28,10 +28,6 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Ksign needs access to your photos so you can choose an icon for your apps.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Ksign needs permission to save images to your photo library.</string>
 	<key>CFBundleName</key>
 	<string>Ksign</string>
 	<key>CFBundlePackageType</key>
