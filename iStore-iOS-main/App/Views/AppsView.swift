@@ -453,6 +453,7 @@ struct AppsView: View {
 
 /// Finds the UIScrollView behind the SwiftUI ScrollView, so its real offset can be read
 /// (any scroll, from anywhere on the screen) and driven (when the bar is dragged).
+@MainActor
 final class AppsScrollController: ObservableObject {
     @Published private(set) var scrolledDistance: CGFloat = 0
     @Published private(set) var progress: CGFloat = 0
@@ -465,10 +466,10 @@ final class AppsScrollController: ObservableObject {
         self.scrollView = scrollView
         observations = [
             scrollView.observe(\.contentOffset, options: [.initial, .new]) { [weak self] _, _ in
-                self?.refresh()
+                Task { @MainActor in self?.refresh() }
             },
             scrollView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
-                DispatchQueue.main.async { self?.refresh() }
+                Task { @MainActor in self?.refresh() }
             }
         ]
     }
