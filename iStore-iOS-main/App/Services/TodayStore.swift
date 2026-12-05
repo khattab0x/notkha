@@ -112,6 +112,53 @@ final class TodayStore: ObservableObject {
               let feed = Self.decode(data), !feed.cards.isEmpty else { return }
         cards = feed.cards
         try? data.write(to: cacheURL, options: .atomic)
+        announceNewCards(feed.cards)
+    }
+
+    private static let seenKey = "today.seenCardIDs.v1"
+
+    /// Apps of the last downloaded Today feed (lets a bell row open its app).
+    static func cachedApps() -> [RepoApp] {
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("today-apps.json")
+        guard let data = try? Data(contentsOf: url), let feed = decode(data) else { return [] }
+        return feed.cards.map(\.app)
+    }
+
+    /// Phone notification for every card that was not in the Today feed before.
+    /// The first run only remembers the current cards, so nothing is announced then.
+    private func announceNewCards(_ newCards: [TodayCard]) {
+        let defaults = UserDefaults.standard
+        let ids = newCards.map(\.id)
+        guard let saved = defaults.stringArray(forKey: Self.seenKey) else {
+            defaults.set(ids, forKey: Self.seenKey)
+            return
+        }
+        let seen = Set(saved)
+        let fresh = newCards.filter { !seen.contains($0.id) }
+        defaults.set(Array(seen.union(ids)), forKey: Self.seenKey)
+        guard !fresh.isEmpty else { return }
+
+        // Bell button in the Apps tab.
+        NotificationFeed.shared.record(added: fresh.map(\.app), updated: [])
+
+        let english = defaults.string(forKey: "app.language") == "en"
+        if fresh.count > 3 {
+            LocalNotifier.postIfEnabled(
+                title: "Ksign",
+                body: english ? "\(fresh.count) new apps were added." : "تمت إضافة \(fresh.count) تطبيقات جديدة.",
+                kind: .appAdded
+            )
+        } else {
+            for card in fresh {
+                LocalNotifier.postIfEnabled(
+                    title: card.app.name,
+                    body: english ? "New app added." : "تمت إضافة تطبيق جديد.",
+                    app: card.app,
+                    kind: .appAdded
+                )
+            }
+        }
     }
 
     private static func decode(_ data: Data) -> TodayFeed? {
