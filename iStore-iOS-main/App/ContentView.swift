@@ -35,6 +35,7 @@ struct ContentView: View {
     @State private var automaticInstallAppID: String?
     @State private var automaticInstallAsAdditionalCopy = false
     @State private var automaticCustomBundleID: String?
+    @State private var automaticCustomIconURL: URL?
     @State private var showIPAImporter = false
     @State private var showImportSheet = false
     @State private var showProfileSheet = false
@@ -827,13 +828,16 @@ struct ContentView: View {
         let installAsAdditionalCopy = repoStore.pendingInstallAsAdditionalCopy
         let customName = repoStore.pendingCustomName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let customBundleID = repoStore.pendingCustomBundleID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let customIconURL = repoStore.pendingCustomIconURL
         repoStore.pendingIPA = nil
         repoStore.pendingAppID = nil
         repoStore.pendingAppName = nil
         repoStore.pendingInstallAsAdditionalCopy = false
         repoStore.pendingCustomName = nil
         repoStore.pendingCustomBundleID = nil
+        repoStore.pendingCustomIconURL = nil
 
+        automaticCustomIconURL = customIconURL
         automaticInstallAppID = downloadedAppID
         automaticInstallAsAdditionalCopy = installAsAdditionalCopy
         automaticCustomBundleID = (customBundleID?.isEmpty ?? true) ? nil : customBundleID
@@ -1856,6 +1860,11 @@ struct ContentView: View {
             // zsign loads the exact profile/certificate pair and returns the
             // authoritative signing error if this generated ID is not allowed.
             bundleId = copyIdentifier
+        }
+        if let customIcon = automaticCustomIconURL {
+            // Icon picked from the photo library in the Customize App sheet.
+            selectedIconURL = customIcon
+            automaticCustomIconURL = nil
         }
         sign(installAfter: true)
     }
