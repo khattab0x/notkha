@@ -18,6 +18,8 @@ struct AppsView: View {
     @State private var sortMode = "default"
     @State private var displayedApps: [RepoApp] = []
     @State private var didInitialRefresh = false
+    // Reads / drives the list's UIScrollView. Held in @State (not observed) so scrolling never re-renders this view.
+    @State private var scrollController = AppsScrollController()
     @FocusState private var searchFieldFocused: Bool
 
     private var allApps: [RepoApp] {
@@ -52,92 +54,79 @@ struct AppsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                            // Zero-height anchor used by the fast scroller to jump to the very top.
-                            Color.clear.frame(height: 0).id("appsTop")
-                            Section {
-                                searchBar
-                                    .padding(.horizontal, T.pad)
-                                    .padding(.vertical, 8)
-                                if displayedApps.isEmpty {
-                                    emptyState
-                                } else {
-                                    // Do not nest a LazyVStack inside the section's
-                                    // lazy container: nested lazy layout can preserve
-                                    // stale row positions while filtering.
-                                    ForEach(displayedApps.indices, id: \.self) { index in
-                                        appRow(displayedApps[index])
-                                            .padding(.horizontal, T.pad)
-                                            .transaction { transaction in
-                                                transaction.animation = nil
-                                            }
-                                    }
+                ScrollView {
+                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        Section {
+                            searchBar
+                                .padding(.horizontal, T.pad)
+                                .padding(.vertical, 8)
+                            if displayedApps.isEmpty {
+                                emptyState
+                            } else {
+                                // Do not nest a LazyVStack inside the section's
+                                // lazy container: nested lazy layout can preserve
+                                // stale row positions while filtering.
+                                ForEach(displayedApps.indices, id: \.self) { index in
+                                    appRow(displayedApps[index])
+                                        .padding(.horizontal, T.pad)
+                                        .transaction { transaction in
+                                            transaction.animation = nil
+                                        }
                                 }
-                            } header: {
-                                // No background: rows scroll visibly under the capsules.
-                                titleHeader
-                                    .zIndex(2)
                             }
+                        } header: {
+                            // No background: rows scroll visibly under the capsules.
+                            titleHeader
+                                .zIndex(2)
                         }
-                        .padding(.bottom, 40)
-                        .background(
-                            GeometryReader { geo in
-                                let frame = geo.frame(in: .named("appsScroll"))
-                                Color.clear.preference(
-                                    key: AppsScrollMetricsKey.self,
-                                    value: AppsScrollMetrics(minY: frame.minY, maxY: frame.maxY)
-                                )
-                            }
-                        )
                     }
-                    .coordinateSpace(name: "appsScroll")
-                    .scrollIndicators(.hidden)
-                    .scrollDismissesKeyboard(.immediately)
-                    .scrollContentBackground(.hidden)
-                    .background { ForgeBackdrop() }
-                    .overlayPreferenceValue(AppsScrollMetricsKey.self) { metrics in
-                        AppsFastScroller(metrics: metrics, apps: displayedApps, proxy: proxy)
+                    .padding(.bottom, 40)
+                    .background(AppsScrollFinder(controller: scrollController))
+                }
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.immediately)
+                .scrollContentBackground(.hidden)
+                .background { ForgeBackdrop() }
+                .overlay {
+                    AppsFastScroller(scroll: scrollController, itemCount: displayedApps.count)
+                }
+                .toolbar(.hidden, for: .navigationBar)
+                .overlay(alignment: .top) {
+                    LinearGradient(
+                        colors: [
+                            T.bg.opacity(0.88),
+                            T.bg.opacity(0.45),
+                            .clear
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 64)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+                }
+                .task {
+                    guard !didInitialRefresh else { return }
+                    while !repositories.catalogCacheLoaded {
+                        try? await Task.sleep(nanoseconds: 20_000_000)
                     }
-                    .toolbar(.hidden, for: .navigationBar)
-                    .overlay(alignment: .top) {
-                        LinearGradient(
-                            colors: [
-                                T.bg.opacity(0.88),
-                                T.bg.opacity(0.45),
-                                .clear
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 64)
-                        .ignoresSafeArea(edges: .top)
-                        .allowsHitTesting(false)
+                    refreshDisplayedApps()
+                    didInitialRefresh = true
+                    if autoRefresh { await refreshAll() }
+                    refreshDisplayedApps()
+                }
+                .refreshable {
+                    await refreshAll()
+                    refreshDisplayedApps()
+                }
+                .task(id: searchText) {
+                    do {
+                        try await Task.sleep(nanoseconds: 120_000_000)
+                    } catch {
+                        return
                     }
-                    .task {
-                        guard !didInitialRefresh else { return }
-                        while !repositories.catalogCacheLoaded {
-                            try? await Task.sleep(nanoseconds: 20_000_000)
-                        }
-                        refreshDisplayedApps()
-                        didInitialRefresh = true
-                        if autoRefresh { await refreshAll() }
-                        refreshDisplayedApps()
-                    }
-                    .refreshable {
-                        await refreshAll()
-                        refreshDisplayedApps()
-                    }
-                    .task(id: searchText) {
-                        do {
-                            try await Task.sleep(nanoseconds: 120_000_000)
-                        } catch {
-                            return
-                        }
-                        guard !Task.isCancelled else { return }
-                        refreshDisplayedApps()
-                    }
+                    guard !Task.isCancelled else { return }
+                    refreshDisplayedApps()
                 }
             }
             .contentShape(Rectangle())
@@ -460,63 +449,130 @@ struct AppsView: View {
     }
 }
 
-// MARK: - Fast scroller (drag the bar on the left edge to move up / down the list)
+// MARK: - Fast scroller (a slim bar on the left edge that follows the list and can be dragged)
 
-/// Frame of the apps list content inside the "appsScroll" coordinate space.
-private struct AppsScrollMetrics: Equatable {
-    var minY: CGFloat = 0
-    var maxY: CGFloat = 0
-}
+/// Finds the UIScrollView behind the SwiftUI ScrollView, so its real offset can be read
+/// (any scroll, from anywhere on the screen) and driven (when the bar is dragged).
+final class AppsScrollController: ObservableObject {
+    @Published private(set) var scrolledDistance: CGFloat = 0
+    @Published private(set) var progress: CGFloat = 0
 
-private struct AppsScrollMetricsKey: PreferenceKey {
-    static let defaultValue = AppsScrollMetrics()
-    static func reduce(value: inout AppsScrollMetrics, nextValue: () -> AppsScrollMetrics) {
-        value = nextValue()
+    private weak var scrollView: UIScrollView?
+    private var observations: [NSKeyValueObservation] = []
+
+    func attach(_ scrollView: UIScrollView) {
+        guard self.scrollView !== scrollView else { return }
+        self.scrollView = scrollView
+        observations = [
+            scrollView.observe(\.contentOffset, options: [.initial, .new]) { [weak self] _, _ in
+                self?.refresh()
+            },
+            scrollView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.refresh() }
+            }
+        ]
+    }
+
+    private func metrics(_ sv: UIScrollView) -> (top: CGFloat, maxScroll: CGFloat) {
+        let top = sv.adjustedContentInset.top
+        let bottom = sv.adjustedContentInset.bottom
+        let maxScroll = max(sv.contentSize.height - sv.bounds.height + top + bottom, 0)
+        return (top, maxScroll)
+    }
+
+    private func refresh() {
+        guard let sv = scrollView else { return }
+        let m = metrics(sv)
+        let scrolled = max(sv.contentOffset.y + m.top, 0)
+        let newProgress = m.maxScroll > 1 ? min(scrolled / m.maxScroll, 1) : 0
+        if abs(scrolled - scrolledDistance) > 0.5 { scrolledDistance = scrolled }
+        if abs(newProgress - progress) > 0.0005 { progress = newProgress }
+    }
+
+    /// Scrolls the list to a fraction (0 = top, 1 = bottom) of its full length.
+    func scroll(toFraction fraction: CGFloat) {
+        guard let sv = scrollView else { return }
+        let m = metrics(sv)
+        let y = -m.top + min(max(fraction, 0), 1) * m.maxScroll
+        sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: y), animated: false)
     }
 }
 
-/// A slim, iOS-style thumb on the physical left edge. It follows the list while scrolling
-/// and can be grabbed and dragged to move quickly up / down through the apps.
-/// It stays between the bell button and the tab bar, so it never goes under either of them.
+private struct AppsScrollFinder: UIViewRepresentable {
+    let controller: AppsScrollController
+
+    func makeUIView(context: Context) -> FinderView {
+        let view = FinderView()
+        view.isUserInteractionEnabled = false
+        view.controller = controller
+        return view
+    }
+
+    func updateUIView(_ view: FinderView, context: Context) {
+        view.controller = controller
+        view.attachIfNeeded()
+    }
+
+    final class FinderView: UIView {
+        weak var controller: AppsScrollController?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachIfNeeded()
+        }
+
+        func attachIfNeeded() {
+            guard window != nil, let controller else { return }
+            var current: UIView? = superview
+            while let view = current {
+                if let scrollView = view as? UIScrollView {
+                    controller.attach(scrollView)
+                    return
+                }
+                current = view.superview
+            }
+        }
+    }
+}
+
+/// A slim, iOS-style thumb on the physical left edge. It appears when the list is scrolled
+/// (from anywhere on the screen) and stays until the list is back at the top. Grab it and drag
+/// to move through the apps; it stays between the bell button and the tab bar.
 private struct AppsFastScroller: View {
     @Environment(\.forgeTheme) private var T
+    @ObservedObject var scroll: AppsScrollController
+    let itemCount: Int
 
-    let metrics: AppsScrollMetrics
-    let apps: [RepoApp]
-    let proxy: ScrollViewProxy
-
-    @State private var restMinY: CGFloat?
-    @State private var isScrubbing = false
-    @State private var scrubProgress: CGFloat = 0
-    @State private var scrubIndex = -1
-    @State private var grabOffset: CGFloat?
+    @State private var dragStartProgress: CGFloat?
+    @State private var dragStartY: CGFloat = 0
     @State private var dragIgnored = false
+    @State private var lastIndex = -1
     @State private var haptics = UISelectionFeedbackGenerator()
 
     private let topInset: CGFloat = 105      // just below the bell / filter capsules
     private let bottomInset: CGFloat = 90    // just above the floating tab bar
-    private let thumbHeight: CGFloat = 90
+    private let thumbHeight: CGFloat = 96
     private let grabWidth: CGFloat = 16      // touch area; stays left of the install buttons
     private let grabMargin: CGFloat = 24     // extra touch room above / below the thumb
+    private let dragSpeed: CGFloat = 0.5     // 1 = list follows the finger 1:1, 0.5 = half as fast
 
     var body: some View {
         GeometryReader { geo in
             let trackHeight = max(geo.size.height - topInset - bottomInset, thumbHeight + 1)
             let travel = trackHeight - thumbHeight
-            let progress = isScrubbing ? scrubProgress : scrollProgress(viewport: geo.size.height)
-            let thumbY = topInset + progress * travel
-            // Appears once the list has been scrolled a little and stays until it is back at the top.
-            let showBar = isScrubbing || scrolledDistance > 40
+            let thumbY = topInset + scroll.progress * travel
+            let isDragging = dragStartProgress != nil
+            let showBar = isDragging || scroll.scrolledDistance > 24
 
             ZStack(alignment: .topLeading) {
-                if apps.count >= 8 {
+                if itemCount >= 8 {
                     Capsule()
-                        .fill((T.isDark ? Color.white : Color.black).opacity(isScrubbing ? 0.85 : 0.6))
-                        .frame(width: isScrubbing ? 6 : 4, height: thumbHeight)
+                        .fill((T.isDark ? Color.white : Color.black).opacity(isDragging ? 0.85 : 0.6))
+                        .frame(width: isDragging ? 7 : 3, height: thumbHeight)
                         .offset(x: 3, y: thumbY)
                         .opacity(showBar ? 1 : 0)
                         .animation(.easeOut(duration: 0.25), value: showBar)
-                        .animation(.easeOut(duration: 0.15), value: isScrubbing)
+                        .animation(.easeOut(duration: 0.15), value: isDragging)
                         .allowsHitTesting(false)
 
                     // Touch area that follows the thumb, so the rest of the edge keeps scrolling normally.
@@ -526,21 +582,30 @@ private struct AppsFastScroller: View {
                         .gesture(
                             DragGesture(minimumDistance: 0, coordinateSpace: .named("fastScroller"))
                                 .onChanged { value in
-                                    if grabOffset == nil && !dragIgnored {
+                                    if dragStartProgress == nil && !dragIgnored {
                                         let grab = value.startLocation.y - thumbY
-                                        if grab >= -grabMargin && grab <= thumbHeight + grabMargin {
-                                            grabOffset = min(max(grab, 0), thumbHeight)
-                                            beginScrub(from: progress)
+                                        if showBar && grab >= -grabMargin && grab <= thumbHeight + grabMargin {
+                                            dragStartProgress = scroll.progress
+                                            dragStartY = value.startLocation.y
+                                            lastIndex = -1
+                                            haptics.prepare()
                                         } else {
                                             dragIgnored = true
                                         }
                                     }
-                                    guard let grab = grabOffset else { return }
-                                    scrub(toY: value.location.y - grab - topInset, travel: travel)
+                                    guard let start = dragStartProgress else { return }
+                                    let delta = (value.location.y - dragStartY) / max(travel, 1)
+                                    let fraction = min(max(start + delta * dragSpeed, 0), 1)
+                                    scroll.scroll(toFraction: fraction)
+
+                                    let index = Int((fraction * CGFloat(max(itemCount - 1, 0))).rounded())
+                                    if index != lastIndex {
+                                        lastIndex = index
+                                        haptics.selectionChanged()
+                                    }
                                 }
                                 .onEnded { _ in
-                                    if grabOffset != nil { endScrub() }
-                                    grabOffset = nil
+                                    dragStartProgress = nil
                                     dragIgnored = false
                                 }
                         )
@@ -553,58 +618,5 @@ private struct AppsFastScroller: View {
         .ignoresSafeArea()
         // The bar stays on the physical left in every language.
         .environment(\.layoutDirection, .leftToRight)
-        .onAppear { captureRestPosition() }
-        .onChange(of: metrics.maxY) { _ in captureRestPosition() }
-    }
-
-    /// The content's resting position (before the user scrolls) is the reference for progress.
-    private func captureRestPosition() {
-        guard restMinY == nil, metrics.maxY > 0 else { return }
-        restMinY = metrics.minY
-    }
-
-    private var scrolledDistance: CGFloat {
-        max((restMinY ?? metrics.minY) - metrics.minY, 0)
-    }
-
-    private func scrollProgress(viewport: CGFloat) -> CGFloat {
-        let scrolled = scrolledDistance
-        let remaining = max(metrics.maxY - viewport, 0)
-        let total = scrolled + remaining
-        guard total > 1 else { return 0 }
-        return min(scrolled / total, 1)
-    }
-
-    private func beginScrub(from progress: CGFloat) {
-        isScrubbing = true
-        scrubProgress = progress
-        haptics.prepare()
-    }
-
-    /// `y` is the top of the thumb measured from the top of the track.
-    private func scrub(toY y: CGFloat, travel: CGFloat) {
-        let fraction = min(max(y / max(travel, 1), 0), 1)
-        scrubProgress = fraction
-        guard !apps.isEmpty else { return }
-
-        let index = Int((fraction * CGFloat(apps.count - 1)).rounded())
-        guard index != scrubIndex else { return }
-        scrubIndex = index
-        haptics.selectionChanged()
-
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            if index == 0 {
-                proxy.scrollTo("appsTop", anchor: .top)
-            } else {
-                proxy.scrollTo(index, anchor: .top)
-            }
-        }
-    }
-
-    private func endScrub() {
-        isScrubbing = false
-        scrubIndex = -1
     }
 }
