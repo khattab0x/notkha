@@ -78,7 +78,6 @@ struct TodayView: View {
         HStack(spacing: 12) {
             logoButton
             Spacer(minLength: 8)
-            refreshButton
             titlePill
         }
         .frame(maxWidth: .infinity)
@@ -98,30 +97,6 @@ struct TodayView: View {
             .frame(width: titleCapsuleWidth, height: barHeight)
             .contentShape(Capsule())
             .fLiquidGlassPill(in: Capsule())
-    }
-
-    /// Round glass refresh button — same size and glass as the logo capsule.
-    private var refreshButton: some View {
-        Button {
-            ForgeInteractionFeedback.playLightHaptic()
-            Task { await store.refresh() }
-        } label: {
-            Group {
-                if store.isRefreshing {
-                    ProgressView()
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 20, weight: .semibold))
-                }
-            }
-            .foregroundColor(T.ink)
-            .frame(width: logoCapsuleWidth, height: barHeight)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .fLiquidGlassPill(in: Capsule())
-        .disabled(store.isRefreshing)
-        .accessibilityLabel(AppLanguage.usesArabicScript(languageCode) ? "تحديث" : "Refresh")
     }
 
     private var logoButton: some View {
