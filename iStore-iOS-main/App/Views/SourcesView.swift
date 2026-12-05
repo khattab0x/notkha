@@ -166,7 +166,7 @@ struct SourcesView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        .fLiquidGlassPill(in: Circle())
+        .fGrayGlass(in: Circle())
         .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
     }
 
