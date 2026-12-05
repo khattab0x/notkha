@@ -486,13 +486,11 @@ private struct AppsFastScroller: View {
     let proxy: ScrollViewProxy
 
     @State private var restMinY: CGFloat?
-    @State private var isActive = false
     @State private var isScrubbing = false
     @State private var scrubProgress: CGFloat = 0
     @State private var scrubIndex = -1
     @State private var grabOffset: CGFloat?
     @State private var dragIgnored = false
-    @State private var hideTask: Task<Void, Never>?
     @State private var haptics = UISelectionFeedbackGenerator()
 
     private let topInset: CGFloat = 105      // just below the bell / filter capsules
@@ -507,15 +505,17 @@ private struct AppsFastScroller: View {
             let travel = trackHeight - thumbHeight
             let progress = isScrubbing ? scrubProgress : scrollProgress(viewport: geo.size.height)
             let thumbY = topInset + progress * travel
+            // Appears once the list has been scrolled a little and stays until it is back at the top.
+            let showBar = isScrubbing || scrolledDistance > 40
 
             ZStack(alignment: .topLeading) {
                 if apps.count >= 8 {
                     Capsule()
-                        .fill((T.isDark ? Color.white : Color.black).opacity(isScrubbing ? 0.75 : 0.45))
-                        .frame(width: isScrubbing ? 5 : 3, height: thumbHeight)
+                        .fill((T.isDark ? Color.white : Color.black).opacity(isScrubbing ? 0.85 : 0.6))
+                        .frame(width: isScrubbing ? 6 : 4, height: thumbHeight)
                         .offset(x: 3, y: thumbY)
-                        .opacity(isActive || isScrubbing ? 1 : 0)
-                        .animation(.easeOut(duration: 0.25), value: isActive)
+                        .opacity(showBar ? 1 : 0)
+                        .animation(.easeOut(duration: 0.25), value: showBar)
                         .animation(.easeOut(duration: 0.15), value: isScrubbing)
                         .allowsHitTesting(false)
 
@@ -555,9 +555,6 @@ private struct AppsFastScroller: View {
         .environment(\.layoutDirection, .leftToRight)
         .onAppear { captureRestPosition() }
         .onChange(of: metrics.maxY) { _ in captureRestPosition() }
-        .onChange(of: metrics.minY) { _ in
-            if !isScrubbing { flash() }
-        }
     }
 
     /// The content's resting position (before the user scrolls) is the reference for progress.
@@ -566,9 +563,12 @@ private struct AppsFastScroller: View {
         restMinY = metrics.minY
     }
 
+    private var scrolledDistance: CGFloat {
+        max((restMinY ?? metrics.minY) - metrics.minY, 0)
+    }
+
     private func scrollProgress(viewport: CGFloat) -> CGFloat {
-        let rest = restMinY ?? metrics.minY
-        let scrolled = max(rest - metrics.minY, 0)
+        let scrolled = scrolledDistance
         let remaining = max(metrics.maxY - viewport, 0)
         let total = scrolled + remaining
         guard total > 1 else { return 0 }
@@ -578,7 +578,6 @@ private struct AppsFastScroller: View {
     private func beginScrub(from progress: CGFloat) {
         isScrubbing = true
         scrubProgress = progress
-        hideTask?.cancel()
         haptics.prepare()
     }
 
@@ -607,17 +606,5 @@ private struct AppsFastScroller: View {
     private func endScrub() {
         isScrubbing = false
         scrubIndex = -1
-        flash()
-    }
-
-    /// Show the thumb while the list moves, then fade it out shortly after it stops (like the system bar).
-    private func flash() {
-        if !isActive { isActive = true }
-        hideTask?.cancel()
-        hideTask = Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run { isActive = false }
-        }
     }
 }
