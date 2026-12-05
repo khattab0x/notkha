@@ -486,7 +486,7 @@ private struct AppsFastScroller: View {
     let proxy: ScrollViewProxy
 
     @State private var restMinY: CGFloat?
-    @State private var isVisible = false
+    @State private var isActive = false
     @State private var isScrubbing = false
     @State private var scrubProgress: CGFloat = 0
     @State private var scrubIndex = -1
@@ -496,7 +496,7 @@ private struct AppsFastScroller: View {
     private let topInset: CGFloat = 130      // keeps clear of the bell / filter capsules
     private let bottomInset: CGFloat = 120   // keeps clear of the floating tab bar
     private let thumbHeight: CGFloat = 64
-    private let stripWidth: CGFloat = 20
+    private let stripWidth: CGFloat = 24
 
     var body: some View {
         GeometryReader { geo in
@@ -508,11 +508,10 @@ private struct AppsFastScroller: View {
             ZStack(alignment: .topLeading) {
                 if apps.count >= 8 {
                     Capsule()
-                        .fill((T.isDark ? Color.white : Color.black).opacity(isScrubbing ? 0.85 : 0.5))
-                        .frame(width: isScrubbing ? 8 : 5, height: thumbHeight)
-                        .offset(x: 5, y: thumbY)
-                        .opacity(isVisible || isScrubbing ? 1 : 0)
-                        .animation(.easeOut(duration: 0.2), value: isVisible)
+                        .fill((T.isDark ? Color.white : Color.black).opacity(isScrubbing ? 0.95 : (isActive ? 0.75 : 0.42)))
+                        .frame(width: isScrubbing ? 9 : 6, height: thumbHeight)
+                        .offset(x: 4, y: thumbY)
+                        .animation(.easeOut(duration: 0.2), value: isActive)
                         .animation(.easeOut(duration: 0.15), value: isScrubbing)
                         .allowsHitTesting(false)
 
@@ -604,14 +603,14 @@ private struct AppsFastScroller: View {
         flash()
     }
 
-    /// Show the thumb while the list moves, then fade it out shortly after it stops.
+    /// The thumb is always on screen; it gets brighter while the list moves and dims shortly after it stops.
     private func flash() {
-        if !isVisible { isVisible = true }
+        if !isActive { isActive = true }
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled else { return }
-            await MainActor.run { isVisible = false }
+            await MainActor.run { isActive = false }
         }
     }
 }
