@@ -130,8 +130,7 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    if showsCloseButton { topRow }
-                    titleView
+                    if showsCloseButton { header } else { titleView }
 
                     // Main list (one card)
                     VStack(spacing: 0) {
@@ -156,7 +155,10 @@ struct SettingsView: View {
                         NavigationLink {
                             AppearanceSettingsView().toolbar(.hidden, for: .navigationBar)
                         } label: {
-                            menuRow(symbol: "paintbrush.pointed", title: tr("Appearance", "المظهر", "ڕووکار"))
+                            menuRow(title: tr("Appearance", "المظهر", "ڕووکار")) {
+                                PaintBrushGlyph(color: rowBlue)
+                                    .frame(width: 22, height: 22)
+                            }
                         }
                         rowDivider
                         NavigationLink {
@@ -176,9 +178,23 @@ struct SettingsView: View {
                             }
                         }
                         rowDivider
-                        socialRow(symbol: "music.note", title: tr("TikTok", "تيك توك", "تیکتۆک"), url: ksignTikTokURL, weight: .bold)
+                        Button {
+                            openKsignLink(ksignTikTokURL)
+                        } label: {
+                            menuRow(title: tr("TikTok", "تيك توك", "تیکتۆک")) {
+                                TikTokNoteGlyph(color: rowBlue)
+                                    .frame(width: 22, height: 22)
+                            }
+                        }
                         rowDivider
-                        socialRow(symbol: "paperplane.circle.fill", title: tr("Telegram", "تيليجرام", "تێلێگرام"), url: ksignTelegramURL)
+                        Button {
+                            openKsignLink(ksignTelegramURL)
+                        } label: {
+                            menuRow(title: tr("Telegram", "تيليجرام", "تێلێگرام")) {
+                                TelegramCircleGlyph(color: rowBlue)
+                                    .frame(width: 22, height: 22)
+                            }
+                        }
                     }
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface(radius: 28)
@@ -193,7 +209,7 @@ struct SettingsView: View {
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface(radius: 28)
                     .padding(.horizontal, 20)
-                    .padding(.top, 22)
+                    .padding(.top, 34)
                     footnote(tr(
                         "Resets app sources, certificates, signed apps and favorites.",
                         "إعادة تعيين مصادر التطبيقات، والشهادات، والتطبيقات الموقّعة، والمفضلة."
@@ -285,6 +301,24 @@ struct SettingsView: View {
 
     // MARK: Header
 
+    /// Compact centered title with the round glass button on the right in
+    /// Arabic / Kurdish (left in English), like the other pushed screens.
+    private var header: some View {
+        ZStack {
+            Text(tr("Settings", "الإعدادات", "ڕێکخستنەکان"))
+                .font(T.sans(22, .bold))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
+            DirectionalGlassBackButton(action: {
+                if let onClose { onClose() } else { dismiss() }
+            })
+        }
+        .frame(height: 44)
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 45)
+    }
+
     private var topRow: some View {
         let close = GlassBackButton(action: {
             if let onClose { onClose() } else { dismiss() }
@@ -328,7 +362,7 @@ struct SettingsView: View {
 
     private func footnote(_ text: String) -> some View {
         Text(text)
-            .font(T.sans(13, .medium))
+            .font(T.sans(15, .medium))
             .foregroundColor(T.ink3)
             .multilineTextAlignment(isArabic ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
@@ -356,11 +390,11 @@ struct SettingsView: View {
     }
 
     private func menuRow<Icon: View>(title: String, value: String? = nil, @ViewBuilder icon: () -> Icon) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 14) {
             icon()
                 .frame(width: 26)
             Text(title)
-                .font(T.sans(17, .semibold))
+                .font(T.sans(18, .semibold))
                 .foregroundColor(T.ink)
             Spacer(minLength: 8)
             if let value {
@@ -373,7 +407,7 @@ struct SettingsView: View {
                 .foregroundColor(T.ink3)
         }
         .padding(.horizontal, 20)
-        .frame(height: 50)
+        .frame(height: 54)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
     }
@@ -398,6 +432,118 @@ private struct InstagramOutlineGlyph: View {
                     .offset(x: w * 0.26, y: -w * 0.26)
             }
             .frame(width: w, height: w)
+        }
+    }
+}
+
+/// Wide flat paint brush (outlined, handle with a dot) for the Appearance row.
+private struct PaintBrushShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        // Bristles
+        p.move(to: CGPoint(x: -5, y: -1))
+        p.addLine(to: CGPoint(x: -5.5, y: -10))
+        p.addQuadCurve(to: CGPoint(x: -4, y: -11.5), control: CGPoint(x: -5.5, y: -11.5))
+        p.addLine(to: CGPoint(x: 4, y: -11.5))
+        p.addQuadCurve(to: CGPoint(x: 5.5, y: -10), control: CGPoint(x: 5.5, y: -11.5))
+        p.addLine(to: CGPoint(x: 5.5, y: -1))
+        p.move(to: CGPoint(x: 5.2, y: -9))
+        p.addCurve(to: CGPoint(x: 3.5, y: -2.5),
+                   control1: CGPoint(x: 3, y: -8), control2: CGPoint(x: 2.2, y: -5.5))
+        // Ferrule
+        p.addRoundedRect(in: CGRect(x: -5.5, y: -1, width: 11, height: 4.5),
+                         cornerSize: CGSize(width: 1.2, height: 1.2))
+        // Handle
+        p.move(to: CGPoint(x: -2.5, y: 3.5))
+        p.addLine(to: CGPoint(x: -2.5, y: 8.5))
+        p.addCurve(to: CGPoint(x: 2.5, y: 8.5),
+                   control1: CGPoint(x: -2.5, y: 11.3), control2: CGPoint(x: 2.5, y: 11.3))
+        p.addLine(to: CGPoint(x: 2.5, y: 3.5))
+        // Dot
+        p.addEllipse(in: CGRect(x: -0.3, y: 8.0, width: 0.6, height: 0.6))
+
+        let k = min(rect.width, rect.height) / 24
+        let t = CGAffineTransform(translationX: rect.midX, y: rect.midY)
+            .scaledBy(x: k, y: k)
+            .rotated(by: .pi / 4)
+        return p.applying(t)
+    }
+}
+
+private struct PaintBrushGlyph: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let k = min(geo.size.width, geo.size.height) / 24
+            PaintBrushShape()
+                .stroke(color, style: StrokeStyle(lineWidth: 1.7 * k, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+/// TikTok note drawn as a thick stroke (ring + stem + flag).
+private struct TikTokNoteShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width / 118, rect.height / 150)
+        let ox = rect.midX - 59 * k
+        let oy = rect.midY - 75 * k
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * k, y: oy + y * k) }
+        var p = Path()
+        p.move(to: pt(77, 0))
+        p.addLine(to: pt(77, 106))
+        p.addEllipse(in: CGRect(x: ox + 11 * k, y: oy + 73 * k, width: 66 * k, height: 66 * k))
+        p.move(to: pt(77, 8))
+        p.addCurve(to: pt(118, 46), control1: pt(79, 30), control2: pt(98, 46))
+        return p
+    }
+}
+
+private struct TikTokNoteGlyph: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let k = min(geo.size.width / 118, geo.size.height / 150)
+            TikTokNoteShape()
+                .stroke(color, style: StrokeStyle(lineWidth: 22 * k, lineCap: .butt, lineJoin: .miter))
+        }
+    }
+}
+
+/// Filled circle with the Telegram paper plane cut out of it.
+private struct TelegramPlaneShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let r = min(rect.width, rect.height) / 2
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x * r, y: c.y + y * r) }
+        var p = Path()
+        p.move(to: pt(-0.59, 0.05))
+        p.addLine(to: pt(0.48, -0.39))
+        p.addLine(to: pt(0.14, 0.49))
+        p.addLine(to: pt(-0.16, 0.24))
+        p.closeSubpath()
+        return p
+    }
+}
+
+private struct TelegramCircleGlyph: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height)
+            ZStack {
+                Circle().fill(color)
+                TelegramPlaneShape()
+                    .fill(Color.black)
+                    .blendMode(.destinationOut)
+                TelegramPlaneShape()
+                    .stroke(Color.black, style: StrokeStyle(lineWidth: d * 0.04, lineJoin: .round))
+                    .blendMode(.destinationOut)
+            }
+            .frame(width: d, height: d)
+            .compositingGroup()
         }
     }
 }
