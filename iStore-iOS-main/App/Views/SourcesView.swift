@@ -152,8 +152,8 @@ struct SourcesView: View {
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    /// Round [+] button: same clear interactive Liquid Glass and same height
-    /// (43 pt) as the Apps tab capsules (bell, download / filter pill).
+    /// Round [+] button: same clear Liquid Glass, size (44 x 44 pt) and icon
+    /// as every other [+] button in the app (Signing screen, Dylib editor).
     private var addSourceButton: some View {
         Button {
             ForgeInteractionFeedback.playLightHaptic()
@@ -162,11 +162,11 @@ struct SourcesView: View {
             Image(systemName: "plus")
                 .font(.system(size: 22, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 43, height: 43)
+                .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        .fGrayGlass(in: Circle())
         .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
     }
 
