@@ -137,55 +137,40 @@ private struct GrayGlassModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.forgeTheme) private var T
 
     func body(content: Content) -> some View {
-        let dark = T.isDark
-        content
-            .background {
+        let dark: Bool = T.isDark
+
+        let tintStart: Color = Color.white.opacity(dark ? 0.30 : 0.55)
+        let tintEnd: Color = Color.white.opacity(dark ? 0.17 : 0.30)
+        let tint = LinearGradient(colors: [tintStart, tintEnd],
+                                  startPoint: .leading, endPoint: .trailing)
+
+        let sheenTop: Color = Color.white.opacity(dark ? 0.10 : 0.25)
+        let sheen = LinearGradient(colors: [sheenTop, Color.clear],
+                                   startPoint: .top, endPoint: .center)
+
+        let rimTop: Color = Color.white.opacity(dark ? 0.50 : 0.80)
+        let rimMid: Color = Color.white.opacity(dark ? 0.10 : 0.20)
+        let rimBottom: Color = Color.white.opacity(dark ? 0.24 : 0.40)
+        let rim = LinearGradient(colors: [rimTop, rimMid, rimBottom],
+                                 startPoint: .top, endPoint: .bottom)
+
+        let shadowColor: Color = Color.black.opacity(dark ? 0.22 : 0.08)
+
+        return content
+            .background(
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(tint)
+                    shape.fill(sheen)
+                }
+                .allowsHitTesting(false)
+            )
+            .overlay(
                 shape
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        // Horizontal gray tint: lighter -> darker.
-                        shape.fill(
-                            LinearGradient(
-                                colors: dark
-                                    ? [Color.white.opacity(0.30), Color.white.opacity(0.17)]
-                                    : [Color.white.opacity(0.55), Color.white.opacity(0.30)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                    )
-                    .overlay(
-                        // Soft light at the top edge.
-                        shape.fill(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .white.opacity(dark ? 0.10 : 0.25), location: 0.0),
-                                    .init(color: .clear, location: 0.55)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                    )
+                    .strokeBorder(rim, lineWidth: 0.8)
                     .allowsHitTesting(false)
-            }
-            .overlay {
-                shape
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                .white.opacity(dark ? 0.50 : 0.80),
-                                .white.opacity(dark ? 0.10 : 0.20),
-                                .white.opacity(dark ? 0.24 : 0.40)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.8
-                    )
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: .black.opacity(dark ? 0.22 : 0.08), radius: 6, y: 2)
+            )
+            .shadow(color: shadowColor, radius: 6, x: 0, y: 2)
     }
 }
 
