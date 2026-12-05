@@ -55,6 +55,9 @@ struct AppsView: View {
                 ScrollView {
                     LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                         Section {
+                            searchBar
+                                .padding(.horizontal, T.pad)
+                                .padding(.vertical, 8)
                             if displayedApps.isEmpty {
                                 emptyState
                             } else {
@@ -70,14 +73,9 @@ struct AppsView: View {
                                 }
                             }
                         } header: {
-                            VStack(spacing: 0) {
-                                titleHeader
-                                searchBar
-                                    .padding(.horizontal, T.pad)
-                                    .padding(.vertical, 8)
-                            }
-                            .background(T.bg.opacity(T.isDark ? 0.90 : 0.94))
-                            .zIndex(2)
+                            // No background: rows scroll visibly under the capsules.
+                            titleHeader
+                                .zIndex(2)
                         }
                     }
                     .padding(.bottom, 40)
@@ -90,14 +88,14 @@ struct AppsView: View {
                 .overlay(alignment: .top) {
                     LinearGradient(
                         colors: [
-                            T.bg.opacity(0.98),
-                            T.bg.opacity(0.72),
+                            T.bg.opacity(0.88),
+                            T.bg.opacity(0.45),
                             .clear
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .frame(height: 92)
+                    .frame(height: 64)
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
                 }
@@ -181,11 +179,11 @@ struct AppsView: View {
             Image(systemName: "bell")
                 .font(.system(size: 21, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 46, height: 42)
+                .frame(width: 46, height: 39)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        .fLiquidGlassPill(in: Capsule())
+        .appsTopGlass(in: Capsule())
         .overlay(alignment: .topLeading) {
             if unread > 0 {
                 Text(unread > 99 ? "99+" : "\(unread)")
@@ -209,7 +207,7 @@ struct AppsView: View {
             Image(systemName: "arrow.down.circle")
                 .font(.system(size: 24, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 48, height: 42)
+                .frame(width: 43, height: 39)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -238,7 +236,7 @@ struct AppsView: View {
             Image(systemName: "line.3.horizontal.decrease.circle")
                 .font(.system(size: 24, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 48, height: 42)
+                .frame(width: 43, height: 39)
                 .contentShape(Capsule())
         }
 
@@ -247,8 +245,8 @@ struct AppsView: View {
             filter
         }
         .padding(.horizontal, 3)
-        .frame(height: 42)
-        .fLiquidGlassPill(in: Capsule())
+        .frame(height: 39)
+        .appsTopGlass(in: Capsule())
 
         return HStack(spacing: 12) {
             bell
@@ -442,5 +440,51 @@ struct AppsView: View {
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.52 : 1)
+    }
+}
+
+
+// MARK: - Apps tab top capsules (bell + download/filter pill)
+
+/// Dark translucent glass used only by the Apps tab capsules: a thin material
+/// with a dark tint, a soft rim and a light shadow, so the rows that scroll
+/// underneath show through it.
+private struct AppsTopGlassModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.forgeTheme) private var T
+
+    func body(content: Content) -> some View {
+        let dark = T.isDark
+        return content
+            .background {
+                shape
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        shape.fill(dark ? Color(white: 0.10).opacity(0.60) : Color.white.opacity(0.35))
+                    )
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                shape
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(dark ? 0.26 : 0.60),
+                                .white.opacity(dark ? 0.05 : 0.15)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.8
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(dark ? 0.35 : 0.10), radius: 6, y: 2)
+    }
+}
+
+private extension View {
+    func appsTopGlass<S: InsettableShape>(in shape: S) -> some View {
+        modifier(AppsTopGlassModifier(shape: shape))
     }
 }
