@@ -122,6 +122,7 @@ struct ForgeSignMobileApp: App {
                 .environmentObject(history)
                 .environmentObject(installer)
                 .environmentObject(repositories)
+                .task { await PermissionsBootstrap.runOnce() }
         }
     }
 }
