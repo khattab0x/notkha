@@ -177,13 +177,13 @@ struct AppsView: View {
             showNotifications = true
         } label: {
             Image(systemName: "bell")
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 46, height: 39)
+                .frame(width: 52, height: 43)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        .appsTopGlass(in: Capsule())
+        .fLiquidGlassPill(in: Capsule())
         .overlay(alignment: .topLeading) {
             if unread > 0 {
                 Text(unread > 99 ? "99+" : "\(unread)")
@@ -205,9 +205,9 @@ struct AppsView: View {
             showLibrary = true
         } label: {
             Image(systemName: "arrow.down.circle")
-                .font(.system(size: 24, weight: .semibold))
+                .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 43, height: 39)
+                .frame(width: 48, height: 43)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -234,9 +234,9 @@ struct AppsView: View {
             }
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 24, weight: .semibold))
+                .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 43, height: 39)
+                .frame(width: 48, height: 43)
                 .contentShape(Capsule())
         }
 
@@ -244,9 +244,9 @@ struct AppsView: View {
             download
             filter
         }
-        .padding(.horizontal, 3)
-        .frame(height: 39)
-        .appsTopGlass(in: Capsule())
+        .padding(.horizontal, 3.5)
+        .frame(height: 43)
+        .fLiquidGlassPill(in: Capsule())
 
         return HStack(spacing: 12) {
             bell
@@ -440,51 +440,5 @@ struct AppsView: View {
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.52 : 1)
-    }
-}
-
-
-// MARK: - Apps tab top capsules (bell + download/filter pill)
-
-/// Dark translucent glass used only by the Apps tab capsules: a thin material
-/// with a dark tint, a soft rim and a light shadow, so the rows that scroll
-/// underneath show through it.
-private struct AppsTopGlassModifier<S: InsettableShape>: ViewModifier {
-    let shape: S
-    @Environment(\.forgeTheme) private var T
-
-    func body(content: Content) -> some View {
-        let dark = T.isDark
-        return content
-            .background {
-                shape
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        shape.fill(dark ? Color(white: 0.10).opacity(0.60) : Color.white.opacity(0.35))
-                    )
-                    .allowsHitTesting(false)
-            }
-            .overlay {
-                shape
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                .white.opacity(dark ? 0.26 : 0.60),
-                                .white.opacity(dark ? 0.05 : 0.15)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.8
-                    )
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: .black.opacity(dark ? 0.35 : 0.10), radius: 6, y: 2)
-    }
-}
-
-private extension View {
-    func appsTopGlass<S: InsettableShape>(in shape: S) -> some View {
-        modifier(AppsTopGlassModifier(shape: shape))
     }
 }
