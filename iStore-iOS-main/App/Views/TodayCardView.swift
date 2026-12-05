@@ -12,8 +12,31 @@ struct TodayCardView: View {
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
 
     private let radius: CGFloat = 34
+    /// Every card is the same near-square size (width : height ≈ 1.02 : 1),
+    /// whatever `height` says in apps.json.
+    private static let cardAspect: CGFloat = 1098.0 / 1076.0
 
     var body: some View {
+        Color.clear
+            .aspectRatio(Self.cardAspect, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay { cardContent }
+            .overlay(alignment: .topLeading) { badge }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .stroke(Color.white.opacity(0.16), lineWidth: 0.8)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+        .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .onTapGesture {
+            ForgeInteractionFeedback.playLightHaptic()
+            onOpen()
+        }
+    }
+
+    private var cardContent: some View {
         ZStack(alignment: .bottom) {
             banner
 
@@ -29,21 +52,6 @@ struct TodayCardView: View {
                 titleBlock
                 infoBar
             }
-        }
-        .overlay(alignment: .topLeading) { badge }
-        .frame(maxWidth: .infinity)
-        .frame(height: CGFloat(card.height))
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .stroke(Color.white.opacity(0.16), lineWidth: 0.8)
-                .allowsHitTesting(false)
-        }
-        .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
-        .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .onTapGesture {
-            ForgeInteractionFeedback.playLightHaptic()
-            onOpen()
         }
     }
 
@@ -74,17 +82,35 @@ struct TodayCardView: View {
             .clipped()
     }
 
+    /// Small translucent tab attached to the card's top corner.
     @ViewBuilder
     private var badge: some View {
         if let text = card.badge, !text.isEmpty {
             Text(text)
                 .font(T.sans(15, .bold))
                 .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color.black.opacity(0.45), in: Capsule())
-                .background(.ultraThinMaterial, in: Capsule())
-                .padding(14)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 5)
+                .background {
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 0,
+                        bottomLeadingRadius: 0,
+                        bottomTrailingRadius: 18,
+                        topTrailingRadius: 0,
+                        style: .continuous
+                    )
+                    .fill(.ultraThinMaterial)
+                    .overlay(Color.black.opacity(0.22))
+                    .clipShape(UnevenRoundedRectangle(
+                        topLeadingRadius: 0,
+                        bottomLeadingRadius: 0,
+                        bottomTrailingRadius: 18,
+                        topTrailingRadius: 0,
+                        style: .continuous
+                    ))
+                }
+                .environment(\.colorScheme, .dark)
         }
     }
 
@@ -93,7 +119,7 @@ struct TodayCardView: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(card.title)
-                .font(T.sans(30, .bold))
+                .font(T.sans(26, .bold))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.leading)
                 .lineLimit(3)
@@ -101,7 +127,7 @@ struct TodayCardView: View {
 
             if let subtitle = card.subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(T.sans(17, .medium))
+                    .font(T.sans(16, .medium))
                     .foregroundColor(.white.opacity(0.82))
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
@@ -109,7 +135,7 @@ struct TodayCardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
-        .padding(.bottom, 16)
+        .padding(.bottom, 14)
     }
 
     private var metaLine: String {
@@ -121,16 +147,16 @@ struct TodayCardView: View {
 
     private var infoBar: some View {
         HStack(spacing: 12) {
-            CachedAppIcon(url: card.app.iconURL, size: 58, cornerRadius: 14)
+            CachedAppIcon(url: card.app.iconURL, size: 40, cornerRadius: 10)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.app.name)
-                    .font(T.sans(20, .bold))
+                    .font(T.sans(17, .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                 if !metaLine.isEmpty {
                     Text(metaLine)
-                        .font(T.sans(14, .medium))
+                        .font(T.sans(13, .medium))
                         .foregroundColor(.white.opacity(0.72))
                         .lineLimit(1)
                 }
@@ -141,7 +167,7 @@ struct TodayCardView: View {
             getButton
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background {
             Rectangle().fill(.ultraThinMaterial)
@@ -175,11 +201,11 @@ struct TodayCardView: View {
                     InstallLoadingAnimation(color: .white)
                 } else {
                     Text(isArabic ? "تثبيت" : "GET")
-                        .font(T.sans(isArabic ? 18 : 16, .bold))
+                        .font(T.sans(isArabic ? 17 : 15, .bold))
                 }
             }
             .foregroundColor(.white)
-            .frame(width: 78, height: 34)
+            .frame(width: 72, height: 28)
             .background(Color.white.opacity(0.22), in: Capsule())
             .contentShape(Capsule())
         }
