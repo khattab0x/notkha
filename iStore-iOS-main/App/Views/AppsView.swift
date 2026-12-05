@@ -14,8 +14,6 @@ struct AppsView: View {
     @State private var searchText = ""
     @State private var showNotifications = false
     @ObservedObject private var notificationFeed = NotificationFeed.shared
-    /// "default", "az" or "za" — chosen from the filter button in the top bar.
-    @State private var sortMode = "default"
     /// "all", "iq" or "jailbreak" — chosen from the filter menu in the top bar.
     @State private var selectedCategory = "all"
     @State private var displayedApps: [RepoApp] = []
@@ -68,14 +66,6 @@ struct AppsView: View {
                 (app.developerName?.localizedCaseInsensitiveContains(query) ?? false) ||
                 (app.localizedDescription?.localizedCaseInsensitiveContains(query) ?? false)
             }
-        }
-        switch sortMode {
-        case "az":
-            result.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case "za":
-            result.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedDescending }
-        default:
-            break
         }
         displayedApps = result
     }
@@ -164,7 +154,6 @@ struct AppsView: View {
                 RepoAppDetailSheet(app: app)
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
-            .onChange(of: sortMode) { _ in refreshDisplayedApps() }
             .onChange(of: selectedCategory) { _ in refreshDisplayedApps() }
             .fullScreenCover(isPresented: $showNotifications) {
                 NotificationsFeedView()
@@ -236,7 +225,7 @@ struct AppsView: View {
         }
         .accessibilityLabel(isArabic ? "الإشعارات" : "Notifications")
 
-        // Glass pill on the right: download → Signing screen, filter → sort menu.
+        // Glass pill on the right: download → Signing screen, filter → category menu.
         let download = Button {
             ForgeInteractionFeedback.playLightHaptic()
             showLibrary = true
@@ -277,25 +266,6 @@ struct AppsView: View {
                 } else {
                     Text(isArabic ? "تطبيقات الجلبريك" : "Jailbreak Apps")
                 }
-            }
-            Divider()
-            Button {
-                sortMode = "default"
-            } label: {
-                Label(isArabic ? "الافتراضي" : "Default",
-                      systemImage: sortMode == "default" ? "checkmark" : "list.bullet")
-            }
-            Button {
-                sortMode = "az"
-            } label: {
-                Label(isArabic ? "الاسم (أ - ي)" : "Name (A–Z)",
-                      systemImage: sortMode == "az" ? "checkmark" : "textformat.abc")
-            }
-            Button {
-                sortMode = "za"
-            } label: {
-                Label(isArabic ? "الاسم (ي - أ)" : "Name (Z–A)",
-                      systemImage: sortMode == "za" ? "checkmark" : "textformat.abc")
             }
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
