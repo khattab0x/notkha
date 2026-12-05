@@ -29,7 +29,7 @@ struct NotificationsFeedView: View {
     }
 
     private var allApps: [RepoApp] {
-        repositories.repositories.flatMap { repositories.catalog[$0.id]?.apps ?? [] }
+        repositories.repositories.flatMap { repositories.catalog[$0.id]?.apps ?? [] } + TodayStore.cachedApps()
     }
 
     // MARK: Body
