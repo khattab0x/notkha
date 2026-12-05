@@ -6,9 +6,6 @@ import SwiftUI
 /// app icon on the right (Arabic / Kurdish) or left (English), bold title with
 /// a one-line description under it, and the relative time with a chevron on the
 /// opposite side. A new app or a new version found in a source adds a row.
-///
-/// The round button on the other side of the title opens the Updates screen
-/// (moved here from Settings).
 struct NotificationsFeedView: View {
     @EnvironmentObject private var repositories: RepositoryStore
     @ObservedObject private var feed = NotificationFeed.shared
@@ -17,10 +14,10 @@ struct NotificationsFeedView: View {
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
     @State private var selectedApp: RepoApp?
-    @State private var showUpdates = false
 
-    private let iconSize: CGFloat = 40
-    private let iconGap: CGFloat = 11
+    private let iconSize: CGFloat = 46
+    private let iconGap: CGFloat = 13
+    private let sidePadding: CGFloat = 20
 
     private var isRTL: Bool { AppLanguage.usesArabicScript(languageCode) }
 
@@ -39,8 +36,8 @@ struct NotificationsFeedView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     header
-                        .padding(.horizontal, T.pad)
-                        .padding(.bottom, 18)
+                        .padding(.horizontal, sidePadding)
+                        .padding(.bottom, 11)
 
                     if feed.items.isEmpty {
                         emptyState
@@ -51,10 +48,10 @@ struct NotificationsFeedView: View {
                             }
                             divider
                         }
-                        .padding(.horizontal, T.pad)
+                        .padding(.horizontal, sidePadding)
                     }
                 }
-                .padding(.top, 12)
+                .padding(.top, 8)
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
@@ -63,9 +60,6 @@ struct NotificationsFeedView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
-            }
-            .sheet(isPresented: $showUpdates) {
-                UpdatesSheet()
             }
             .onAppear { feed.markAllRead() }
         }
@@ -76,20 +70,6 @@ struct NotificationsFeedView: View {
     private var header: some View {
         let back = GlassBackButton(action: { dismiss() })
 
-        let updatesButton = Button {
-            ForgeInteractionFeedback.playLightHaptic()
-            showUpdates = true
-        } label: {
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.system(size: 19, weight: .bold))
-                .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(tr("Updates", "التحديثات", "نوێکارییەکان"))
-
         return ZStack {
             Text(tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان"))
                 .font(T.sans(24, .bold))
@@ -97,14 +77,13 @@ struct NotificationsFeedView: View {
                 .lineLimit(1)
 
             HStack {
+                // Arabic: back button on the right. English: on the left.
                 if isRTL {
-                    updatesButton
                     Spacer(minLength: 8)
                     back
                 } else {
                     back
                     Spacer(minLength: 8)
-                    updatesButton
                 }
             }
         }
@@ -124,9 +103,9 @@ struct NotificationsFeedView: View {
     }
 
     private func row(_ item: FeedNotification) -> some View {
-        let icon = CachedAppIcon(url: item.iconURL, size: iconSize, cornerRadius: 10)
+        let icon = CachedAppIcon(url: item.iconURL, size: iconSize, cornerRadius: 11)
 
-        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 3) {
+        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 0) {
             Text(verbatim: title(for: item))
                 .font(T.sans(20, .bold))
                 .foregroundColor(T.ink)
@@ -139,7 +118,7 @@ struct NotificationsFeedView: View {
                 .multilineTextAlignment(isRTL ? .trailing : .leading)
         }
 
-        let trailingInfo = HStack(spacing: 8) {
+        let trailingInfo = HStack(spacing: 12) {
             if isRTL {
                 Image(systemName: "chevron.left")
                 Text(verbatim: relativeTime(item.date))
@@ -174,7 +153,7 @@ struct NotificationsFeedView: View {
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .padding(.vertical, 14)
-                .frame(minHeight: 82)
+                .frame(minHeight: 92)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
