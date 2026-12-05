@@ -363,7 +363,11 @@ final class RepositoryStore: ObservableObject {
             // Only compare against a catalog we already had, so the very
             // first load of a source never floods the user with "new app" alerts.
             if let previousApps {
-                announceChanges(old: previousApps, new: source.apps)
+                // Only the built-in category sources (Jailbreak Apps / iQ Tools)
+                // produce notifications (bell + phone). Sources the user adds
+                // himself stay silent. Today cards are handled by TodayStore.
+                announceChanges(old: previousApps, new: source.apps,
+                                isCategorySource: Self.hiddenSourceURLs.contains(repo.url.absoluteString))
             }
             // Adopt the source's own display name once we know it.
             if let name = source.name, !name.isEmpty,
@@ -379,7 +383,7 @@ final class RepositoryStore: ObservableObject {
 
     /// Posts "app added" / "app updated" notifications (each one respects its
     /// own switch in Settings → Notifications).
-    private func announceChanges(old: [RepoApp], new: [RepoApp]) {
+    private func announceChanges(old: [RepoApp], new: [RepoApp], isCategorySource: Bool) {
         let oldByKey = Dictionary(old.map { ($0.favoriteKey, $0) }, uniquingKeysWith: { first, _ in first })
         var added: [RepoApp] = []
         var updated: [RepoApp] = []
@@ -392,26 +396,31 @@ final class RepositoryStore: ObservableObject {
                 updated.append(app)
             }
         }
+        // Sources the user added himself never notify (neither added nor updated).
+        guard isCategorySource else { return }
+
         let english = UserDefaults.standard.string(forKey: "app.language") == "en"
 
         // Every new / updated app also goes into the in-app feed that the bell
         // button in the Apps tab opens (one row per app, with its icon).
         NotificationFeed.shared.record(added: added, updated: updated)
 
-        if added.count > 3 {
-            LocalNotifier.postIfEnabled(
-                title: "Ksign",
-                body: english ? "\(added.count) new apps were added." : "تمت إضافة \(added.count) تطبيقات جديدة.",
-                kind: .appAdded
-            )
-        } else {
-            for app in added {
+        do {
+            if added.count > 3 {
                 LocalNotifier.postIfEnabled(
-                    title: app.name,
-                    body: english ? "New app added." : "تمت إضافة تطبيق جديد.",
-                    app: app,
+                    title: "Ksign",
+                    body: english ? "\(added.count) new apps were added." : "تمت إضافة \(added.count) تطبيقات جديدة.",
                     kind: .appAdded
                 )
+            } else {
+                for app in added {
+                    LocalNotifier.postIfEnabled(
+                        title: app.name,
+                        body: english ? "New app added." : "تمت إضافة تطبيق جديد.",
+                        app: app,
+                        kind: .appAdded
+                    )
+                }
             }
         }
 
