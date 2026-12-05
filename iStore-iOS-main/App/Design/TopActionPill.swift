@@ -126,6 +126,76 @@ extension View {
 }
 
 
+// MARK: - Gray glass (same look as the Apps-tab capsule)
+
+/// Frosted gray glass matching the Apps-tab capsule in the reference
+/// screenshot: a thin material, a gray tint that goes from lighter on the
+/// left (about #585858) to darker on the right (about #353535), a soft top
+/// sheen and a thin bright rim. Used by the round "+" button in Sources.
+private struct GrayGlassModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.forgeTheme) private var T
+
+    func body(content: Content) -> some View {
+        let dark = T.isDark
+        content
+            .background {
+                shape
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        // Horizontal gray tint: lighter -> darker.
+                        shape.fill(
+                            LinearGradient(
+                                colors: dark
+                                    ? [Color.white.opacity(0.30), Color.white.opacity(0.17)]
+                                    : [Color.white.opacity(0.55), Color.white.opacity(0.30)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                    )
+                    .overlay(
+                        // Soft light at the top edge.
+                        shape.fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .white.opacity(dark ? 0.10 : 0.25), location: 0.0),
+                                    .init(color: .clear, location: 0.55)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    )
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                shape
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(dark ? 0.50 : 0.80),
+                                .white.opacity(dark ? 0.10 : 0.20),
+                                .white.opacity(dark ? 0.24 : 0.40)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.8
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(dark ? 0.22 : 0.08), radius: 6, y: 2)
+    }
+}
+
+extension View {
+    func fGrayGlass<S: InsettableShape>(in shape: S) -> some View {
+        modifier(GrayGlassModifier(shape: shape))
+    }
+}
+
+
 // MARK: - Glass pill (every capsule / circle button)
 
 /// Real, colorless iOS 26 Liquid Glass for every capsule and circle button
