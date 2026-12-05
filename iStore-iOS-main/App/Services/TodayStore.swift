@@ -64,6 +64,7 @@ final class TodayStore: ObservableObject {
     static let remoteFeedURL = URL(string: "https://raw.githubusercontent.com/khattab0x/TodayStore/main/apps.json")
 
     @Published private(set) var cards: [TodayCard] = []
+    @Published private(set) var isRefreshing = false
     private var didLoad = false
 
     private var cacheURL: URL {
@@ -87,8 +88,23 @@ final class TodayStore: ObservableObject {
         Task { await fetchRemote() }
     }
 
+    /// Pull-to-refresh / refresh button: always re-downloads the latest
+    /// `apps.json` from GitHub and waits until it finishes.
+    func refresh() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        await fetchRemote()
+    }
+
     private func fetchRemote() async {
-        guard let url = Self.remoteFeedURL else { return }
+        guard let base = Self.remoteFeedURL else { return }
+        // A changing query value defeats GitHub's raw-file cache.
+        var url = base
+        if var components = URLComponents(url: base, resolvingAgainstBaseURL: false) {
+            components.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))]
+            url = components.url ?? base
+        }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
