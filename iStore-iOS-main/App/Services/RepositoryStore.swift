@@ -196,6 +196,18 @@ private enum LenientDecode {
 final class RepositoryStore: ObservableObject {
     @Published private(set) var repositories: [Repository] = []
 
+    /// Built-in category sources (Jailbreak Apps / iQ Tools). They are fetched like
+    /// any other source but never listed in the Sources screen.
+    static let hiddenSourceURLs: Set<String> = [
+        "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/iq.json",
+        "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/jailbreak.json"
+    ]
+
+    /// Sources the user added themselves (what the Sources screen shows).
+    var visibleRepositories: [Repository] {
+        repositories.filter { !Self.hiddenSourceURLs.contains($0.url.absoluteString) }
+    }
+
     /// Last successfully fetched catalog per repository (in memory only).
     @Published var catalog: [UUID: RepoSource] = [:]
     @Published var fetchError: [UUID: String] = [:]
