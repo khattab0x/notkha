@@ -1300,7 +1300,7 @@ struct FavoritesView: View {
         }
     }
 
-    /// Re-downloads every source so favorites show the latest versions.
+    /// Pull-to-refresh: re-downloads every source so favorites are current.
     private func refreshSources() async {
         guard !isRefreshing else { return }
         isRefreshing = true
@@ -1315,39 +1315,15 @@ struct FavoritesView: View {
         }
     }
 
-    /// Round glass refresh button next to the "…" menu.
-    private var refreshButton: some View {
-        Button {
-            ForgeInteractionFeedback.playLightHaptic()
-            Task { await refreshSources() }
-        } label: {
-            Group {
-                if isRefreshing {
-                    ProgressView()
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 20, weight: .semibold))
-                }
-            }
-            .foregroundColor(T.isDark ? .white : .black)
-            .frame(width: 44, height: 44)
-            .fNavigationGlass(in: Circle())
-            .contentShape(Circle())
-        }
-        .disabled(isRefreshing)
-        .accessibilityLabel(tr("Refresh", "تحديث", "نوێکردنەوە"))
-    }
-
     // MARK: Header
 
     private func header(hasItems: Bool) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack {
                 if !isRootTab {
                     GlassBackButton(action: { dismiss() })
                 }
                 Spacer(minLength: 0)
-                if !isEditing { refreshButton }
                 if hasItems {
                     if isEditing { editControls } else { moreMenu }
                 }
