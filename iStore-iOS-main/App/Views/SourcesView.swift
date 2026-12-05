@@ -148,39 +148,26 @@ struct SourcesView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
-        .padding(.top, 0)
+        .padding(.top, 8)
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    /// Round [+] button using the system's native Liquid Glass (iOS 26+):
-    /// regular glass, no tint, no manual fill - so it is not dark. Older iOS
-    /// falls back to the frosted pill used elsewhere in the app.
-    @ViewBuilder
+    /// Round [+] button: same clear interactive Liquid Glass and same height
+    /// (43 pt) as the Apps tab capsules (bell, download / filter pill).
     private var addSourceButton: some View {
-        let icon = Image(systemName: "plus")
-            .font(.system(size: 22, weight: .bold))
-            .foregroundColor(T.isDark ? .white : .black)
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
-
-        if #available(iOS 26.0, *) {
-            Button {
-                showAddSheet = true
-            } label: {
-                icon
-            }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: Circle())
-            .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
-        } else {
-            Button {
-                showAddSheet = true
-            } label: {
-                icon.fLiquidGlassPill(in: Circle())
-            }
-            .buttonStyle(GlassTactileButtonStyle())
-            .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
+        Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            showAddSheet = true
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 43, height: 43)
+                .contentShape(Circle())
         }
+        .buttonStyle(GlassTactileButtonStyle())
+        .fLiquidGlassPill(in: Circle())
+        .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
     }
 
     private var titleHeader: some View {
