@@ -52,8 +52,8 @@ struct SourcesView: View {
     }
 
     private var filteredRepos: [Repository] {
-        guard !query.isEmpty else { return store.repositories }
-        return store.repositories.filter {
+        guard !query.isEmpty else { return store.visibleRepositories }
+        return store.visibleRepositories.filter {
             $0.name.localizedCaseInsensitiveContains(query) ||
             $0.url.absoluteString.localizedCaseInsensitiveContains(query)
         }
@@ -74,7 +74,7 @@ struct SourcesView: View {
                     topButtonsRow
                     Section {
                         ForEach(filteredFeatured) { featuredRow($0) }
-                        if store.repositories.isEmpty && query.isEmpty {
+                        if store.visibleRepositories.isEmpty && query.isEmpty {
                             noSourcesState
                         } else {
                             repositoriesHeader
@@ -681,12 +681,12 @@ struct AddSourceSheet: View {
     }
 
     private func exportSources() {
-        guard !store.repositories.isEmpty else {
+        guard !store.visibleRepositories.isEmpty else {
             TopBannerCenter.shared.show(tr("No sources to export", "لا توجد مصادر للتصدير", "هیچ سەرچاوەیەک نییە بۆ هەناردەکردن"))
             return
         }
         let payload: [String: Any] = [
-            "sources": store.repositories.map { ["name": $0.name, "url": $0.url.absoluteString] }
+            "sources": store.visibleRepositories.map { ["name": $0.name, "url": $0.url.absoluteString] }
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: payload,
                                                      options: [.prettyPrinted, .sortedKeys]) else { return }
