@@ -200,6 +200,18 @@ private struct ForgeRootView: View {
                 }
                 .tag(5)
 
+            AppsView(isGames: true)
+                .opacity(overlayShown ? 0 : 1)
+                .allowsHitTesting(!overlayShown)
+                .tabItem {
+                    Label {
+                        Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
+                    } icon: {
+                        Image(systemName: "gamecontroller.fill")
+                    }
+                }
+                .tag(7)
+
             if hasFavorites {
                 FavoritesView(isRootTab: true)
                     .opacity(overlayShown ? 0 : 1)
