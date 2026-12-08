@@ -1,0 +1,675 @@
+import SwiftUI
+
+// MARK: - Ksign app detection
+
+extension RepositoryStore {
+    /// Developer name shown on the detail page of Ksign's own apps.
+    static let ksignDeveloperName = "Ksign"
+
+    /// True for the developer's own apps: apps from the built-in Ksign sources
+    /// (iQ / Jailbreak files) or apps whose developer is "Ksign".
+    /// Apps imported from other sources keep the standard detail page.
+    func isKsignApp(_ app: RepoApp) -> Bool {
+        if let developer = app.developerName?.lowercased(), developer.contains("ksign") {
+            return true
+        }
+        for repo in repositories where Self.hiddenSourceURLs.contains(repo.url.absoluteString) {
+            let apps = catalog[repo.id]?.apps ?? []
+            if apps.contains(where: { $0.id == app.id && $0.name == app.name }) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+// MARK: - Detail page (App Store style) for Ksign apps
+
+struct KsignAppDetailSheet: View {
+    let app: RepoApp
+
+    @EnvironmentObject private var store: RepositoryStore
+    @Environment(\.forgeTheme) private var T
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+    @AppStorage("favorites.ids") private var favoritesRaw = ""
+    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+
+    @State private var isDownloading = false
+    @State private var showCustomizeSheet = false
+    @State private var showCompactBar = false
+    @State private var viewerStartIndex: ScreenshotViewerItem?
+
+    private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+    /// Color of the Install button. Follows Settings > Appearance.
+    /// To force the blue from the reference, return Color(red: 0.04, green: 0.52, blue: 1.0).
+    private var installColor: Color { Color(hex: accentHex) }
+    private let sidePad: CGFloat = 16
+    private let bannerHeight: CGFloat = 208
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .top) {
+                sheetColor.ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: 0) {
+                        banner
+                        header
+                        divider.padding(.top, 18)
+                        statsRow
+                        if !app.screenshotURLs.isEmpty {
+                            divider
+                            previewSection
+                        }
+                        if let text = app.localizedDescription, !text.isEmpty {
+                            divider
+                            descriptionSection(text)
+                        }
+                        divider
+                        infoSection
+                    }
+                    .padding(.bottom, 70)
+                }
+                .coordinateSpace(name: "ksignScroll")
+                .scrollIndicators(.hidden)
+                .ignoresSafeArea(edges: .top)
+
+                topBar
+            }
+        }
+        .presentationDetents([.large])
+        .presentationCornerRadius(34)
+        .presentationDragIndicator(.hidden)
+        .presentationBackground { sheetColor }
+        .sheet(isPresented: $showCustomizeSheet) {
+            RepeatCustomizeSheet(
+                defaultName: app.name,
+                originalBundleID: app.bundleIdentifier
+            ) { name, bundleID in
+                startCopies(1, customName: name, customBundleID: bundleID)
+            }
+        }
+    }
+
+    // MARK: Colors
+
+    private var sheetColor: Color {
+        T.isDark ? Color.black : Color(red: 0.95, green: 0.95, blue: 0.97)
+    }
+    private var primaryText: Color { T.isDark ? .white : .black }
+    private var secondaryText: Color { T.isDark ? .white.opacity(0.55) : .black.opacity(0.5) }
+    private var chipFill: Color { T.isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.07) }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(T.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.10))
+            .frame(height: 0.5)
+            .padding(.horizontal, sidePad)
+    }
+
+    // MARK: Localization helpers
+
+    private func localized(_ english: String, _ arabic: String) -> String {
+        isArabic ? arabic : english
+    }
+
+    private func localizedDigits(_ value: String) -> String {
+        guard isArabic else { return value }
+        let western = Array("0123456789")
+        let eastern = Array("٠١٢٣٤٥٦٧٨٩")
+        return String(value.map { character in
+            guard let index = western.firstIndex(of: character) else { return character }
+            return eastern[western.distance(from: western.startIndex, to: index)]
+        })
+    }
+
+    // MARK: Data
+
+    private var developerText: String { RepositoryStore.ksignDeveloperName }
+
+    private var categoryText: String {
+        if let category = app.category, !category.isEmpty { return category }
+        return localized("Apps", "تطبيقات")
+    }
+
+    private var sizeParts: (value: String, unit: String)? {
+        guard let size = app.size, size > 0 else { return nil }
+        let gigabytes = Double(size) / 1_000_000_000
+        if gigabytes >= 1 {
+            let v = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), gigabytes)
+            return (localizedDigits(v), localized("GB", "غيغابايت"))
+        }
+        let megabytes = Double(size) / 1_000_000
+        let v = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), megabytes)
+        return (localizedDigits(v), localized("MB", "ميجابايت"))
+    }
+
+    private var updatedText: String? {
+        guard let date = app.updatedDate else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.dateStyle = .short
+        formatter.timeStyle = .none
+        return localizedDigits(formatter.string(from: date))
+    }
+
+    // MARK: Banner
+
+    private var banner: some View {
+        Color.clear
+            .frame(height: bannerHeight)
+            .overlay {
+                if let url = app.bannerURL {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        default:
+                            blurredIconBackdrop
+                        }
+                    }
+                } else {
+                    blurredIconBackdrop
+                }
+            }
+            .clipped()
+            .allowsHitTesting(false)
+    }
+
+    private var blurredIconBackdrop: some View {
+        ZStack(alignment: .top) {
+            AsyncImage(url: app.iconURL ?? app.screenshotURLs.first) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFill()
+                default:
+                    Color.gray.opacity(0.25)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: bannerHeight)
+            .blur(radius: 40)
+            .scaleEffect(1.5)
+            .clipped()
+
+            LinearGradient(
+                colors: [sheetColor.opacity(0.85), sheetColor.opacity(0.0)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 90)
+        }
+    }
+
+    // MARK: Top bar
+
+    private var topBar: some View {
+        VStack(spacing: 0) {
+            if showCompactBar {
+                compactBar.transition(.opacity)
+            } else {
+                floatingBar.transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.easeInOut(duration: 0.18), value: showCompactBar)
+    }
+
+    /// Share + favorite and back, floating over the banner.
+    private var floatingBar: some View {
+        let isFavorite = Favorites.ids(favoritesRaw).contains(app.favoriteKey)
+        let actionsPill = HStack(spacing: 22) {
+            ShareLink(item: app.downloadURL?.absoluteString ?? app.name) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(primaryText)
+            }
+            Button {
+                ForgeInteractionFeedback.playLightHaptic()
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                    favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
+                }
+                TopBannerCenter.shared.show(isFavorite
+                    ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
+                    : localized("Added to Favorites", "تمت الإضافة إلى المفضلة"))
+            } label: {
+                Image(systemName: isFavorite ? "heart.fill" : "heart")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(isFavorite ? Color.red : primaryText)
+            }
+        }
+        .padding(.horizontal, 9)
+        .frame(width: 77, height: 39)
+        .fLiquidGlassPill(in: Capsule())
+        .contentShape(Capsule())
+
+        return HStack {
+            if isArabic {
+                actionsPill
+                Spacer(minLength: 0)
+                GlassBackButton(action: { dismiss() })
+            } else {
+                GlassBackButton(action: { dismiss() })
+                Spacer(minLength: 0)
+                actionsPill
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+    }
+
+    /// Appears after the header scrolls away: Install + small icon + back.
+    private var compactBar: some View {
+        let icon = AsyncImage(url: app.iconURL) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFill()
+            default:
+                Color.gray.opacity(0.3)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+        return HStack {
+            if isArabic {
+                installButton(height: 34)
+                Spacer(minLength: 0)
+                icon
+                Spacer(minLength: 0)
+                GlassBackButton(action: { dismiss() })
+            } else {
+                GlassBackButton(action: { dismiss() })
+                Spacer(minLength: 0)
+                icon
+                Spacer(minLength: 0)
+                installButton(height: 34)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity)
+        .background {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea(edges: .top)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.10))
+                .frame(height: 0.5)
+        }
+    }
+
+    // MARK: Header (icon + name + category + Install)
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 14) {
+            appIcon
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(app.name.isEmpty ? "Untitled" : app.name)
+                    .font(T.sans(25, .bold))
+                    .foregroundColor(primaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(categoryText)
+                    .font(T.sans(17, .medium))
+                    .foregroundColor(secondaryText)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 3)
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 8) {
+                    installButton(height: 36)
+                        .background {
+                            // Watches the button: once it scrolls under the top bar,
+                            // the compact bar (Install + icon) takes over.
+                            GeometryReader { proxy in
+                                let hidden = proxy.frame(in: .named("ksignScroll")).minY < 54
+                                Color.clear
+                                    .onChange(of: hidden) { newValue in
+                                        showCompactBar = newValue
+                                    }
+                            }
+                        }
+                    repeatMenu
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(height: 100)
+        }
+        .padding(.horizontal, sidePad)
+        .padding(.top, 28)
+    }
+
+    private var appIcon: some View {
+        AsyncImage(url: app.iconURL) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFill()
+            default:
+                Image(systemName: "app.fill")
+                    .font(.system(size: 32, weight: .medium))
+                    .foregroundColor(T.accent2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.white)
+            }
+        }
+        .frame(width: 100, height: 100)
+        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                .stroke(Color.white.opacity(0.18), lineWidth: 0.75)
+        }
+    }
+
+    // MARK: Install + Repeat
+
+    private func installButton(height: CGFloat) -> some View {
+        let isInstalling = isDownloading || store.activeInstallID == app.id
+        let isDisabled = app.downloadURL == nil ||
+            (store.activeInstallID != nil && store.activeInstallID != app.id)
+        return Button {
+            guard !isDisabled else { return }
+            ForgeInteractionFeedback.playLightHaptic()
+            if store.activeInstallID == app.id {
+                store.cancelInstallAttempt(app.id)
+                isDownloading = false
+            } else {
+                ForgeInteractionFeedback.playPressSound()
+                store.clearInstalled(app.id)
+                startDownload()
+            }
+        } label: {
+            Group {
+                if isInstalling {
+                    InstallLoadingAnimation(color: .white)
+                } else {
+                    Text(localized("Install", "تثبيت"))
+                        .font(T.sans(isArabic ? 20 : 17, .bold))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 20)
+            .frame(minWidth: 88)
+            .frame(height: height)
+            .background(Capsule().fill(installColor))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.52 : 1)
+    }
+
+    private var repeatMenu: some View {
+        let isBusy = isDownloading || store.activeInstallID != nil
+        return Menu {
+            ForEach(1...5, id: \.self) { count in
+                Button("\(count)") {
+                    ForgeInteractionFeedback.playLightHaptic()
+                    ForgeInteractionFeedback.playPressSound()
+                    startCopies(count)
+                }
+            }
+            Divider()
+            Button {
+                showCustomizeSheet = true
+            } label: {
+                Label(localized("Customize", "تخصيص"), systemImage: "pencil")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundColor(isBusy ? secondaryText : installColor)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(chipFill))
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .disabled(isBusy)
+        .accessibilityLabel(localized("Repeat", "تكرار"))
+    }
+
+    private func startDownload() {
+        isDownloading = true
+        Task {
+            await store.download(app, asAdditionalCopy: false)
+            await MainActor.run { isDownloading = false }
+        }
+    }
+
+    /// Creates `count` separately signed copies one after another.
+    private func startCopies(_ count: Int, customName: String? = nil, customBundleID: String? = nil) {
+        isDownloading = true
+        Task {
+            await MainActor.run { store.installError = nil }
+            for _ in 0..<max(count, 1) {
+                await store.download(
+                    app,
+                    asAdditionalCopy: true,
+                    customName: customName,
+                    customBundleID: customBundleID
+                )
+                let started = await MainActor.run {
+                    store.activeInstallID != nil && store.downloadError == nil && store.installError == nil
+                }
+                if !started { break }
+                while await MainActor.run(body: { store.activeInstallID != nil }) {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    if Task.isCancelled { break }
+                }
+                let failed = await MainActor.run { store.installError != nil || store.downloadError != nil }
+                if failed { break }
+            }
+            await MainActor.run { isDownloading = false }
+        }
+    }
+
+    // MARK: Stats row (version | developer | size | category)
+
+    private var statsRow: some View {
+        HStack(spacing: 0) {
+            statItem(
+                title: localized("Version", "الإصدار"),
+                value: localizedDigits(app.version ?? "—"),
+                symbol: nil,
+                caption: nil
+            )
+            statDivider
+            statItem(
+                title: localized("Developer", "المطور"),
+                value: nil,
+                symbol: "person.crop.square",
+                caption: developerText
+            )
+            statDivider
+            statItem(
+                title: localized("Size", "الحجم"),
+                value: sizeParts?.value ?? "—",
+                symbol: nil,
+                caption: sizeParts?.unit
+            )
+            statDivider
+            statItem(
+                title: localized("Category", "التصنيف"),
+                value: nil,
+                symbol: "square.grid.2x2",
+                caption: categoryText
+            )
+        }
+        .padding(.horizontal, sidePad)
+        .padding(.vertical, 14)
+    }
+
+    private var statDivider: some View {
+        Rectangle()
+            .fill(T.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.10))
+            .frame(width: 0.5, height: 56)
+    }
+
+    private func statItem(title: String, value: String?, symbol: String?, caption: String?) -> some View {
+        VStack(spacing: 6) {
+            Text(title)
+                .font(T.sans(13, .semibold))
+                .foregroundColor(secondaryText)
+                .lineLimit(1)
+
+            Group {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 24, weight: .regular))
+                        .foregroundColor(secondaryText)
+                } else {
+                    Text(value ?? "—")
+                        .font(T.sans(24, .bold))
+                        .foregroundColor(secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+            }
+            .frame(height: 30)
+
+            Text(caption ?? " ")
+                .font(T.sans(13, .medium))
+                .foregroundColor(secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 4)
+    }
+
+    // MARK: Preview (screenshots)
+
+    private var previewSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(localized("Preview", "معاينة"))
+                .font(T.sans(24, .bold))
+                .foregroundColor(primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, sidePad)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    ForEach(Array(app.screenshotURLs.enumerated()), id: \.offset) { index, url in
+                        AsyncImage(url: url) { phase in
+                            switch phase {
+                            case .success(let image):
+                                image.resizable().scaledToFit()
+                            case .failure:
+                                Color.gray.opacity(0.18)
+                                    .frame(width: 180, height: 360)
+                                    .overlay {
+                                        Image(systemName: "photo").foregroundColor(T.ink3)
+                                    }
+                            default:
+                                ProgressView()
+                                    .tint(T.ink3)
+                                    .frame(width: 180, height: 360)
+                                    .background(Color.gray.opacity(0.12))
+                            }
+                        }
+                        .frame(height: 360)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(T.rule, lineWidth: AppStroke.hairline)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .onTapGesture {
+                            viewerStartIndex = ScreenshotViewerItem(index: index)
+                        }
+                    }
+                }
+                .padding(.horizontal, sidePad)
+            }
+        }
+        .padding(.vertical, 16)
+        .fullScreenCover(item: $viewerStartIndex) { item in
+            ScreenshotViewer(urls: app.screenshotURLs, startIndex: item.index)
+        }
+    }
+
+    // MARK: Description
+
+    private func descriptionSection(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(localized("Description", "الوصف"))
+                .font(T.sans(24, .bold))
+                .foregroundColor(primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(text)
+                .font(T.sans(18, .regular))
+                .foregroundColor(secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, sidePad)
+        .padding(.vertical, 18)
+    }
+
+    // MARK: Information
+
+    private var infoSection: some View {
+        var rows: [(String, String)] = [
+            (localized("Source", "المصدر"), developerText),
+            (localized("Developer", "المطور"), developerText)
+        ]
+        if let size = sizeParts {
+            rows.append((localized("Size", "الحجم"), "\(size.value) \(size.unit)"))
+        }
+        rows.append((localized("Category", "التصنيف"), categoryText))
+        if let version = app.version, !version.isEmpty {
+            rows.append((localized("Version", "الإصدار"), localizedDigits(version)))
+        }
+        if let updated = updatedText {
+            rows.append((localized("Updated", "محدث"), updated))
+        }
+        if !app.bundleIdentifier.isEmpty {
+            rows.append((localized("Bundle ID", "المعرف"), app.bundleIdentifier))
+        }
+
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(localized("Information", "معلومات"))
+                .font(T.sans(24, .bold))
+                .foregroundColor(primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 6)
+
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(row.0)
+                        .font(T.sans(18, .semibold))
+                        .foregroundColor(primaryText)
+                    Spacer(minLength: 12)
+                    Text(row.1)
+                        .font(T.sans(18, .regular))
+                        .foregroundColor(secondaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .minimumScaleFactor(0.7)
+                }
+                .padding(.vertical, 14)
+
+                if index < rows.count - 1 {
+                    Rectangle()
+                        .fill(T.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.10))
+                        .frame(height: 0.5)
+                }
+            }
+        }
+        .padding(.horizontal, sidePad)
+        .padding(.vertical, 18)
+    }
+}
