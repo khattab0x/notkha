@@ -52,6 +52,10 @@ struct KsignAppDetailSheet: View {
     @State private var showCustomizeSheet = false
     @State private var showCompactBar = false
     @State private var viewerStartIndex: ScreenshotViewerItem?
+    // Description translation (nil = original text).
+    @State private var translatedLang: String?
+    @State private var translations: [String: String] = [:]
+    @State private var isTranslating = false
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
     /// Color of the Install button. Follows Settings > Appearance.
@@ -96,11 +100,8 @@ struct KsignAppDetailSheet: View {
         .presentationDragIndicator(.hidden)
         .presentationBackground { sheetColor }
         .sheet(isPresented: $showCustomizeSheet) {
-            RepeatCustomizeSheet(
-                defaultName: app.name,
-                originalBundleID: app.bundleIdentifier
-            ) { name, bundleID in
-                startCopies(1, customName: name, customBundleID: bundleID)
+            AppCustomizeSheet(app: app) { name, bundleID, iconURL in
+                startCopies(1, customName: name, customBundleID: bundleID, customIconURL: iconURL)
             }
         }
     }
@@ -364,7 +365,6 @@ struct KsignAppDetailSheet: View {
                                     }
                             }
                         }
-                    repeatMenu
                     Spacer(minLength: 0)
                 }
             }
@@ -432,35 +432,36 @@ struct KsignAppDetailSheet: View {
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.52 : 1)
+        // Long press on Install: Repeat App / Customize App (same as the Apps list).
+        .contextMenu { installMenu }
     }
 
-    private var repeatMenu: some View {
+    @ViewBuilder
+    private var installMenu: some View {
         let isBusy = isDownloading || store.activeInstallID != nil
-        return Menu {
-            ForEach(1...5, id: \.self) { count in
-                Button("\(count)") {
-                    ForgeInteractionFeedback.playLightHaptic()
-                    ForgeInteractionFeedback.playPressSound()
-                    startCopies(count)
+        if app.downloadURL != nil && !isBusy {
+            Menu {
+                ForEach(1...5, id: \.self) { count in
+                    Button {
+                        ForgeInteractionFeedback.playLightHaptic()
+                        startCopies(count)
+                    } label: {
+                        Label(isArabic ? "نسخة \(count)" : "Copy \(count)",
+                              systemImage: "\(count).circle")
+                    }
                 }
+            } label: {
+                Label(isArabic ? "تكرار التطبيق" : "Repeat App",
+                      systemImage: "plus.square.on.square")
             }
-            Divider()
             Button {
+                ForgeInteractionFeedback.playLightHaptic()
                 showCustomizeSheet = true
             } label: {
-                Label(localized("Customize", "تخصيص"), systemImage: "pencil")
+                Label(isArabic ? "تخصيص التطبيق" : "Customize App",
+                      systemImage: "slider.horizontal.3")
             }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundColor(isBusy ? secondaryText : installColor)
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(chipFill))
-                .contentShape(Circle())
         }
-        .buttonStyle(GlassTactileButtonStyle())
-        .disabled(isBusy)
-        .accessibilityLabel(localized("Repeat", "تكرار"))
     }
 
     private func startDownload() {
@@ -472,7 +473,8 @@ struct KsignAppDetailSheet: View {
     }
 
     /// Creates `count` separately signed copies one after another.
-    private func startCopies(_ count: Int, customName: String? = nil, customBundleID: String? = nil) {
+    private func startCopies(_ count: Int, customName: String? = nil, customBundleID: String? = nil, customIconURL: URL? = nil) {
+        guard app.downloadURL != nil, store.activeInstallID == nil else { return }
         isDownloading = true
         Task {
             await MainActor.run { store.installError = nil }
@@ -481,7 +483,8 @@ struct KsignAppDetailSheet: View {
                     app,
                     asAdditionalCopy: true,
                     customName: customName,
-                    customBundleID: customBundleID
+                    customBundleID: customBundleID,
+                    customIconURL: customIconURL
                 )
                 let started = await MainActor.run {
                     store.activeInstallID != nil && store.downloadError == nil && store.installError == nil
@@ -626,20 +629,90 @@ struct KsignAppDetailSheet: View {
     // MARK: Description
 
     private func descriptionSection(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(localized("Description", "الوصف"))
-                .font(T.sans(24, .bold))
-                .foregroundColor(primaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        let shown = translatedLang.flatMap { translations[$0] } ?? text
+        let direction: LayoutDirection? = translatedLang.map { $0 == "en" ? .leftToRight : .rightToLeft }
 
-            Text(text)
-                .font(T.sans(18, .regular))
-                .foregroundColor(secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(localized("Description", "الوصف"))
+                    .font(T.sans(24, .bold))
+                    .foregroundColor(primaryText)
+                Spacer(minLength: 0)
+                translateMenu(original: text)
+            }
+
+            if let direction {
+                Text(shown)
+                    .font(T.sans(18, .regular))
+                    .foregroundColor(secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .environment(\.layoutDirection, direction)
+            } else {
+                Text(shown)
+                    .font(T.sans(18, .regular))
+                    .foregroundColor(secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, sidePad)
         .padding(.vertical, 18)
+    }
+
+    /// Globe button: translate the description to one of the app's languages.
+    private func translateMenu(original: String) -> some View {
+        Menu {
+            ForEach(TranslationOption.all) { option in
+                Button {
+                    selectTranslation(option.id, original: original)
+                } label: {
+                    if translatedLang == option.id {
+                        Label(option.title, systemImage: "checkmark")
+                    } else {
+                        Text(option.title)
+                    }
+                }
+            }
+        } label: {
+            Group {
+                if isTranslating {
+                    ProgressView().tint(secondaryText)
+                } else {
+                    Image(systemName: "globe")
+                        .font(.system(size: 24, weight: .regular))
+                        .foregroundColor(secondaryText)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .contentShape(Rectangle())
+        }
+        .disabled(isTranslating)
+        .accessibilityLabel(localized("Translate", "ترجمة"))
+    }
+
+    private func selectTranslation(_ code: String, original: String) {
+        ForgeInteractionFeedback.playLightHaptic()
+        if translations[code] != nil {
+            translatedLang = code
+            return
+        }
+        isTranslating = true
+        Task {
+            do {
+                let result = try await DescriptionTranslator.translate(original, to: code)
+                await MainActor.run {
+                    translations[code] = result
+                    translatedLang = code
+                    isTranslating = false
+                }
+            } catch {
+                await MainActor.run {
+                    isTranslating = false
+                    TopBannerCenter.shared.show(localized("Translation failed", "تعذرت الترجمة"))
+                }
+            }
+        }
     }
 
     // MARK: Information
@@ -694,5 +767,52 @@ struct KsignAppDetailSheet: View {
         }
         .padding(.horizontal, sidePad)
         .padding(.vertical, 18)
+    }
+}
+
+// MARK: - Translation
+
+/// Languages offered by the globe button (the app's own languages).
+struct TranslationOption: Identifiable {
+    let id: String      // translation language code
+    let title: String
+
+    static let all: [TranslationOption] = [
+        TranslationOption(id: "ar", title: "العربية"),
+        TranslationOption(id: "en", title: "English"),
+        TranslationOption(id: "ckb", title: "كوردى")
+    ]
+}
+
+/// Translates a description with Google's public translate endpoint (needs internet).
+enum DescriptionTranslator {
+    static func translate(_ text: String, to code: String) async throws -> String {
+        var components = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
+        components?.queryItems = [
+            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "sl", value: "auto"),
+            URLQueryItem(name: "tl", value: code),
+            URLQueryItem(name: "dt", value: "t")
+        ]
+        guard let url = components?.url else { throw URLError(.badURL) }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        let encoded = text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        request.httpBody = "q=\(encoded)".data(using: .utf8)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [Any],
+              let sentences = root.first as? [Any] else {
+            throw URLError(.cannotParseResponse)
+        }
+        let result = sentences.compactMap { ($0 as? [Any])?.first as? String }.joined()
+        guard !result.isEmpty else { throw URLError(.cannotParseResponse) }
+        return result
     }
 }
