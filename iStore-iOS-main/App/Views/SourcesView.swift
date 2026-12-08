@@ -1155,18 +1155,14 @@ struct RepoDetailSheet: View {
     }
 }
 
-/// Entry point used everywhere. Ksign's own apps get the App Store style page
-/// (KsignAppDetailSheet); apps from imported sources keep the standard page.
+/// Entry point used everywhere. Every app (Ksign's own and imported sources)
+/// uses the App Store style page (KsignAppDetailSheet).
 struct RepoAppDetailSheet: View {
     let app: RepoApp
     @EnvironmentObject private var store: RepositoryStore
 
     var body: some View {
-        if store.isKsignApp(app) {
-            KsignAppDetailSheet(app: app)
-        } else {
-            StandardRepoAppDetailSheet(app: app)
-        }
+        KsignAppDetailSheet(app: app)
     }
 }
 
