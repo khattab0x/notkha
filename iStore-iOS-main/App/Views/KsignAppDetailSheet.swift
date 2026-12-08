@@ -62,9 +62,18 @@ struct KsignAppDetailSheet: View {
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
     /// Color of the Install button. Follows Settings > Appearance.
     /// To force the blue from the reference, return Color(red: 0.04, green: 0.52, blue: 1.0).
-    private var installColor: Color { Color(hex: accentHex) }
+    private var installColor: Color { Color(red: 0.04, green: 0.52, blue: 1.0) }
     private let sidePad: CGFloat = 14
     private let bannerHeight: CGFloat = 208
+    /// Empty space above the header when the app has no banner image
+    /// (keeps the header just below the floating back/share buttons).
+    private var noBannerTopSpace: CGFloat {
+        // device top inset + back/share bar (12 + 39) + gap
+        let inset = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first?.windows.first(where: { $0.isKeyWindow })?.safeAreaInsets.top ?? 47
+        return inset + 87
+    }
 
     var body: some View {
         NavigationStack {
@@ -97,9 +106,6 @@ struct KsignAppDetailSheet: View {
                 topBar
             }
         }
-        .presentationDetents([.large])
-        .presentationCornerRadius(34)
-        .presentationDragIndicator(.hidden)
         .presentationBackground { sheetColor }
         .task { downloadCount = await AppDownloadsService.count(for: app) }
         .sheet(isPresented: $showCustomizeSheet) {
@@ -196,7 +202,8 @@ struct KsignAppDetailSheet: View {
                     }
                 }
             } else {
-                blurredIconBackdrop.frame(height: bannerHeight)
+                // No banner: plain background, no blurred backdrop.
+                Color.clear.frame(height: noBannerTopSpace)
             }
         }
         .frame(maxWidth: .infinity)
@@ -379,7 +386,7 @@ struct KsignAppDetailSheet: View {
             .frame(height: 102)
         }
         .padding(.horizontal, sidePad)
-        .padding(.top, 34)
+        .padding(.top, app.bannerURL == nil ? 0 : 34)
     }
 
     private var appIcon: some View {
