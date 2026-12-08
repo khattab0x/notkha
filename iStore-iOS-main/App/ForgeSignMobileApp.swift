@@ -207,7 +207,7 @@ private struct ForgeRootView: View {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
                     } icon: {
-                        Image(systemName: "gamecontroller.fill")
+                        Image(systemName: "arcade.stick.console.fill")
                     }
                 }
                 .tag(7)
