@@ -152,7 +152,7 @@ struct AppsView: View {
                 }
             }
             .contentShape(Rectangle())
-            .sheet(item: $selectedApp) { app in
+            .fullScreenCover(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
             .sheet(item: $customizeApp) { app in
@@ -486,6 +486,9 @@ struct AppsView: View {
         }
     }
 
+    /// Blue of the "تثبيت" text on the dark list button.
+    private static let getButtonBlue = Color(red: 0.23, green: 0.55, blue: 1.0)
+
     private func getButton(_ app: RepoApp) -> some View {
         let isLoading = repositories.activeInstallID == app.id
         let isArabic = AppLanguage.usesArabicScript(languageCode)
@@ -507,15 +510,18 @@ struct AppsView: View {
         } label: {
             Group {
                 if isLoading {
-                    InstallLoadingAnimation(color: .white)
+                    InstallLoadingAnimation(color: Self.getButtonBlue)
                 } else {
                     Text(isArabic ? "تثبيت" : "GET")
-                        .font(T.sans(isArabic ? 18 : 16, .bold))
+                        .font(T.sans(isArabic ? 18 : 15, .bold))
                 }
             }
-            .foregroundColor(.white)
-            .frame(width: 70, height: 32)
-            .background(Color(red: 0.15, green: 0.35, blue: 0.93), in: Capsule())
+            .foregroundColor(Self.getButtonBlue)
+            .frame(width: 66, height: 26)
+            .background(
+                T.isDark ? Color(red: 0.11, green: 0.12, blue: 0.15) : Color.black.opacity(0.06),
+                in: Capsule()
+            )
             .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
