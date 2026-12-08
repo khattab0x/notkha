@@ -811,7 +811,7 @@ struct RepoDetailSheet: View {
             .overlay(alignment: .top) { topButtons }
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await store.refresh(repo) }
-            .sheet(item: $selectedApp) { app in
+            .fullScreenCover(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
         }
