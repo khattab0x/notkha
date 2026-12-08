@@ -207,7 +207,12 @@ private struct ForgeRootView: View {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
                     } icon: {
-                        Image(systemName: "arcade.stick.console.fill")
+                        // Same joystick glyph as the App Store's Arcade tab (iOS 17+).
+                        if #available(iOS 17.0, *) {
+                            Image(systemName: "arcade.stick")
+                        } else {
+                            Image(systemName: "gamecontroller.fill")
+                        }
                     }
                 }
                 .tag(7)
