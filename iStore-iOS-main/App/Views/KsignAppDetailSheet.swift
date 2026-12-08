@@ -137,14 +137,9 @@ struct KsignAppDetailSheet: View {
         isArabic ? arabic : english
     }
 
+    /// Digits are always shown in English (0-9), even when the UI language is Arabic.
     private func localizedDigits(_ value: String) -> String {
-        guard isArabic else { return value }
-        let western = Array("0123456789")
-        let eastern = Array("٠١٢٣٤٥٦٧٨٩")
-        return String(value.map { character in
-            guard let index = western.firstIndex(of: character) else { return character }
-            return eastern[western.distance(from: western.startIndex, to: index)]
-        })
+        value
     }
 
     // MARK: Data
@@ -176,6 +171,17 @@ struct KsignAppDetailSheet: View {
         let megabytes = Double(size) / 1_000_000
         let v = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), megabytes)
         return (localizedDigits(v), localized("MB", "ميجابايت"))
+    }
+
+    /// Stats-row size: value like "7MB" (always English letters) + caption like "ميجابايت".
+    private var sizeStat: (value: String, caption: String)? {
+        guard let size = app.size, size > 0 else { return nil }
+        let gigabytes = Double(size) / 1_000_000_000
+        if gigabytes >= 1 {
+            return (trimmed(gigabytes) + "GB", localized("Gigabytes", "غيغابايت"))
+        }
+        let megabytes = Double(size) / 1_000_000
+        return (trimmed(megabytes) + "MB", localized("Megabytes", "ميجابايت"))
     }
 
     private var updatedText: String? {
@@ -550,9 +556,9 @@ struct KsignAppDetailSheet: View {
                 statDivider
                 statItem(
                     title: localized("Size", "الحجم"),
-                    value: sizeParts?.value ?? "—",
+                    value: sizeStat?.value ?? "—",
                     symbol: nil,
-                    caption: sizeParts?.unit,
+                    caption: sizeStat?.caption,
                     showStars: false
                 )
                 statDivider
