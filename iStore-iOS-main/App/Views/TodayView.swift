@@ -36,7 +36,7 @@ struct TodayView: View {
             .toolbar(.hidden, for: .navigationBar)
             .onAppear { store.loadIfNeeded() }
             .refreshable { await store.refresh() }
-            .sheet(item: $selectedApp) { app in
+            .fullScreenCover(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
             .alert(
