@@ -207,12 +207,7 @@ private struct ForgeRootView: View {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
                     } icon: {
-                        // Same joystick glyph as the App Store's Arcade tab (iOS 17+).
-                        if #available(iOS 17.0, *) {
-                            Image(systemName: "arcade.stick")
-                        } else {
-                            Image(systemName: "gamecontroller.fill")
-                        }
+                        Image(uiImage: ArcadeTabIcon.image)
                     }
                 }
                 .tag(7)
@@ -277,4 +272,40 @@ private struct ForgeRootView: View {
             }
         }
     }
+}
+
+// MARK: - Arcade tab icon (drawn in code, no asset needed)
+
+/// Joystick glyph used for the Games tab, same look as the App Store's Arcade tab.
+/// It is drawn once into a template UIImage so the tab bar tints it like any symbol.
+enum ArcadeTabIcon {
+    /// Flat x,y pairs normalised to 0...1. Inner contours (holes) use the even-odd rule.
+    private static let contours: [[CGFloat]] = [
+        [0,0.6913, 0,0.7401, 0.0036,0.7527, 0.0235,0.7744, 0.0361,0.7834, 0.0993,0.8123, 0.1029,0.8159, 0.3231,0.9134, 0.3664,0.935, 0.4152,0.9513, 0.4729,0.9603, 0.5469,0.9585, 0.5903,0.9495, 0.6318,0.935, 0.6552,0.9224, 0.8394,0.8412, 0.8791,0.8213, 0.8953,0.8159, 0.9621,0.7834, 0.9856,0.7653, 0.9946,0.7527, 0.9982,0.7419, 0.9982,0.6913, 0.9928,0.6823, 0.9838,0.6805, 0.6173,0.8448, 0.574,0.8574, 0.5433,0.8628, 0.4675,0.8646, 0.4224,0.8574, 0.3755,0.843, 0.0217,0.6823, 0.009,0.6805, 0.0036,0.6841],
+        [0,0.5686, 0.0018,0.5866, 0.009,0.5993, 0.0289,0.6173, 0.0722,0.6408, 0.3718,0.7762, 0.4242,0.7924, 0.4729,0.7996, 0.5217,0.7996, 0.5542,0.796, 0.5939,0.787, 0.63,0.7744, 0.9513,0.6282, 0.9765,0.6119, 0.9892,0.5993, 0.9982,0.5794, 0.9964,0.5632, 0.9874,0.5469, 0.9603,0.5253, 0.917,0.5036, 0.8412,0.4711, 0.6336,0.3755, 0.5884,0.361, 0.5469,0.3538, 0.5469,0.5957, 0.5325,0.6119, 0.5199,0.6173, 0.4856,0.6191, 0.4711,0.6155, 0.4549,0.6065, 0.4458,0.5921, 0.4458,0.352, 0.4043,0.361, 0.3773,0.37, 0.0578,0.5144, 0.0217,0.5361, 0.009,0.5487],
+        [0.1191,0.5686, 0.1245,0.5578, 0.1408,0.5433, 0.1733,0.5325, 0.1931,0.5307, 0.2202,0.5343, 0.2473,0.5451, 0.2617,0.5596, 0.2653,0.5668, 0.2653,0.5812, 0.2563,0.5957, 0.2419,0.6065, 0.2058,0.6173, 0.1787,0.6173, 0.1516,0.6101, 0.1372,0.6029, 0.1209,0.5848],
+        [0.4819,0.0379, 0.4567,0.0433, 0.4314,0.0542, 0.4061,0.0722, 0.3935,0.0848, 0.3773,0.1083, 0.3646,0.139, 0.361,0.157, 0.361,0.1931, 0.3664,0.2184, 0.3755,0.2401, 0.3971,0.2708, 0.4152,0.287, 0.435,0.2996, 0.4567,0.3087, 0.4838,0.3141, 0.5181,0.3141, 0.5415,0.3087, 0.5668,0.2978, 0.5921,0.2798, 0.6101,0.2599, 0.6209,0.2437, 0.6336,0.213, 0.6372,0.1949, 0.6372,0.1588, 0.6318,0.1336, 0.6173,0.1029, 0.6011,0.0812, 0.583,0.065, 0.5668,0.0542, 0.5415,0.0433, 0.5162,0.0379]
+    ]
+
+    static let image: UIImage = {
+        let side: CGFloat = 30
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))
+        let img = renderer.image { _ in
+            let path = UIBezierPath()
+            path.usesEvenOddFillRule = true
+            for flat in contours {
+                guard flat.count >= 6 else { continue }
+                path.move(to: CGPoint(x: flat[0] * side, y: flat[1] * side))
+                var i = 2
+                while i + 1 < flat.count {
+                    path.addLine(to: CGPoint(x: flat[i] * side, y: flat[i + 1] * side))
+                    i += 2
+                }
+                path.close()
+            }
+            UIColor.black.setFill()
+            path.fill()
+        }
+        return img.withRenderingMode(.alwaysTemplate)
+    }()
 }
