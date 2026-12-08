@@ -91,6 +91,8 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
     let localizedDescription: String?
     let category: String?
     let iconURL: URL?
+    /// Optional wide banner shown on top of the detail page (Ksign apps).
+    let bannerURL: URL?
     let urlSchemes: [String]
     let screenshotURLs: [URL]
     let version: String?
@@ -109,6 +111,7 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case name, bundleIdentifier, developerName, localizedDescription, category
         case iconURL, urlSchemes, urlScheme, screenshotURLs, screenshots, version, downloadURL, size, versions, versionDate
+        case bannerURL, headerURL, headerImageURL
     }
 
     init(from decoder: Decoder) throws {
@@ -119,6 +122,9 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
         localizedDescription = try? c.decodeIfPresent(String.self, forKey: .localizedDescription)
         category = try? c.decodeIfPresent(String.self, forKey: .category)
         iconURL = LenientDecode.url(c, .iconURL)
+        bannerURL = LenientDecode.url(c, .bannerURL)
+            ?? LenientDecode.url(c, .headerURL)
+            ?? LenientDecode.url(c, .headerImageURL)
         var decodedSchemes = (try? c.decodeIfPresent([String].self, forKey: .urlSchemes)) ?? []
         if let singleScheme = try? c.decode(String.self, forKey: .urlScheme) {
             decodedSchemes.append(singleScheme)
@@ -162,6 +168,7 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
         try c.encodeIfPresent(localizedDescription, forKey: .localizedDescription)
         try c.encodeIfPresent(category, forKey: .category)
         try c.encodeIfPresent(iconURL?.absoluteString, forKey: .iconURL)
+        try c.encodeIfPresent(bannerURL?.absoluteString, forKey: .bannerURL)
         try c.encode(urlSchemes, forKey: .urlSchemes)
         try c.encode(screenshotURLs.map(\.absoluteString), forKey: .screenshotURLs)
         try c.encodeIfPresent(version, forKey: .version)
