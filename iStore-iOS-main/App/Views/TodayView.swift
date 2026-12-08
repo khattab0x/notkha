@@ -25,11 +25,14 @@ struct TodayView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    topBar
+                    // Room for the pinned bar (8 top + bar + 12 bottom).
+                    Color.clear.frame(height: barHeight + 20)
                     cardsList
                 }
                 .padding(.bottom, 40)
             }
+            // Pinned: the logo + title capsules stay in place while scrolling.
+            .overlay(alignment: .top) { topBar }
             .scrollIndicators(.hidden)
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
