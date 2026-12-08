@@ -56,12 +56,14 @@ struct KsignAppDetailSheet: View {
     @State private var translatedLang: String?
     @State private var translations: [String: String] = [:]
     @State private var isTranslating = false
+    /// Number of installs (stat "التحميلات"). Comes from AppDownloadsService.
+    @State private var downloadCount: Int?
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
     /// Color of the Install button. Follows Settings > Appearance.
     /// To force the blue from the reference, return Color(red: 0.04, green: 0.52, blue: 1.0).
     private var installColor: Color { Color(hex: accentHex) }
-    private let sidePad: CGFloat = 16
+    private let sidePad: CGFloat = 14
     private let bannerHeight: CGFloat = 208
 
     var body: some View {
@@ -73,7 +75,7 @@ struct KsignAppDetailSheet: View {
                     VStack(spacing: 0) {
                         banner
                         header
-                        divider.padding(.top, 18)
+                        divider.padding(.top, 14)
                         statsRow
                         if !app.screenshotURLs.isEmpty {
                             divider
@@ -99,6 +101,7 @@ struct KsignAppDetailSheet: View {
         .presentationCornerRadius(34)
         .presentationDragIndicator(.hidden)
         .presentationBackground { sheetColor }
+        .task { downloadCount = await AppDownloadsService.count(for: app) }
         .sheet(isPresented: $showCustomizeSheet) {
             AppCustomizeSheet(app: app) { name, bundleID, iconURL in
                 startCopies(1, customName: name, customBundleID: bundleID, customIconURL: iconURL)
@@ -181,24 +184,24 @@ struct KsignAppDetailSheet: View {
     // MARK: Banner
 
     private var banner: some View {
-        Color.clear
-            .frame(height: bannerHeight)
-            .overlay {
-                if let url = app.bannerURL {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            blurredIconBackdrop
-                        }
+        Group {
+            if let url = app.bannerURL {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        // Full width, height follows the banner's own ratio.
+                        image.resizable().scaledToFit().frame(maxWidth: .infinity)
+                    default:
+                        blurredIconBackdrop.frame(height: bannerHeight)
                     }
-                } else {
-                    blurredIconBackdrop
                 }
+            } else {
+                blurredIconBackdrop.frame(height: bannerHeight)
             }
-            .clipped()
-            .allowsHitTesting(false)
+        }
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .allowsHitTesting(false)
     }
 
     private var blurredIconBackdrop: some View {
@@ -294,12 +297,12 @@ struct KsignAppDetailSheet: View {
                 Color.gray.opacity(0.3)
             }
         }
-        .frame(width: 40, height: 40)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(width: 36, height: 36)
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
 
         return HStack {
             if isArabic {
-                installButton(height: 34)
+                compactInstallButton
                 Spacer(minLength: 0)
                 icon
                 Spacer(minLength: 0)
@@ -309,13 +312,13 @@ struct KsignAppDetailSheet: View {
                 Spacer(minLength: 0)
                 icon
                 Spacer(minLength: 0)
-                installButton(height: 34)
+                compactInstallButton
             }
         }
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 20)
         .padding(.top, 12)
-        .padding(.bottom, 10)
+        .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
         .background {
             Rectangle()
@@ -329,6 +332,12 @@ struct KsignAppDetailSheet: View {
         }
     }
 
+    private var compactInstallButton: some View {
+        installButton(height: 32)
+            .padding(3)
+            .fLiquidGlassPill(in: Capsule())
+    }
+
     // MARK: Header (icon + name + category + Install)
 
     private var header: some View {
@@ -337,23 +346,22 @@ struct KsignAppDetailSheet: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(app.name.isEmpty ? "Untitled" : app.name)
-                    .font(T.sans(25, .bold))
+                    .font(T.sans(22, .bold))
                     .foregroundColor(primaryText)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(categoryText)
-                    .font(T.sans(17, .medium))
+                    .font(T.sans(16, .medium))
                     .foregroundColor(secondaryText)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 3)
 
                 Spacer(minLength: 8)
 
                 HStack(spacing: 8) {
-                    installButton(height: 36)
+                    installButton(height: 32)
                         .background {
                             // Watches the button: once it scrolls under the top bar,
                             // the compact bar (Install + icon) takes over.
@@ -368,10 +376,10 @@ struct KsignAppDetailSheet: View {
                     Spacer(minLength: 0)
                 }
             }
-            .frame(height: 100)
+            .frame(height: 102)
         }
         .padding(.horizontal, sidePad)
-        .padding(.top, 28)
+        .padding(.top, 34)
     }
 
     private var appIcon: some View {
@@ -387,7 +395,7 @@ struct KsignAppDetailSheet: View {
                     .background(Color.white)
             }
         }
-        .frame(width: 100, height: 100)
+        .frame(width: 102, height: 102)
         .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
@@ -423,8 +431,8 @@ struct KsignAppDetailSheet: View {
                 }
             }
             .foregroundColor(.white)
-            .padding(.horizontal, 20)
-            .frame(minWidth: 88)
+            .padding(.horizontal, 16)
+            .frame(minWidth: 81)
             .frame(height: height)
             .background(Capsule().fill(installColor))
             .contentShape(Capsule())
@@ -467,6 +475,7 @@ struct KsignAppDetailSheet: View {
     private func startDownload() {
         isDownloading = true
         Task {
+            await AppDownloadsService.recordInstall(for: app)
             await store.download(app, asAdditionalCopy: false)
             await MainActor.run { isDownloading = false }
         }
@@ -501,84 +510,131 @@ struct KsignAppDetailSheet: View {
         }
     }
 
-    // MARK: Stats row (version | developer | size | category)
+    // MARK: Stats row (version | downloads | developer | size | category)
+
+    private let statItemWidth: CGFloat = 85
 
     private var statsRow: some View {
-        HStack(spacing: 0) {
-            statItem(
-                title: localized("Version", "الإصدار"),
-                value: localizedDigits(app.version ?? "—"),
-                symbol: nil,
-                caption: nil
-            )
-            statDivider
-            statItem(
-                title: localized("Developer", "المطور"),
-                value: nil,
-                symbol: "person.crop.square",
-                caption: developerText
-            )
-            statDivider
-            statItem(
-                title: localized("Size", "الحجم"),
-                value: sizeParts?.value ?? "—",
-                symbol: nil,
-                caption: sizeParts?.unit
-            )
-            statDivider
-            statItem(
-                title: localized("Category", "التصنيف"),
-                value: nil,
-                symbol: "square.grid.2x2",
-                caption: categoryText
-            )
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                statItem(
+                    title: localized("Version", "الإصدار"),
+                    value: localizedDigits(app.version ?? "—"),
+                    symbol: nil,
+                    caption: nil,
+                    showStars: true
+                )
+                statDivider
+                statItem(
+                    title: localized("Downloads", "التحميلات"),
+                    value: downloadCount.map { compactCount($0) } ?? "—",
+                    symbol: nil,
+                    caption: localized("Download", "تنزيل"),
+                    showStars: false
+                )
+                statDivider
+                statItem(
+                    title: localized("Developer", "المطور"),
+                    value: nil,
+                    symbol: "person.crop.square",
+                    caption: developerText,
+                    showStars: false
+                )
+                statDivider
+                statItem(
+                    title: localized("Size", "الحجم"),
+                    value: sizeParts?.value ?? "—",
+                    symbol: nil,
+                    caption: sizeParts?.unit,
+                    showStars: false
+                )
+                statDivider
+                statItem(
+                    title: localized("Category", "التصنيف"),
+                    value: nil,
+                    symbol: "square.grid.2x2",
+                    caption: categoryText,
+                    showStars: false
+                )
+            }
+            .padding(.horizontal, sidePad)
         }
-        .padding(.horizontal, sidePad)
-        .padding(.vertical, 14)
+        .padding(.vertical, 20)
     }
 
     private var statDivider: some View {
         Rectangle()
             .fill(T.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.10))
-            .frame(width: 0.5, height: 56)
+            .frame(width: 0.5, height: 36)
     }
 
-    private func statItem(title: String, value: String?, symbol: String?, caption: String?) -> some View {
-        VStack(spacing: 6) {
+    private func statItem(title: String, value: String?, symbol: String?, caption: String?, showStars: Bool) -> some View {
+        VStack(spacing: 0) {
             Text(title)
                 .font(T.sans(13, .semibold))
                 .foregroundColor(secondaryText)
                 .lineLimit(1)
+                .frame(height: 16)
 
             Group {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 24, weight: .regular))
+                        .font(.system(size: 20, weight: .regular))
                         .foregroundColor(secondaryText)
                 } else {
                     Text(value ?? "—")
-                        .font(T.sans(24, .bold))
+                        .font(T.sans(19, .bold))
                         .foregroundColor(secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
             }
-            .frame(height: 30)
+            .frame(height: 24)
 
-            Text(caption ?? " ")
-                .font(T.sans(13, .medium))
-                .foregroundColor(secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            Group {
+                if showStars {
+                    HStack(spacing: 1) {
+                        ForEach(0..<5, id: \.self) { _ in
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(secondaryText)
+                        }
+                    }
+                } else {
+                    Text(caption ?? " ")
+                        .font(T.sans(13, .medium))
+                        .foregroundColor(secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+            }
+            .frame(height: 16)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 4)
+        .frame(width: statItemWidth)
+    }
+
+    /// 711 -> "711", 1100 -> "1.1K", 2_300_000 -> "2.3M"
+    private func compactCount(_ n: Int) -> String {
+        let text: String
+        if n >= 1_000_000 {
+            text = trimmed(Double(n) / 1_000_000) + "M"
+        } else if n >= 1_000 {
+            text = trimmed(Double(n) / 1_000) + "K"
+        } else {
+            text = "\(n)"
+        }
+        return localizedDigits(text)
+    }
+
+    private func trimmed(_ v: Double) -> String {
+        let s = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), v)
+        return s.hasSuffix(".0") ? String(s.dropLast(2)) : s
     }
 
     // MARK: Preview (screenshots)
 
     private var previewSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(localized("Preview", "معاينة"))
                 .font(T.sans(24, .bold))
                 .foregroundColor(primaryText)
@@ -594,24 +650,24 @@ struct KsignAppDetailSheet: View {
                                 image.resizable().scaledToFit()
                             case .failure:
                                 Color.gray.opacity(0.18)
-                                    .frame(width: 180, height: 360)
+                                    .frame(width: 200, height: 356)
                                     .overlay {
                                         Image(systemName: "photo").foregroundColor(T.ink3)
                                     }
                             default:
                                 ProgressView()
                                     .tint(T.ink3)
-                                    .frame(width: 180, height: 360)
+                                    .frame(width: 200, height: 356)
                                     .background(Color.gray.opacity(0.12))
                             }
                         }
-                        .frame(height: 360)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .frame(height: 356)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .stroke(T.rule, lineWidth: AppStroke.hairline)
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .onTapGesture {
                             viewerStartIndex = ScreenshotViewerItem(index: index)
                         }
@@ -620,7 +676,8 @@ struct KsignAppDetailSheet: View {
                 .padding(.horizontal, sidePad)
             }
         }
-        .padding(.vertical, 16)
+        .padding(.top, 15)
+        .padding(.bottom, 21)
         .fullScreenCover(item: $viewerStartIndex) { item in
             ScreenshotViewer(urls: app.screenshotURLs, startIndex: item.index)
         }
@@ -643,21 +700,22 @@ struct KsignAppDetailSheet: View {
 
             if let direction {
                 Text(shown)
-                    .font(T.sans(18, .regular))
+                    .font(T.sans(16, .regular))
                     .foregroundColor(secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .environment(\.layoutDirection, direction)
             } else {
                 Text(shown)
-                    .font(T.sans(18, .regular))
+                    .font(T.sans(16, .regular))
                     .foregroundColor(secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, sidePad)
-        .padding(.vertical, 18)
+        .padding(.top, 14)
+        .padding(.bottom, 20)
     }
 
     /// Globe button: translate the description to one of the app's languages.
@@ -680,7 +738,7 @@ struct KsignAppDetailSheet: View {
                     ProgressView().tint(secondaryText)
                 } else {
                     Image(systemName: "globe")
-                        .font(.system(size: 24, weight: .regular))
+                        .font(.system(size: 17, weight: .regular))
                         .foregroundColor(secondaryText)
                 }
             }
@@ -741,32 +799,30 @@ struct KsignAppDetailSheet: View {
                 .font(T.sans(24, .bold))
                 .foregroundColor(primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 6)
 
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .center, spacing: 12) {
                     Text(row.0)
-                        .font(T.sans(18, .semibold))
+                        .font(T.sans(17, .semibold))
                         .foregroundColor(primaryText)
                     Spacer(minLength: 12)
                     Text(row.1)
-                        .font(T.sans(18, .regular))
+                        .font(T.sans(17, .regular))
                         .foregroundColor(secondaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .minimumScaleFactor(0.7)
                 }
-                .padding(.vertical, 14)
+                .frame(height: 42)
 
-                if index < rows.count - 1 {
-                    Rectangle()
-                        .fill(T.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.10))
-                        .frame(height: 0.5)
-                }
+                Rectangle()
+                    .fill(T.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.10))
+                    .frame(height: 0.5)
             }
         }
         .padding(.horizontal, sidePad)
-        .padding(.vertical, 18)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
     }
 }
 
