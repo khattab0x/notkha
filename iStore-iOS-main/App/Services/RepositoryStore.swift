@@ -207,7 +207,8 @@ final class RepositoryStore: ObservableObject {
     /// any other source but never listed in the Sources screen.
     static let hiddenSourceURLs: Set<String> = [
         "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/iq.json",
-        "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/jailbreak.json"
+        "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/jailbreak.json",
+        "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/games.json"
     ]
 
     /// Sources the user added themselves (what the Sources screen shows).
