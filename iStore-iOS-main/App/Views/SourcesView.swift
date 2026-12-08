@@ -1155,10 +1155,25 @@ struct RepoDetailSheet: View {
     }
 }
 
+/// Entry point used everywhere. Ksign's own apps get the App Store style page
+/// (KsignAppDetailSheet); apps from imported sources keep the standard page.
+struct RepoAppDetailSheet: View {
+    let app: RepoApp
+    @EnvironmentObject private var store: RepositoryStore
+
+    var body: some View {
+        if store.isKsignApp(app) {
+            KsignAppDetailSheet(app: app)
+        } else {
+            StandardRepoAppDetailSheet(app: app)
+        }
+    }
+}
+
 /// Detail page for a source app. Sizes are measured from the reference
 /// design (iPhone, 393pt wide): hero 200pt, icon 98pt, 30pt capsule buttons,
 /// 32pt info boxes, 361x203 screenshot cards.
-struct RepoAppDetailSheet: View {
+struct StandardRepoAppDetailSheet: View {
     let app: RepoApp
 
     @EnvironmentObject private var store: RepositoryStore
