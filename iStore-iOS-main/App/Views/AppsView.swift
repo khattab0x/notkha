@@ -2,6 +2,13 @@ import SwiftUI
 import PhotosUI
 /// Apps tab — a compact storefront for apps discovered from connected sources.
 struct AppsView: View {
+    /// false = Apps tab, true = Games tab (same screen, its own separate source).
+    let isGames: Bool
+
+    init(isGames: Bool = false) {
+        self.isGames = isGames
+    }
+
     @EnvironmentObject private var repositories: RepositoryStore
     @Environment(\.forgeTheme) private var T
     @Environment(\.layoutDirection) private var layoutDirection
@@ -31,22 +38,42 @@ struct AppsView: View {
     private static let jailbreakSourceURL =
         "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/jailbreak.json"
 
+    /// The Games tab has its own file, kept completely separate from the Apps tab.
+    private static let gamesSourceURL =
+        "https://raw.githubusercontent.com/khattab0x/Ksignipa/refs/heads/main/games.json"
+
     /// Adds the category files as sources (once) so they are fetched like any other source.
     private func registerCategorySources() {
-        repositories.add(urlString: Self.iqSourceURL)
-        repositories.add(urlString: Self.jailbreakSourceURL)
+        if isGames {
+            repositories.add(urlString: Self.gamesSourceURL)
+        } else {
+            repositories.add(urlString: Self.iqSourceURL)
+            repositories.add(urlString: Self.jailbreakSourceURL)
+        }
     }
 
     private var allApps: [RepoApp] {
-        repositories.repositories
+        let apps = repositories.repositories
             .filter { matchesSelectedCategory($0) }
             .flatMap { repo in
                 repositories.catalog[repo.id]?.apps ?? []
             }
+        guard isGames, selectedCategory == "billiards" else { return apps }
+        return apps.filter { Self.isBilliards($0) }
+    }
+
+    /// Games-tab filter: only billiards / pool games.
+    private static func isBilliards(_ app: RepoApp) -> Bool {
+        let text = "\(app.name) \(app.category ?? "")".lowercased()
+        return ["8 ball", "pool", "billiard", "بليارد"].contains { text.contains($0) }
     }
 
     /// "All" shows every source; "iQ" and "Jailbreak" show only their own file.
     private func matchesSelectedCategory(_ repo: Repository) -> Bool {
+        let url = repo.url.absoluteString
+        // Games tab: only the games file. Apps tab: never the games file.
+        if isGames { return url == Self.gamesSourceURL }
+        if url == Self.gamesSourceURL { return false }
         switch selectedCategory {
         case "iq":
             return repo.url.absoluteString == Self.iqSourceURL
@@ -247,6 +274,18 @@ struct AppsView: View {
         .accessibilityLabel(isArabic ? "التوقيع" : "Signing")
 
         let filter = Menu {
+            if isGames {
+                // Games menu has only this one option (toggle on / off).
+                Button {
+                    selectedCategory = selectedCategory == "billiards" ? "all" : "billiards"
+                } label: {
+                    if selectedCategory == "billiards" {
+                        Label(isArabic ? "بلياردو" : "Billiards", systemImage: "checkmark")
+                    } else {
+                        Text(isArabic ? "بلياردو" : "Billiards")
+                    }
+                }
+            } else {
             Button {
                 selectedCategory = "all"
             } label: {
@@ -273,6 +312,7 @@ struct AppsView: View {
                 } else {
                     Text(isArabic ? "تطبيقات الجلبريك" : "Jailbreak Apps")
                 }
+            }
             }
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
@@ -375,10 +415,12 @@ struct AppsView: View {
 
     private var emptyState: some View {
         VStack(spacing: T.gap) {
-            Image(systemName: "square.grid.2x2")
+            Image(systemName: isGames ? "gamecontroller" : "square.grid.2x2")
                 .font(.system(size: 20))
                 .foregroundColor(T.ink3)
-            Text(AppLanguage.usesArabicScript(languageCode) ? "لا توجد تطبيقات بعد" : "No apps yet")
+            Text(AppLanguage.usesArabicScript(languageCode)
+                 ? (isGames ? "لا توجد ألعاب بعد" : "لا توجد تطبيقات بعد")
+                 : (isGames ? "No games yet" : "No apps yet"))
                 .font(T.sans(15, .medium))
                 .foregroundColor(T.ink)
             MonoText(text: AppLanguage.usesArabicScript(languageCode) ? "أضف مصدراً من تبويب التوقيع لاكتشاف التطبيقات هنا." : "Add a source from the Sign tab to discover apps here.", size: 10, color: T.ink3)
@@ -404,11 +446,25 @@ struct AppsView: View {
                 HStack(spacing: 14) {
                     CachedAppIcon(url: app.iconURL, size: 54, cornerRadius: 13)
 
-                    Text(app.name)
-                        .font(T.sans(20, .bold))
-                        .foregroundColor(T.ink)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(app.name)
+                            .font(T.sans(20, .bold))
+                            .foregroundColor(T.ink)
+                            .lineLimit(1)
+                        if isGames {
+                            let subtitle = [app.version, app.category]
+                                .compactMap { $0 }
+                                .filter { !$0.isEmpty }
+                                .joined(separator: " • ")
+                            if !subtitle.isEmpty {
+                                Text(subtitle)
+                                    .font(T.sans(16, .medium))
+                                    .foregroundColor(T.ink3)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
