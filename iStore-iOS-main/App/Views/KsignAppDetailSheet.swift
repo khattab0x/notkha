@@ -21,6 +21,19 @@ extension RepositoryStore {
         }
         return false
     }
+
+    /// Name of the source (repository) that lists this app, if known.
+    func sourceName(for app: RepoApp) -> String? {
+        for repo in repositories {
+            guard let source = catalog[repo.id],
+                  source.apps.contains(where: { $0.id == app.id && $0.name == app.name })
+            else { continue }
+            if Self.hiddenSourceURLs.contains(repo.url.absoluteString) { return Self.ksignDeveloperName }
+            if let name = source.name, !name.isEmpty { return name }
+            return repo.name
+        }
+        return nil
+    }
 }
 
 // MARK: - Detail page (App Store style) for Ksign apps
@@ -126,7 +139,17 @@ struct KsignAppDetailSheet: View {
 
     // MARK: Data
 
-    private var developerText: String { RepositoryStore.ksignDeveloperName }
+    private var developerText: String {
+        if store.isKsignApp(app) { return RepositoryStore.ksignDeveloperName }
+        if let name = app.developerName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            return name
+        }
+        return "—"
+    }
+
+    private var sourceText: String {
+        store.sourceName(for: app) ?? developerText
+    }
 
     private var categoryText: String {
         if let category = app.category, !category.isEmpty { return category }
@@ -623,7 +646,7 @@ struct KsignAppDetailSheet: View {
 
     private var infoSection: some View {
         var rows: [(String, String)] = [
-            (localized("Source", "المصدر"), developerText),
+            (localized("Source", "المصدر"), sourceText),
             (localized("Developer", "المطور"), developerText)
         ]
         if let size = sizeParts {
