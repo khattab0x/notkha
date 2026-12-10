@@ -256,33 +256,20 @@ struct KsignAppDetailSheet: View {
         .animation(.easeInOut(duration: 0.18), value: showCompactBar)
     }
 
-    /// Share + favorite and back, floating over the banner.
+    /// Share and back, floating over the banner.
     private var floatingBar: some View {
-        let isFavorite = Favorites.ids(favoritesRaw).contains(app.favoriteKey)
-        let actionsPill = HStack(spacing: 22) {
-            ShareLink(item: app.downloadURL?.absoluteString ?? app.name) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundColor(primaryText)
-            }
-            Button {
-                ForgeInteractionFeedback.playLightHaptic()
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
-                    favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
-                }
-                TopBannerCenter.shared.show(isFavorite
-                    ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
-                    : localized("Added to Favorites", "تمت الإضافة إلى المفضلة"))
-            } label: {
-                Image(systemName: isFavorite ? "heart.fill" : "heart")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundColor(isFavorite ? Color.red : primaryText)
-            }
+        let actionsPill = ShareLink(item: app.downloadURL?.absoluteString ?? app.name) {
+            // Round glass share button, same size and glass as the back button.
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: 19, weight: .bold))
+                .foregroundColor(primaryText)
+                .offset(y: -1)
+                .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
         }
-        .padding(.horizontal, 9)
-        .frame(width: 77, height: 39)
-        .fLiquidGlassPill(in: Capsule())
-        .contentShape(Capsule())
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(localized("Share", "مشاركة"))
 
         return HStack {
             if isArabic {
