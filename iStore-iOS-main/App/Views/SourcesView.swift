@@ -1666,7 +1666,16 @@ struct ScreenshotViewer: View {
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
-    @State private var selection: Int = 0
+    @State private var selection: Int
+
+    init(urls: [URL], startIndex: Int) {
+        self.urls = urls
+        self.startIndex = startIndex
+        // Open directly on the tapped screenshot so the counter shows its
+        // real position (tap the 3rd → "3 / N"), not always "1".
+        let safe = urls.isEmpty ? 0 : min(max(startIndex, 0), urls.count - 1)
+        _selection = State(initialValue: safe)
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -1731,7 +1740,6 @@ struct ScreenshotViewer: View {
             .padding(.horizontal, 18)
             .padding(.top, 8)
         }
-        .onAppear { selection = startIndex }
     }
 }
 
