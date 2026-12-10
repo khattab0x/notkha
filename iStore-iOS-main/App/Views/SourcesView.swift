@@ -1698,6 +1698,7 @@ struct ScreenshotViewer: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            // Next screenshot comes in by swiping from right to left.
             .environment(\.layoutDirection, .leftToRight)
 
             HStack {
