@@ -26,7 +26,7 @@ struct TodayView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     // Room for the pinned bar (8 top + bar + 12 bottom).
-                    Color.clear.frame(height: barHeight + 20)
+                    Color.clear.frame(height: barHeight + 12)
                     cardsList
                 }
                 .padding(.bottom, 40)
@@ -67,12 +67,12 @@ struct TodayView: View {
     // MARK: Cards (from the local apps.json)
 
     private var cardsList: some View {
-        LazyVStack(spacing: 22) {
+        LazyVStack(spacing: 24) {
             ForEach(store.cards) { card in
                 TodayCardView(card: card) { selectedApp = card.app }
             }
         }
-        .padding(.horizontal, T.pad)
+        .padding(.horizontal, 16)
     }
 
     // MARK: Top bar
@@ -85,7 +85,7 @@ struct TodayView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, T.pad)
-        .padding(.top, 8)
+        .padding(.top, 0)
         .padding(.bottom, 12)
         // Same physical placement in every language: logo left, title right.
         .environment(\.layoutDirection, .leftToRight)
