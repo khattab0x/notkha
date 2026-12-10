@@ -88,7 +88,7 @@ struct SourcesView: View {
                         VStack(spacing: 0) {
                             titleHeader
                             searchBar
-                                .padding(.horizontal, T.pad)
+                                .padding(.horizontal, 18)
                                 .padding(.vertical, 8)
                         }
                         .background(T.bg.opacity(T.isDark ? 0.90 : 0.94))
@@ -148,7 +148,7 @@ struct SourcesView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
-        .padding(.top, 8)
+        .padding(.top, 1)
         .environment(\.layoutDirection, .leftToRight)
     }
 
@@ -163,21 +163,23 @@ struct SourcesView: View {
                 .font(.system(size: 22, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
+        // Glass applied outside the button (like the bell in the Apps tab),
+        // so it stays clear and transparent with no dark fill.
+        .fLiquidGlassPill(in: Circle())
         .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
     }
 
     private var titleHeader: some View {
         Text(tr("Sources", "المصادر", "سەرچاوەکان"))
-            .font(T.sans(40, .bold))
+            .font(T.sans(34, .bold))
             .foregroundColor(T.ink)
             .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
             .padding(.horizontal, T.pad)
             .padding(.top, 14)
-            .padding(.bottom, 12)
+            .padding(.bottom, 4)
             .background {
                 LinearGradient(
                     colors: [
@@ -208,12 +210,9 @@ struct SourcesView: View {
             }
         }
         .environment(\.layoutDirection, .leftToRight)
-        .padding(.horizontal, 16)
-        .frame(height: 46)
+        .padding(.horizontal, 14)
+        .frame(height: 40)
         .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93)))
-        .overlay(
-            Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
-        )
         .contentShape(Capsule())
     }
 
@@ -222,9 +221,9 @@ struct SourcesView: View {
             searchFocused = false
         } label: {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 17, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 32, height: 32)
+                .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -234,12 +233,12 @@ struct SourcesView: View {
         ZStack(alignment: isArabic ? .trailing : .leading) {
             if searchText.isEmpty {
                 Text(tr("Search", "بحث", "گەڕان"))
-                    .font(T.sans(18, .bold))
+                    .font(T.sans(16, .bold))
                     .foregroundColor(T.isDark ? .white.opacity(0.48) : .black.opacity(0.35))
                     .allowsHitTesting(false)
             }
             TextField("", text: $searchText)
-                .font(T.sans(18, .bold))
+                .font(T.sans(16, .bold))
                 .foregroundColor(T.ink)
                 .multilineTextAlignment(isArabic ? .trailing : .leading)
                 .textInputAutocapitalization(.never)
