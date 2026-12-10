@@ -24,16 +24,16 @@ struct TodayCardView: View {
     private static let refWidth: CGFloat = 361
     private func u(_ v: CGFloat) -> CGFloat { (v * k).rounded() }
 
-    private var radius: CGFloat { u(34) }
+    private var radius: CGFloat { u(22) }
 
     /// Card color: taken from the bottom of the banner, like the App Store.
     private var tint: Color {
         accent ?? Color(hex: card.gradient.last ?? "24262C")
     }
     /// Every card is the same near-square size as the reference
-    /// (1218 × 1186 → width : height ≈ 1.027 : 1), whatever `height`
+    /// (1098 × 1076 → width : height ≈ 1.02 : 1), whatever `height`
     /// says in apps.json.
-    private static let cardAspect: CGFloat = 1218.0 / 1186.0
+    private static let cardAspect: CGFloat = 1098.0 / 1076.0
 
     var body: some View {
         Color.clear
@@ -179,16 +179,16 @@ struct TodayCardView: View {
     private var badge: some View {
         if let text = card.badge, !text.isEmpty {
             Text(text)
-                .font(T.sans(u(14), .bold))
+                .font(T.sans(u(13), .bold))
                 .foregroundColor(.white)
                 .lineLimit(1)
-                .padding(.horizontal, u(12))
-                .padding(.vertical, u(2))
+                .padding(.horizontal, u(11))
+                .padding(.vertical, u(4))
                 .background {
                     UnevenRoundedRectangle(
                         topLeadingRadius: 0,
-                        bottomLeadingRadius: layoutDirection == .rightToLeft ? u(16) : 0,
-                        bottomTrailingRadius: layoutDirection == .rightToLeft ? 0 : u(16),
+                        bottomLeadingRadius: layoutDirection == .rightToLeft ? u(12) : 0,
+                        bottomTrailingRadius: layoutDirection == .rightToLeft ? 0 : u(12),
                         topTrailingRadius: 0,
                         style: .continuous
                     )
@@ -203,7 +203,7 @@ struct TodayCardView: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: u(6)) {
             Text(card.title)
-                .font(T.sans(u(22), .bold))
+                .font(T.sans(u(20), .bold))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.leading)
                 .lineLimit(2)
@@ -211,7 +211,7 @@ struct TodayCardView: View {
 
             if let subtitle = card.subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(T.sans(u(15), .semibold))
+                    .font(T.sans(u(13), .semibold))
                     .foregroundColor(.white.opacity(0.82))
                     .multilineTextAlignment(.leading)
                     .lineLimit(1)
@@ -235,12 +235,12 @@ struct TodayCardView: View {
 
             VStack(alignment: .leading, spacing: u(2)) {
                 Text(card.app.name)
-                    .font(T.sans(u(17), .bold))
+                    .font(T.sans(u(16), .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                 if !metaLine.isEmpty {
                     Text(metaLine)
-                        .font(T.sans(u(13), .medium))
+                        .font(T.sans(u(12), .medium))
                         .foregroundColor(.white.opacity(0.72))
                         .lineLimit(1)
                 }
@@ -253,7 +253,7 @@ struct TodayCardView: View {
         .padding(.horizontal, u(17))
         // Bar height = 211 / 1218 of the card width, as in the reference.
         .frame(maxWidth: .infinity)
-        .frame(height: u(63))
+        .frame(height: u(60))
         .background {
             tint.overlay(Color.white.opacity(0.08))
         }
