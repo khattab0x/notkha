@@ -688,6 +688,9 @@ struct KsignAppDetailSheet: View {
                 }
                 .padding(.horizontal, sidePad)
             }
+            // Screenshots always start on the left and scroll left-to-right,
+            // even when the app is in Arabic.
+            .environment(\.layoutDirection, .leftToRight)
         }
         .padding(.top, 15)
         .padding(.bottom, 21)
