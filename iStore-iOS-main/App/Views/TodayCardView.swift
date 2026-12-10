@@ -11,7 +11,18 @@ struct TodayCardView: View {
     @Environment(\.forgeTheme) private var T
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
 
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var bannerImage: UIImage?
+    @State private var accent: Color?
+
+    @MainActor private static let imageCache = NSCache<NSURL, UIImage>()
+
     private let radius: CGFloat = 34
+
+    /// Card color: taken from the bottom of the banner, like the App Store.
+    private var tint: Color {
+        accent ?? Color(hex: card.gradient.last ?? "24262C")
+    }
     /// Every card is the same near-square size (width : height ≈ 1.02 : 1),
     /// whatever `height` says in apps.json.
     private static let cardAspect: CGFloat = 1098.0 / 1076.0
@@ -25,11 +36,12 @@ struct TodayCardView: View {
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .stroke(Color.white.opacity(0.16), lineWidth: 0.8)
+                .strokeBorder(tint, lineWidth: 3)
                 .allowsHitTesting(false)
         }
         .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .task(id: card.bannerURL) { await loadBanner() }
         .onTapGesture {
             ForgeInteractionFeedback.playLightHaptic()
             onOpen()
@@ -37,22 +49,39 @@ struct TodayCardView: View {
     }
 
     private var cardContent: some View {
-        ZStack(alignment: .bottom) {
-            banner
-
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.55)],
-                startPoint: .center,
-                endPoint: .bottom
-            )
-            .allowsHitTesting(false)
-
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 0)
-                titleBlock
-                infoBar
-            }
+        VStack(spacing: 0) {
+            // Picture area: the title sits on a soft blur of the banner.
+            Color.clear
+                .overlay(alignment: .bottom) { titleBlock }
+            infoBar
         }
+        .background {
+            ZStack {
+                banner
+
+                banner
+                    .blur(radius: 28, opaque: true)
+                    .mask(fade(from: 0.50, to: 0.70))
+
+                LinearGradient(
+                    stops: [
+                        .init(color: tint.opacity(0), location: 0.50),
+                        .init(color: tint.opacity(0.85), location: 0.82)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func fade(from: CGFloat, to: CGFloat) -> LinearGradient {
+        LinearGradient(
+            stops: [.init(color: .clear, location: from), .init(color: .black, location: to)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     // MARK: Banner
@@ -65,21 +94,63 @@ struct TodayCardView: View {
     private var banner: some View {
         LinearGradient(colors: bannerColors, startPoint: .top, endPoint: .bottom)
             .overlay {
-                if let name = card.bannerAsset, let ui = UIImage(named: name) {
+                if let ui = bannerImage {
                     Image(uiImage: ui)
                         .resizable()
                         .scaledToFill()
-                } else if let url = card.bannerURL {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        } else {
-                            Color.clear
-                        }
-                    }
                 }
             }
             .clipped()
+    }
+
+    private func loadBanner() async {
+        if let name = card.bannerAsset, let ui = UIImage(named: name) {
+            show(ui)
+            return
+        }
+        guard let url = card.bannerURL else { return }
+        if let cached = Self.imageCache.object(forKey: url as NSURL) {
+            show(cached)
+            return
+        }
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let ui = UIImage(data: data) else { return }
+        Self.imageCache.setObject(ui, forKey: url as NSURL)
+        show(ui)
+    }
+
+    private func show(_ image: UIImage) {
+        bannerImage = image
+        accent = Self.bottomColor(of: image)
+    }
+
+    /// Average color of the lower third, darkened enough for white text.
+    private static func bottomColor(of image: UIImage) -> Color? {
+        guard let cg = image.cgImage,
+              let part = cg.cropping(to: CGRect(
+                x: 0, y: cg.height * 2 / 3,
+                width: cg.width, height: cg.height / 3)) else { return nil }
+        let side = 8
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: side, height: side,
+                bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(part, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return nil }
+        var sum: [CGFloat] = [0, 0, 0]
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            for c in 0..<3 { sum[c] += CGFloat(pixels[i + c]) }
+        }
+        let total = CGFloat(side * side) * 255
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(red: sum[0] / total, green: sum[1] / total, blue: sum[2] / total, alpha: 1)
+            .getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return Color(hue: Double(h), saturation: Double(s), brightness: Double(min(b, 0.52)))
     }
 
     /// Small translucent tab attached to the card's top corner.
@@ -95,22 +166,14 @@ struct TodayCardView: View {
                 .background {
                     UnevenRoundedRectangle(
                         topLeadingRadius: 0,
-                        bottomLeadingRadius: 0,
-                        bottomTrailingRadius: 18,
+                        bottomLeadingRadius: layoutDirection == .rightToLeft ? 18 : 0,
+                        bottomTrailingRadius: layoutDirection == .rightToLeft ? 0 : 18,
                         topTrailingRadius: 0,
                         style: .continuous
                     )
-                    .fill(.ultraThinMaterial)
-                    .overlay(Color.black.opacity(0.22))
-                    .clipShape(UnevenRoundedRectangle(
-                        topLeadingRadius: 0,
-                        bottomLeadingRadius: 0,
-                        bottomTrailingRadius: 18,
-                        topTrailingRadius: 0,
-                        style: .continuous
-                    ))
+                    .fill(tint)
+                    .environment(\.layoutDirection, .leftToRight)
                 }
-                .environment(\.colorScheme, .dark)
         }
     }
 
@@ -119,18 +182,18 @@ struct TodayCardView: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(card.title)
-                .font(T.sans(26, .bold))
+                .font(T.sans(22, .bold))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.leading)
-                .lineLimit(3)
-                .minimumScaleFactor(0.8)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
 
             if let subtitle = card.subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(T.sans(16, .medium))
+                    .font(T.sans(14, .medium))
                     .foregroundColor(.white.opacity(0.82))
                     .multilineTextAlignment(.leading)
-                    .lineLimit(3)
+                    .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -170,8 +233,7 @@ struct TodayCardView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background {
-            Rectangle().fill(.ultraThinMaterial)
-                .overlay(Color.black.opacity(0.18))
+            tint.overlay(Color.white.opacity(0.08))
         }
         .environment(\.colorScheme, .dark)
     }
