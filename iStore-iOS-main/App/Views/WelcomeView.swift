@@ -3,73 +3,81 @@ import SwiftUI
 /// Shows a short introduction once, on first launch.
 struct WelcomeGate: ViewModifier {
     @AppStorage("app.welcome.seen") private var seen = false
-    @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
 
     func body(content: Content) -> some View {
         content.fullScreenCover(isPresented: Binding(get: { !seen }, set: { seen = !$0 })) {
-            WelcomeView(languageCode: languageCode) { seen = true }
-                .environment(\.layoutDirection,
-                             (AppLanguage(rawValue: languageCode) ?? .arabic).layoutDirection)
+            WelcomeView { seen = true }
+                .environment(\.layoutDirection, .rightToLeft)
         }
     }
 }
 
 private struct WelcomeView: View {
-    let languageCode: String
     let onStart: () -> Void
 
-    private func text(_ en: String, _ ar: String, _ ku: String) -> String {
-        AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
+    var body: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            WritingWelcome()
+            Spacer()
+
+            VStack(spacing: 12) {
+                Text("مرحباً بك في Ksign")
+                    .font(.title.bold())
+                Text("مكان واحد لكل تطبيقاتك")
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+
+            Spacer()
+
+            Button(action: onStart) {
+                Text("ابدأ")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(Color(red: 0.20, green: 0.23, blue: 0.30),
+                                in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .padding(24)
+        .background(Color(.systemBackground))
     }
+}
+
+/// "Welcome" in a handwriting font, revealed as if it is being written.
+private struct WritingWelcome: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var progress: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    Text(text("Welcome to iStore", "أهلاً بك في iStore", "بەخێربێیت بۆ iStore"))
-                        .font(.largeTitle.bold())
-                    row("signature",
-                        text("Add your certificate", "أضف شهادتك", "بڕوانامەکەت زیاد بکە"),
-                        text("Import your .p12 and .mobileprovision files.",
-                             "استورد ملف ‎.p12 وملف ‎.mobileprovision.",
-                             "فایلی ‎.p12 و ‎.mobileprovision هاوردە بکە."))
-                    row("square.grid.2x2.fill",
-                        text("Choose an app", "اختر تطبيقاً", "بەرنامەیەک هەڵبژێرە"),
-                        text("Browse your sources or import an IPA.",
-                             "تصفح مصادرك أو استورد ملف IPA.",
-                             "سەرچاوەکانت ببینە یان IPA هاوردە بکە."))
-                    row("arrow.down.app.fill",
-                        text("Sign and install", "وقّع وثبّت", "واژۆ بکە و دایبمەزرێنە"),
-                        text("Sign the app, then confirm the installation.",
-                             "وقّع التطبيق ثم أكّد التثبيت.",
-                             "بەرنامەکە واژۆ بکە و دامەزراندن پشتڕاست بکەرەوە."))
+        Text("Welcome")
+            .font(.custom("SnellRoundhand-Bold", size: 76))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .foregroundStyle(
+                LinearGradient(colors: [.teal, .green, .yellow, .orange, .pink, .purple, .blue],
+                               startPoint: .leading, endPoint: .trailing)
+            )
+            .mask(alignment: .leading) {
+                GeometryReader { geo in
+                    Rectangle().frame(width: geo.size.width * progress)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(28)
-                .padding(.top, 32)
             }
-            Button(action: onStart) {
-                Text(text("Get started", "ابدأ", "دەستپێبکە"))
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            // English is written left to right, even in an Arabic layout.
+            .environment(\.layoutDirection, .leftToRight)
+            .task {
+                if reduceMotion {
+                    progress = 1
+                    return
+                }
+                // Write, hold, then write again.
+                while !Task.isCancelled {
+                    progress = 0
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    withAnimation(.easeInOut(duration: 2.4)) { progress = 1 }
+                    try? await Task.sleep(nanoseconds: 4_500_000_000)
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .padding(28)
-        }
-    }
-
-    private func row(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(.tint)
-                .frame(width: 36)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
     }
 }
