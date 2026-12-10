@@ -113,6 +113,7 @@ struct ForgeSignMobileApp: App {
 
         WindowGroup {
             ForgeRootView()
+                .modifier(WelcomeGate())
                 .preferredColorScheme(preferredScheme)
                 .environment(\.appLanguage, language)
                 .environment(\.locale, language.locale)
