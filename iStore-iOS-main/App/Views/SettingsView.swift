@@ -167,14 +167,19 @@ struct SettingsView: View {
                             menuRow(symbol: "globe", title: tr("Translation", "الترجمة", "وەرگێڕان"))
                         }
                         rowDivider
-                        socialRow(symbol: "play.rectangle.fill", title: tr("YouTube", "يوتيوب", "یوتیوب"), url: ksignYouTubeURL)
+                        Button {
+                            openKsignLink(ksignYouTubeURL)
+                        } label: {
+                            menuRow(title: tr("YouTube", "يوتيوب", "یوتیوب")) {
+                                SocialIcon(data: SocialIcon.youtube, color: rowBlue)
+                            }
+                        }
                         rowDivider
                         Button {
                             openKsignLink(ksignInstagramURL)
                         } label: {
                             menuRow(title: tr("Instagram", "انستغرام", "ئینستاگرام")) {
-                                InstagramOutlineGlyph(color: rowBlue)
-                                    .frame(width: 22, height: 22)
+                                SocialIcon(data: SocialIcon.instagram, color: rowBlue)
                             }
                         }
                         rowDivider
@@ -182,8 +187,7 @@ struct SettingsView: View {
                             openKsignLink(ksignTikTokURL)
                         } label: {
                             menuRow(title: tr("TikTok", "تيك توك", "تیکتۆک")) {
-                                TikTokNoteGlyph(color: rowBlue)
-                                    .frame(width: 22, height: 22)
+                                SocialIcon(data: SocialIcon.tiktok, color: rowBlue)
                             }
                         }
                         rowDivider
@@ -191,13 +195,12 @@ struct SettingsView: View {
                             openKsignLink(ksignTelegramURL)
                         } label: {
                             menuRow(title: tr("Telegram", "تيليجرام", "تێلێگرام")) {
-                                TelegramCircleGlyph(color: rowBlue)
-                                    .frame(width: 22, height: 22)
+                                SocialIcon(data: SocialIcon.telegram, color: rowBlue)
                             }
                         }
                     }
                     .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface(radius: 28)
+                    .flatRowSurface(radius: 32)
                     .padding(.horizontal, 20)
 
                     // Reset
@@ -207,7 +210,7 @@ struct SettingsView: View {
                         menuRow(symbol: "trash", title: tr("Reset", "إعادة تعيين", "ڕێکخستنەوە"))
                     }
                     .buttonStyle(FlatRowButtonStyle())
-                    .flatRowSurface(radius: 28)
+                    .flatRowSurface(radius: 32)
                     .padding(.horizontal, 20)
                     .padding(.top, 34)
                     footnote(tr(
@@ -242,14 +245,6 @@ struct SettingsView: View {
     private let ksignTelegramURL = "https://t.me/ksign3"
     private let ksignYouTubeURL = "https://youtube.com/@lxe1k?si=BgoVbkumJVh9R_lh"
     private let ksignTikTokURL = "https://www.tiktok.com/@notkhattab"
-
-    private func socialRow(symbol: String, title: String, url: String, weight: Font.Weight = .medium) -> some View {
-        Button {
-            openKsignLink(url)
-        } label: {
-            menuRow(symbol: symbol, title: title, weight: weight)
-        }
-    }
 
     private var ksignSocialFooter: some View {
         VStack(spacing: 11) {
@@ -306,7 +301,7 @@ struct SettingsView: View {
     private var header: some View {
         ZStack {
             Text(tr("Settings", "الإعدادات", "ڕێکخستنەکان"))
-                .font(T.sans(22, .bold))
+                .font(T.sans(19, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
             DirectionalGlassBackButton(action: {
@@ -413,27 +408,26 @@ struct SettingsView: View {
     }
 }
 
-/// Outlined Instagram glyph (rounded square + lens + dot) for the Settings list.
-private struct InstagramOutlineGlyph: View {
+/// Social row icons stored as code (no asset files), tinted with the theme color.
+private struct SocialIcon: View {
+    let data: String
     let color: Color
 
     var body: some View {
-        GeometryReader { geo in
-            let w = min(geo.size.width, geo.size.height)
-            ZStack {
-                RoundedRectangle(cornerRadius: w * 0.3, style: .continuous)
-                    .stroke(color, lineWidth: w * 0.1)
-                Circle()
-                    .stroke(color, lineWidth: w * 0.1)
-                    .frame(width: w * 0.46, height: w * 0.46)
-                Circle()
-                    .fill(color)
-                    .frame(width: w * 0.11, height: w * 0.11)
-                    .offset(x: w * 0.26, y: -w * 0.26)
-            }
-            .frame(width: w, height: w)
+        if let raw = Data(base64Encoded: data), let image = UIImage(data: raw) {
+            Image(uiImage: image)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .foregroundColor(color)
+                .frame(width: 23, height: 23)
         }
     }
+
+    static let youtube = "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"
+    static let instagram = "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"
+    static let tiktok = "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"
+    static let telegram = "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"
 }
 
 /// Wide flat paint brush (outlined, handle with a dot) for the Appearance row.
@@ -478,72 +472,6 @@ private struct PaintBrushGlyph: View {
             let k = min(geo.size.width, geo.size.height) / 24
             PaintBrushShape()
                 .stroke(color, style: StrokeStyle(lineWidth: 1.7 * k, lineCap: .round, lineJoin: .round))
-        }
-    }
-}
-
-/// TikTok note drawn as a thick stroke (ring + stem + flag).
-private struct TikTokNoteShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let k = min(rect.width / 118, rect.height / 150)
-        let ox = rect.midX - 59 * k
-        let oy = rect.midY - 75 * k
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * k, y: oy + y * k) }
-        var p = Path()
-        p.move(to: pt(77, 0))
-        p.addLine(to: pt(77, 106))
-        p.addEllipse(in: CGRect(x: ox + 11 * k, y: oy + 73 * k, width: 66 * k, height: 66 * k))
-        p.move(to: pt(77, 8))
-        p.addCurve(to: pt(118, 46), control1: pt(79, 30), control2: pt(98, 46))
-        return p
-    }
-}
-
-private struct TikTokNoteGlyph: View {
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            let k = min(geo.size.width / 118, geo.size.height / 150)
-            TikTokNoteShape()
-                .stroke(color, style: StrokeStyle(lineWidth: 22 * k, lineCap: .butt, lineJoin: .miter))
-        }
-    }
-}
-
-/// Filled circle with the Telegram paper plane cut out of it.
-private struct TelegramPlaneShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let r = min(rect.width, rect.height) / 2
-        let c = CGPoint(x: rect.midX, y: rect.midY)
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x * r, y: c.y + y * r) }
-        var p = Path()
-        p.move(to: pt(-0.59, 0.05))
-        p.addLine(to: pt(0.48, -0.39))
-        p.addLine(to: pt(0.14, 0.49))
-        p.addLine(to: pt(-0.16, 0.24))
-        p.closeSubpath()
-        return p
-    }
-}
-
-private struct TelegramCircleGlyph: View {
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            let d = min(geo.size.width, geo.size.height)
-            ZStack {
-                Circle().fill(color)
-                TelegramPlaneShape()
-                    .fill(Color.black)
-                    .blendMode(.destinationOut)
-                TelegramPlaneShape()
-                    .stroke(Color.black, style: StrokeStyle(lineWidth: d * 0.04, lineJoin: .round))
-                    .blendMode(.destinationOut)
-            }
-            .frame(width: d, height: d)
-            .compositingGroup()
         }
     }
 }
@@ -786,13 +714,13 @@ struct AppearanceSettingsView: View {
                 sectionTitle(tr("Sources", "المصادر", "سەرچاوەکان"), topPadding: 0)
 
                 sourcesCard
-                    .flatRowSurface(radius: 28)
+                    .flatRowSurface(radius: 32)
                     .padding(.horizontal, T.pad)
 
                 sectionTitle(tr("App Color", "لون التطبيق", "ڕەنگی بەرنامە"), topPadding: 26)
 
                 colorCard
-                    .flatRowSurface(radius: 28)
+                    .flatRowSurface(radius: 32)
                     .padding(.horizontal, T.pad)
             }
         }
@@ -1087,7 +1015,7 @@ struct NotificationsSettingsView: View {
                         }
                     }
                 }
-                .flatRowSurface(radius: 28)
+                .flatRowSurface(radius: 32)
                 .padding(.horizontal, T.pad)
 
                 sectionLabel(tr("Notification Types", "أنواع الإشعارات", "جۆرەکانی ئاگادارکردنەوە"))
@@ -1116,7 +1044,7 @@ struct NotificationsSettingsView: View {
                         dimmed: !isActive
                     )
                 }
-                .flatRowSurface(radius: 28)
+                .flatRowSurface(radius: 32)
                 .padding(.horizontal, T.pad)
 
                 footnote(tr("You can customize which notifications you receive from Ksign.",
