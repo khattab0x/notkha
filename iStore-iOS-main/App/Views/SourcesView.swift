@@ -147,7 +147,7 @@ struct SourcesView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, T.pad)
         .padding(.top, 1)
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -163,12 +163,10 @@ struct SourcesView: View {
                 .font(.system(size: 22, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        // Glass applied outside the button (like the bell in the Apps tab),
-        // so it stays clear and transparent with no dark fill.
-        .fLiquidGlassPill(in: Circle())
         .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
     }
 
