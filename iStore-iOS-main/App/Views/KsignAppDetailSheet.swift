@@ -527,6 +527,8 @@ struct KsignAppDetailSheet: View {
 
     private let statItemWidth: CGFloat = 85
 
+    // Scrolls sideways: the first items show fully, the last one
+    // (Category) comes into view when you swipe, like the App Store.
     private var statsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
@@ -562,17 +564,37 @@ struct KsignAppDetailSheet: View {
                     showStars: false
                 )
                 statDivider
-                statItem(
-                    title: localized("Category", "التصنيف"),
-                    value: nil,
-                    symbol: "square.grid.2x2",
-                    caption: categoryText,
-                    showStars: false
-                )
+                categoryStatItem
             }
             .padding(.horizontal, sidePad)
         }
         .padding(.vertical, 20)
+    }
+
+    /// Category stat, App Store style: icon on top, "Category" under it,
+    /// then the category name in full (the item grows to fit the name).
+    private var categoryStatItem: some View {
+        VStack(spacing: 0) {
+            Image(systemName: "square.grid.2x2")
+                .font(.system(size: 20, weight: .regular))
+                .foregroundColor(secondaryText)
+                .frame(height: 24)
+
+            Text(localized("Category", "التصنيف"))
+                .font(T.sans(12, .semibold))
+                .foregroundColor(secondaryText)
+                .lineLimit(1)
+                .frame(height: 16)
+
+            Text(categoryText)
+                .font(T.sans(13, .medium))
+                .foregroundColor(secondaryText)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(height: 16)
+        }
+        .padding(.horizontal, 12)
+        .frame(minWidth: statItemWidth)
     }
 
     private var statDivider: some View {
