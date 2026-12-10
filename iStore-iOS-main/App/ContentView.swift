@@ -734,7 +734,13 @@ struct ContentView: View {
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) { rowSeparator() }
         .contextMenu {
-            Button(role: .destructive) {
+            Button {
+                installImported(url)
+            } label: {
+                Label("Install", systemImage: "square.and.arrow.down")
+            }
+            Divider()
+            Button {
                 removeImported(url)
             } label: {
                 Label(localized("Delete", "حذف"), systemImage: "trash")
@@ -781,9 +787,55 @@ struct ContentView: View {
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) { rowSeparator() }
+        .contextMenu {
+            Button {
+                openInstalledApp(record.bundleId)
+            } label: {
+                Label("Open", systemImage: "app.badge.checkmark")
+            }
+            if exists {
+                Button {
+                    installRecord(record)
+                } label: {
+                    Label("Install", systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    resign(record)
+                } label: {
+                    Label("Re-sign", systemImage: "signature")
+                }
+            }
+            Divider()
+            Button {
+                history.delete(record)
+            } label: {
+                Label(localized("Delete", "حذف"), systemImage: "trash")
+            }
+        }
     }
 
     // MARK: Library actions
+
+    /// Signs an imported IPA with the selected certificate, then installs it.
+    private func installImported(_ url: URL) {
+        if url.path != ipaURL?.path { stageIPA(url, alreadyStaged: true) }
+        Task { await autoSignDownloadedIPAWhenReady() }
+    }
+
+    private func resign(_ record: SigningRecord) {
+        stageIPA(history.outputURL(for: record))
+        if ipaURL != nil { showAppEditor = true }
+    }
+
+    /// Opens another app by bundle ID (private API, fine for sideloaded builds).
+    private func openInstalledApp(_ bundleID: String) {
+        guard let type = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
+              let workspace = type.perform(NSSelectorFromString("defaultWorkspace"))?
+                .takeUnretainedValue() as? NSObject else { return }
+        let open = NSSelectorFromString("openApplicationWithBundleID:")
+        guard workspace.responds(to: open) else { return }
+        _ = workspace.perform(open, with: bundleID)
+    }
 
     private func openEditor(for url: URL) {
         // Imported files are already inside iStore storage, so reuse them
@@ -2110,7 +2162,7 @@ struct SwipeToDeleteRow<Content: View>: View {
         self.content = content()
     }
 
-    private var openWidth: CGFloat { 110 }
+    private var openWidth: CGFloat { 70 }
 
     var body: some View {
         let deleteOpacity: Double = Double(min(1, max(0, offset / 50)))
@@ -2118,7 +2170,7 @@ struct SwipeToDeleteRow<Content: View>: View {
 
         return ZStack(alignment: .leading) {
             deleteButton
-                .padding(.leading, 20)
+                .padding(.leading, 10)
                 .opacity(deleteOpacity)
                 .allowsHitTesting(isOpen)
 
@@ -2127,7 +2179,6 @@ struct SwipeToDeleteRow<Content: View>: View {
                 .background(
                     RoundedRectangle(cornerRadius: 30, style: .continuous)
                         .fill(Color(white: 0.17))
-                        .padding(.horizontal, 6)
                         .opacity(cardOpacity)
                 )
                 .overlay(tapToCloseLayer)
@@ -2156,9 +2207,9 @@ struct SwipeToDeleteRow<Content: View>: View {
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: "trash")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.system(size: 21, weight: .semibold))
                     .foregroundColor(.white)
-                    .frame(width: 68, height: 68)
+                    .frame(width: 50, height: 50)
                     .background(Circle().fill(Color(white: 0.28)))
                 Text(deleteTitle)
                     .font(T.sans(15, .medium))
