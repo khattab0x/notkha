@@ -554,20 +554,9 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.top, 40)
         } else {
-            if !imported.isEmpty {
-                librarySectionHeader(localized("Imported", "المستورد"), count: imported.count)
-                ForEach(imported, id: \.path) { url in
-                    SwipeToDeleteRow(
-                        deleteTitle: localized("Delete", "حذف"),
-                        isEnabled: !isEditing,
-                        onDelete: { removeImported(url) }
-                    ) {
-                        importedRow(url)
-                    }
-                }
-            }
+            librarySectionHeader(localized("Signing History", "سجل التوقيع"),
+                                 count: imported.count + signed.count)
             if !signed.isEmpty {
-                librarySectionHeader(localized("Signed", "الموقّعة"), count: signed.count)
                 ForEach(signed) { record in
                     SwipeToDeleteRow(
                         deleteTitle: localized("Delete", "حذف"),
@@ -578,13 +567,24 @@ struct ContentView: View {
                     }
                 }
             }
+            if !imported.isEmpty {
+                ForEach(imported, id: \.path) { url in
+                    SwipeToDeleteRow(
+                        deleteTitle: localized("Delete", "حذف"),
+                        isEnabled: !isEditing,
+                        onDelete: { removeImported(url) }
+                    ) {
+                        importedRow(url)
+                    }
+                }
+            }
         }
     }
 
     private func librarySectionHeader(_ title: String, count: Int) -> some View {
         HStack {
             Text(title)
-                .font(T.sans(30, .bold))
+                .font(T.sans(25, .bold))
                 .foregroundColor(T.ink)
             Spacer()
             Text("\(count)")
@@ -595,7 +595,7 @@ struct ContentView: View {
                 .background(Capsule().fill(T.isDark ? Color(white: 0.11) : Color.black.opacity(0.07)))
         }
         .padding(.horizontal, 20)
-        .padding(.top, 10)
+        .padding(.top, 30)
         .padding(.bottom, 8)
     }
 
@@ -636,16 +636,16 @@ struct ContentView: View {
         return parts.joined(separator: " \u{2022} ")
     }
 
-    private func capsuleButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func capsuleButton(_ title: String, filled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(T.sans(isArabic ? 20 : 17, .bold))
-                .foregroundColor(libraryRed)
+                .font(T.sans(isArabic ? 18 : 16, .bold))
+                .foregroundColor(filled ? .white : libraryRed)
                 .lineLimit(1)
-                .padding(.horizontal, 18)
-                .frame(minWidth: 66)
-                .frame(height: 34)
-                .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.90)))
+                .frame(width: 90, height: 34)
+                .background(Capsule().fill(filled
+                    ? Color(hex: "66CC66")
+                    : (T.isDark ? Color(white: 0.12) : Color(white: 0.90))))
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -710,11 +710,11 @@ struct ContentView: View {
                     ImportedAppIcon(url: meta?.iconURL, size: 56)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
-                            .font(T.sans(20, .bold))
+                            .font(T.sans(18, .bold))
                             .foregroundColor(T.ink)
                             .lineLimit(1)
                         Text(subtitle)
-                            .font(T.sans(16, .medium))
+                            .font(T.sans(15, .medium))
                             .foregroundColor(T.ink3)
                             .lineLimit(1)
                     }
@@ -761,14 +761,14 @@ struct ContentView: View {
                 if isEditing { toggleSelection(key) } else { activeRecord = record }
             } label: {
                 HStack(spacing: 18) {
-                    ImportedAppIcon(url: nil, size: 56)
+                    ImportedAppIcon(url: importedMeta[history.outputURL(for: record).path]?.iconURL, size: 56)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name.isEmpty ? record.outputName : name)
-                            .font(T.sans(20, .bold))
+                            .font(T.sans(18, .bold))
                             .foregroundColor(T.ink)
                             .lineLimit(1)
                         Text(subtitle)
-                            .font(T.sans(16, .medium))
+                            .font(T.sans(15, .medium))
                             .foregroundColor(T.ink3)
                             .lineLimit(1)
                     }
@@ -778,7 +778,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             if !isEditing && exists {
-                capsuleButton(localized("Install", "تثبيت")) {
+                capsuleButton(localized("Install", "تثبيت"), filled: true) {
                     installRecord(record)
                 }
             }
@@ -787,6 +787,7 @@ struct ContentView: View {
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) { rowSeparator() }
+        .task(id: record.id) { await loadSignedIcon(record) }
         .contextMenu {
             Button {
                 openInstalledApp(record.bundleId)
@@ -815,6 +816,22 @@ struct ContentView: View {
     }
 
     // MARK: Library actions
+
+    /// Reads the icon out of the signed IPA so its row shows the real one.
+    private func loadSignedIcon(_ record: SigningRecord) async {
+        let ipa = history.outputURL(for: record)
+        guard importedMeta[ipa.path] == nil, history.fileExists(for: record) else { return }
+        let temporaryDirectory = signer.workDir
+        let result = await Task.detached(priority: .utility) {
+            IPAPreflightService.inspect(ipa: ipa, temporaryDirectory: temporaryDirectory)
+        }.value
+        if case .success(let inspection) = result {
+            importedMeta[ipa.path] = ImportedAppMeta(name: inspection.appName,
+                                                     iconURL: inspection.iconURL,
+                                                     version: inspection.shortVersion,
+                                                     bundleId: inspection.bundleIdentifier)
+        }
+    }
 
     /// Signs an imported IPA with the selected certificate, then installs it.
     private func installImported(_ url: URL) {
