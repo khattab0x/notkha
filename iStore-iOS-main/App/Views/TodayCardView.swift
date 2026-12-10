@@ -14,23 +14,38 @@ struct TodayCardView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var bannerImage: UIImage?
     @State private var accent: Color?
+    /// Card width / reference width, so every size below keeps the same
+    /// proportions as the reference card on any iPhone.
+    @State private var k: CGFloat = 1
 
     @MainActor private static let imageCache = NSCache<NSURL, UIImage>()
 
-    private let radius: CGFloat = 34
+    /// Reference card width (iPhone 6.1" with 16 pt side margins).
+    private static let refWidth: CGFloat = 361
+    private func u(_ v: CGFloat) -> CGFloat { (v * k).rounded() }
+
+    private var radius: CGFloat { u(34) }
 
     /// Card color: taken from the bottom of the banner, like the App Store.
     private var tint: Color {
         accent ?? Color(hex: card.gradient.last ?? "24262C")
     }
-    /// Every card is the same near-square size (width : height ≈ 1.02 : 1),
-    /// whatever `height` says in apps.json.
-    private static let cardAspect: CGFloat = 1098.0 / 1076.0
+    /// Every card is the same near-square size as the reference
+    /// (1218 × 1186 → width : height ≈ 1.027 : 1), whatever `height`
+    /// says in apps.json.
+    private static let cardAspect: CGFloat = 1218.0 / 1186.0
 
     var body: some View {
         Color.clear
             .aspectRatio(Self.cardAspect, contentMode: .fit)
             .frame(maxWidth: .infinity)
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { updateScale(geo.size.width) }
+                        .onChange(of: geo.size.width) { updateScale($0) }
+                }
+            }
             .overlay { cardContent }
             .overlay(alignment: .topLeading) { badge }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -46,6 +61,12 @@ struct TodayCardView: View {
             ForgeInteractionFeedback.playLightHaptic()
             onOpen()
         }
+    }
+
+    private func updateScale(_ width: CGFloat) {
+        guard width > 0 else { return }
+        let next = width / Self.refWidth
+        if abs(next - k) > 0.001 { k = next }
     }
 
     private var cardContent: some View {
@@ -158,16 +179,16 @@ struct TodayCardView: View {
     private var badge: some View {
         if let text = card.badge, !text.isEmpty {
             Text(text)
-                .font(T.sans(15, .bold))
+                .font(T.sans(u(14), .bold))
                 .foregroundColor(.white)
                 .lineLimit(1)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 5)
+                .padding(.horizontal, u(12))
+                .padding(.vertical, u(2))
                 .background {
                     UnevenRoundedRectangle(
                         topLeadingRadius: 0,
-                        bottomLeadingRadius: layoutDirection == .rightToLeft ? 18 : 0,
-                        bottomTrailingRadius: layoutDirection == .rightToLeft ? 0 : 18,
+                        bottomLeadingRadius: layoutDirection == .rightToLeft ? u(16) : 0,
+                        bottomTrailingRadius: layoutDirection == .rightToLeft ? 0 : u(16),
                         topTrailingRadius: 0,
                         style: .continuous
                     )
@@ -180,9 +201,9 @@ struct TodayCardView: View {
     // MARK: Title + info bar
 
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: u(6)) {
             Text(card.title)
-                .font(T.sans(22, .bold))
+                .font(T.sans(u(22), .bold))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.leading)
                 .lineLimit(2)
@@ -190,15 +211,15 @@ struct TodayCardView: View {
 
             if let subtitle = card.subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(T.sans(14, .medium))
+                    .font(T.sans(u(15), .semibold))
                     .foregroundColor(.white.opacity(0.82))
                     .multilineTextAlignment(.leading)
                     .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 14)
+        .padding(.horizontal, u(17))
+        .padding(.bottom, u(15))
     }
 
     private var metaLine: String {
@@ -209,29 +230,30 @@ struct TodayCardView: View {
     }
 
     private var infoBar: some View {
-        HStack(spacing: 12) {
-            CachedAppIcon(url: card.app.iconURL, size: 40, cornerRadius: 10)
+        HStack(spacing: u(12)) {
+            CachedAppIcon(url: card.app.iconURL, size: u(40), cornerRadius: u(10))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: u(2)) {
                 Text(card.app.name)
-                    .font(T.sans(17, .bold))
+                    .font(T.sans(u(17), .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                 if !metaLine.isEmpty {
                     Text(metaLine)
-                        .font(T.sans(13, .medium))
+                        .font(T.sans(u(13), .medium))
                         .foregroundColor(.white.opacity(0.72))
                         .lineLimit(1)
                 }
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: u(8))
 
             getButton
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, u(17))
+        // Bar height = 211 / 1218 of the card width, as in the reference.
         .frame(maxWidth: .infinity)
+        .frame(height: u(63))
         .background {
             tint.overlay(Color.white.opacity(0.08))
         }
@@ -263,11 +285,11 @@ struct TodayCardView: View {
                     InstallLoadingAnimation(color: .white)
                 } else {
                     Text(isArabic ? "تثبيت" : "GET")
-                        .font(T.sans(isArabic ? 17 : 15, .bold))
+                        .font(T.sans(u(isArabic ? 17 : 15), .bold))
                 }
             }
             .foregroundColor(.white)
-            .frame(width: 72, height: 28)
+            .frame(width: u(72), height: u(28))
             .background(Color.white.opacity(0.22), in: Capsule())
             .contentShape(Capsule())
         }
