@@ -1668,10 +1668,6 @@ struct ScreenshotViewer: View {
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @State private var selection: Int = 0
 
-    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
-    /// Follows the color picked in Settings > Appearance.
-    private var lavender: Color { Color(hex: accentHex) }
-
     var body: some View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
@@ -1705,22 +1701,30 @@ struct ScreenshotViewer: View {
             .environment(\.layoutDirection, .leftToRight)
 
             HStack {
+                // Counter: neutral glass capsule, no app accent colors.
                 Text("\(selection + 1) / \(urls.count)")
                     .font(.system(size: 17, weight: .semibold))
+                    .monospacedDigit()
                     .foregroundColor(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Color.white.opacity(0.14), in: Capsule())
+                    .padding(.horizontal, 18)
+                    .frame(height: 44)
+                    .viewerGlass(Capsule())
 
                 Spacer()
 
+                // Close: round glass X instead of the tinted text button.
                 Button {
                     dismiss()
                 } label: {
-                    Text(AppLanguage.usesArabicScript(languageCode) ? "إغلاق" : "Close")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(lavender)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 44, height: 44)
+                        .viewerGlass(Circle())
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(AppLanguage.usesArabicScript(languageCode) ? "إغلاق" : "Close")
             }
             .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, 18)
@@ -1730,6 +1734,42 @@ struct ScreenshotViewer: View {
     }
 }
 
+
+/// Colorless glass for the screenshot viewer controls. Uses native Liquid
+/// Glass on iOS 26+, and a dark frosted material with a soft rim before that.
+/// Deliberately ignores the app accent color.
+private struct ViewerGlassModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !reduceTransparency {
+            content
+                .glassEffect(.clear.interactive(), in: shape)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay {
+                    shape.fill(
+                        LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.03)],
+                                       startPoint: .top, endPoint: .bottom)
+                    )
+                    .allowsHitTesting(false)
+                }
+                .overlay {
+                    shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+                }
+                .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+private extension View {
+    func viewerGlass<S: InsettableShape>(_ shape: S) -> some View {
+        modifier(ViewerGlassModifier(shape: shape))
+    }
+}
 
 // MARK: - Repeat > Customize sheet
 
