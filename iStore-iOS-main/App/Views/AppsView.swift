@@ -23,7 +23,8 @@ struct AppsView: View {
     @State private var searchText = ""
     @State private var showNotifications = false
     @ObservedObject private var notificationFeed = NotificationFeed.shared
-    /// "all", "iq" or "jailbreak" — chosen from the filter menu in the top bar.
+    /// "all", "iq", "jailbreak", "communication", "entertainment", "design",
+    /// "modded" or "ai" — chosen from the filter menu in the top bar.
     @State private var selectedCategory = "all"
     @State private var displayedApps: [RepoApp] = []
     @State private var didInitialRefresh = false
@@ -58,8 +59,47 @@ struct AppsView: View {
             .flatMap { repo in
                 repositories.catalog[repo.id]?.apps ?? []
             }
-        guard isGames, selectedCategory == "billiards" else { return apps }
-        return apps.filter { Self.isBilliards($0) }
+        if isGames {
+            guard selectedCategory == "billiards" else { return apps }
+            return apps.filter { Self.isBilliards($0) }
+        }
+        // Topic categories filter by the app's own `category` text.
+        guard Self.categoryKeywords[selectedCategory] != nil else { return apps }
+        return apps.filter { Self.matches($0, category: selectedCategory) }
+    }
+
+    /// Words that put an app under a topic category (matched against the
+    /// app's `category` field in its source, Arabic or English).
+    private static let categoryKeywords: [String: [String]] = [
+        "communication": ["تواصل", "communication", "social", "messag"],
+        "entertainment": ["ترفيه", "ترفية", "تسلية", "entertain"],
+        "design": ["تصميم", "design", "graphic"],
+        "modded": ["معدل", "modified", "modded", "tweak"],
+        "ai": ["ذكاء", "artificial"]
+    ]
+
+    private static func matches(_ app: RepoApp, category key: String) -> Bool {
+        guard let keywords = categoryKeywords[key] else { return true }
+        let text = (app.category ?? "").lowercased()
+        guard !text.isEmpty else { return false }
+        if keywords.contains(where: { text.contains($0) }) { return true }
+        // "AI" must be a whole word so it does not match "mail" or "main".
+        return key == "ai" && text.split(whereSeparator: { !$0.isLetter }).contains("ai")
+    }
+
+    /// One row of the filter menu: a checkmark marks the selected category.
+    @ViewBuilder
+    private func categoryButton(_ key: String, ar: String, en: String) -> some View {
+        let title = isArabic ? ar : en
+        Button {
+            selectedCategory = key
+        } label: {
+            if selectedCategory == key {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
     }
 
     /// Games-tab filter: only billiards / pool games.
@@ -286,33 +326,14 @@ struct AppsView: View {
                     }
                 }
             } else {
-            Button {
-                selectedCategory = "all"
-            } label: {
-                if selectedCategory == "all" {
-                    Label(isArabic ? "الكل" : "All", systemImage: "checkmark")
-                } else {
-                    Text(isArabic ? "الكل" : "All")
-                }
-            }
-            Button {
-                selectedCategory = "iq"
-            } label: {
-                if selectedCategory == "iq" {
-                    Label(isArabic ? "أدوات iQ" : "iQ Tools", systemImage: "checkmark")
-                } else {
-                    Text(isArabic ? "أدوات iQ" : "iQ Tools")
-                }
-            }
-            Button {
-                selectedCategory = "jailbreak"
-            } label: {
-                if selectedCategory == "jailbreak" {
-                    Label(isArabic ? "تطبيقات الجلبريك" : "Jailbreak Apps", systemImage: "checkmark")
-                } else {
-                    Text(isArabic ? "تطبيقات الجلبريك" : "Jailbreak Apps")
-                }
-            }
+            categoryButton("all", ar: "الكل", en: "All")
+            categoryButton("communication", ar: "تطبيقات التواصل", en: "Communication Apps")
+            categoryButton("entertainment", ar: "تطبيقات الترفيه", en: "Entertainment Apps")
+            categoryButton("design", ar: "تطبيقات التصميم", en: "Design Apps")
+            categoryButton("jailbreak", ar: "تطبيقات الجلبريك", en: "Jailbreak Apps")
+            categoryButton("modded", ar: "تطبيقات المعدلة", en: "Modded Apps")
+            categoryButton("ai", ar: "تطبيقات الذكاء الاصطناعي", en: "AI Apps")
+            categoryButton("iq", ar: "أدوات iQ", en: "iQ Tools")
             }
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
