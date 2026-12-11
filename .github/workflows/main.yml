@@ -37,13 +37,17 @@ jobs:
         working-directory: ${{ env.DIR }}
         run: |
           set +e
+          PROJ=$(ls -d *.xcodeproj | head -1)
+          xcodebuild -list -project "$PROJ"
+          SCHEME=$(xcodebuild -list -json -project "$PROJ" | python3 -c "import sys,json; s=json.load(sys.stdin)['project']['schemes']; s=[x for x in s if 'UISim' not in x]; print(s[0])")
+          echo "Found project: $PROJ  |  scheme: $SCHEME"
           xcodebuild \
-            -project Ksign.xcodeproj \
-            -scheme Ksign \
+            -project "$PROJ" \
+            -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/Ksign.xcarchive" \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY='' \
@@ -58,7 +62,7 @@ jobs:
 
       - name: Package IPA
         run: |
-          APP="$RUNNER_TEMP/Ksign.xcarchive/Products/Applications/Ksign.app"
+          APP=$(find "$RUNNER_TEMP/App.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -1)
           VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
           NAME="Ksign_${VER}"
           rm -rf Payload
