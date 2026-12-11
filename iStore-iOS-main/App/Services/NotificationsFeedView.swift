@@ -51,7 +51,7 @@ struct NotificationsFeedView: View {
                         .padding(.horizontal, sidePadding)
                     }
                 }
-                .padding(.top, 8)
+                .padding(.top, 1)
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
@@ -61,7 +61,13 @@ struct NotificationsFeedView: View {
             .sheet(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
-            .onAppear { feed.markAllRead() }
+            .onAppear {
+                feed.pruneExpired()
+                feed.markAllRead()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                feed.pruneExpired()
+            }
         }
     }
 
@@ -72,7 +78,7 @@ struct NotificationsFeedView: View {
 
         return ZStack {
             Text(tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان"))
-                .font(T.sans(24, .bold))
+                .font(T.sans(18, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
 
@@ -107,12 +113,12 @@ struct NotificationsFeedView: View {
 
         let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 0) {
             Text(verbatim: title(for: item))
-                .font(T.sans(20, .bold))
+                .font(T.sans(18, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(verbatim: message(for: item))
-                .font(T.sans(17, .medium))
+                .font(T.sans(15, .medium))
                 .foregroundColor(T.ink3)
                 .lineLimit(2)
                 .multilineTextAlignment(isRTL ? .trailing : .leading)
@@ -127,7 +133,7 @@ struct NotificationsFeedView: View {
                 Image(systemName: "chevron.right")
             }
         }
-        .font(T.sans(14, .semibold))
+        .font(T.sans(12, .semibold))
         .foregroundColor(T.ink3)
         .lineLimit(1)
         .fixedSize()
@@ -170,15 +176,15 @@ struct NotificationsFeedView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "bell")
-                .font(.system(size: 34, weight: .semibold))
+                .font(.system(size: 30, weight: .semibold))
                 .foregroundColor(T.ink3)
             Text(tr("No notifications yet", "لا توجد إشعارات", "هیچ ئاگادارکردنەوەیەک نییە"))
-                .font(T.sans(20, .bold))
+                .font(T.sans(18, .bold))
                 .foregroundColor(T.ink)
             Text(tr("New apps and updates from your sources will appear here.",
                     "التطبيقات الجديدة والتحديثات من مصادرك ستظهر هنا.",
                     "بەرنامە نوێکان و نوێکارییەکان لێرە دەردەکەون."))
-                .font(T.sans(16, .medium))
+                .font(T.sans(15, .medium))
                 .foregroundColor(T.ink3)
                 .multilineTextAlignment(.center)
         }
