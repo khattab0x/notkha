@@ -270,14 +270,14 @@ struct SourcesView: View {
 
             Divider()
 
-            Button(role: .destructive) {
+            // No .destructive role, so the text and icon stay neutral (not red).
+            Button {
                 repoPendingDeletion = repo
                 showDeleteConfirmation = true
             } label: {
                 Label(tr("Delete", "حذف", "سڕینەوە"), systemImage: "trash")
             }
-            // System red like the text, not the Appearance accent color.
-            .tint(.red)
+            .tint(.primary)
         }
     }
 
