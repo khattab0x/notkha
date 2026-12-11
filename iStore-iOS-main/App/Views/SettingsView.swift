@@ -104,7 +104,7 @@ struct SettingsView: View {
 
     @State private var statusMessage: String?
 
-    @AppStorage("app.accentHex") private var accentHex = "3B8BF5"
+    @AppStorage("app.accentHex") private var accentHex = "F7D54A"
     /// Row icons follow the color chosen in Appearance → "لون المظهر".
     private var rowBlue: Color { Color(hex: accentHex) }
 
@@ -688,7 +688,7 @@ struct AppearanceSettingsView: View {
     @Environment(\.forgeTheme) private var T
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
     @AppStorage("app.appearance") private var appearance = "dark"
-    @AppStorage("app.accentHex") private var accentHex = "3B8BF5"
+    @AppStorage("app.accentHex") private var accentHex = "F7D54A"
     /// "standard" or "largeDescription" - how an app row looks in the source lists.
     @AppStorage("app.sourceRowStyle") private var sourceRowStyle = "standard"
 
