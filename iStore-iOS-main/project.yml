@@ -1,4 +1,4 @@
-name: iStore
+name: Ksign
 options:
   bundleIdPrefix: com.istore
   deploymentTarget:
