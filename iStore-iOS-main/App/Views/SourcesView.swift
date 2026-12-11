@@ -161,7 +161,7 @@ struct SourcesView: View {
             showAddSheet = true
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 23, weight: .semibold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .frame(width: 44, height: 44)
                 .modifier(SourcesGlassCircle())
