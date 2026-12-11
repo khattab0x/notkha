@@ -209,18 +209,18 @@ struct AppsView: View {
                 }
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay(alignment: .top) {
-                    LinearGradient(
-                        colors: [
-                            T.bg.opacity(0.88),
-                            T.bg.opacity(0.45),
-                            .clear
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 64)
-                    .ignoresSafeArea(edges: .top)
-                    .allowsHitTesting(false)
+                    // Fades rows under the status bar only, never over the capsules.
+                    Color.clear
+                        .frame(height: 0)
+                        .background {
+                            LinearGradient(
+                                colors: [T.bg.opacity(0.88), T.bg.opacity(0.45), .clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .ignoresSafeArea(edges: .top)
+                        }
+                        .allowsHitTesting(false)
                 }
                 .task {
                     guard !didInitialRefresh else { return }
@@ -308,7 +308,7 @@ struct AppsView: View {
             Image(systemName: "bell")
                 .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 52, height: 43)
+                .frame(width: 52, height: 44)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -336,7 +336,7 @@ struct AppsView: View {
             Image(systemName: "arrow.down.circle")
                 .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 48, height: 43)
+                .frame(width: 48, height: 44)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -368,7 +368,7 @@ struct AppsView: View {
             Image(systemName: "line.3.horizontal.decrease.circle")
                 .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(iconColor)
-                .frame(width: 48, height: 43)
+                .frame(width: 48, height: 44)
                 .contentShape(Capsule())
         }
 
@@ -377,7 +377,7 @@ struct AppsView: View {
             filter
         }
         .padding(.horizontal, 3.5)
-        .frame(height: 43)
+        .frame(height: 44)
         .fLiquidGlassPill(in: Capsule())
 
         return HStack(spacing: 12) {
@@ -386,8 +386,7 @@ struct AppsView: View {
             pill
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, T.pad)
-        .padding(.top, 8)
+        .padding(.horizontal, 20)
         .padding(.bottom, 12)
         // No dark gradient behind the glass buttons: the header stays fully
         // transparent so the Liquid Glass can refract the real content.
