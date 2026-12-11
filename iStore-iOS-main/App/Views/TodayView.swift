@@ -4,10 +4,8 @@ import SwiftUI
 /// round Ksign logo on the left (opens Settings) and a small translucent
 /// glass "Ksign" title on the right, like the App Store "Today" page.
 ///
-/// Both capsules use the exact same size, shape and glass as the Apps tab
-/// capsules (bell on the left, download/filter pill on the right):
-/// 46 x 42 pt left capsule, 102 x 42 pt right capsule, clear Liquid Glass
-/// applied from outside the button so there is no dark fill.
+/// A 44 pt round logo button and a 90 x 44 pt title capsule,
+/// both with clear Liquid Glass applied from outside the button.
 struct TodayView: View {
     @Environment(\.forgeTheme) private var T
     @EnvironmentObject private var router: LibraryRouter
@@ -16,10 +14,10 @@ struct TodayView: View {
     @State private var selectedApp: RepoApp?
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
 
-    // Same metrics as AppsView.titleHeader.
-    private let barHeight: CGFloat = 42
-    private let logoCapsuleWidth: CGFloat = 46
-    private let titleCapsuleWidth: CGFloat = 102
+    // Top bar metrics, measured from the reference screenshot.
+    private let barHeight: CGFloat = 44
+    private let logoCapsuleWidth: CGFloat = 44
+    private let titleCapsuleWidth: CGFloat = 90
 
     var body: some View {
         NavigationStack {
@@ -93,7 +91,7 @@ struct TodayView: View {
 
     private var titlePill: some View {
         Text(verbatim: "Ksign")
-            .font(T.sans(22, .bold))
+            .font(T.sans(28, .heavy))
             .foregroundColor(T.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
@@ -111,13 +109,13 @@ struct TodayView: View {
             Image("KsignLogo")
                 .resizable()
                 .scaledToFill()
-                .frame(width: barHeight - 12, height: barHeight - 12)
+                .frame(width: barHeight - 7, height: barHeight - 7)
                 .clipShape(Circle())
                 .frame(width: logoCapsuleWidth, height: barHeight)
-                .contentShape(Capsule())
+                .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        .fLiquidGlassPill(in: Capsule())
+        .fLiquidGlassPill(in: Circle())
         .accessibilityLabel("Settings")
     }
 }
