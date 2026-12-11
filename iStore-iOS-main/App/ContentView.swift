@@ -2168,8 +2168,20 @@ struct ImportedAppIcon: View {
 /// A horizontal swipe on a row must never also fire the row's buttons
 /// (Sign / Install / open details). Rows check `SwipeGuard.blocking`.
 enum SwipeGuard {
-    static var isDragging = false
-    static var lastDragEnd = Date.distantPast
+    private final class State: @unchecked Sendable {
+        var isDragging = false
+        var lastDragEnd = Date.distantPast
+    }
+    private static let state = State()
+
+    static var isDragging: Bool {
+        get { state.isDragging }
+        set { state.isDragging = newValue }
+    }
+    static var lastDragEnd: Date {
+        get { state.lastDragEnd }
+        set { state.lastDragEnd = newValue }
+    }
 
     static var blocking: Bool {
         isDragging || Date().timeIntervalSince(lastDragEnd) < 0.35
