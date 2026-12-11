@@ -1,6 +1,6 @@
 name: Ksign
 options:
-  bundleIdPrefix: com.istore
+  bundleIdPrefix: 
   deploymentTarget:
     iOS: "16.4"
   createIntermediateGroups: true
