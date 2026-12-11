@@ -214,14 +214,22 @@ struct ContentView: View {
         }
     }
 
+    /// Files picker filter: only .ipa files are selectable (others are greyed out).
+    private static var ipaPickerTypes: [UTType] {
+        var types: [UTType] = []
+        if let t = UTType("com.apple.itunes.ipa") { types.append(t) }
+        if let t = UTType(filenameExtension: "ipa"), !types.contains(t) { types.append(t) }
+        return types.isEmpty ? [.item] : types
+    }
+
     private var libraryScreen: some View {
         libraryBody
             .sheet(isPresented: $showIPAImporter) {
-                ForgeDocumentPicker { urls in
+                ForgeDocumentPicker(contentTypes: Self.ipaPickerTypes) { urls in
                     showIPAImporter = false
                     guard let url = urls.first else { return }
                     let ext = url.pathExtension.lowercased()
-                    guard ext == "ipa" || ext == "zip" else {
+                    guard ext == "ipa" else {
                         TopBannerCenter.shared.show(localized("Choose an IPA file.", "اختر ملف IPA."))
                         return
                     }
