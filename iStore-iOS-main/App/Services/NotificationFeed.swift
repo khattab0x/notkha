@@ -48,6 +48,8 @@ final class NotificationFeed: ObservableObject {
 
     private static let storageKey = "notifications.feed.v1"
     private static let maxItems = 100
+    /// A notification disappears 7 days after it first appeared.
+    static let lifetime: TimeInterval = 7 * 24 * 60 * 60
 
     @Published private(set) var items: [FeedNotification] = []
 
@@ -55,6 +57,25 @@ final class NotificationFeed: ObservableObject {
 
     private init() {
         load()
+        pruneExpired()
+        // Also clean up whenever the app comes back to the foreground, so the
+        // bell badge never counts notifications that are already 7 days old.
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.pruneExpired() }
+        }
+    }
+
+    /// Removes every notification older than 7 days (counted from `date`,
+    /// the moment it was added). Safe to call as often as needed.
+    func pruneExpired(now: Date = .now) {
+        let kept = items.filter { now.timeIntervalSince($0.date) < Self.lifetime }
+        guard kept.count != items.count else { return }
+        items = kept
+        save()
     }
 
     /// Adds entries for apps that appeared in a source or got a new version.
@@ -83,6 +104,7 @@ final class NotificationFeed: ObservableObject {
         guard !fresh.isEmpty else { return }
 
         items = Array((fresh.reversed() + items).prefix(Self.maxItems))
+        pruneExpired()
         save()
     }
 
