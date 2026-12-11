@@ -491,25 +491,25 @@ struct AppsView: View {
             Button {
                 selectedApp = app
             } label: {
-                HStack(spacing: 14) {
-                    CachedAppIcon(url: app.iconURL, size: 54, cornerRadius: 13)
+                HStack(spacing: 10) {
+                    CachedAppIcon(url: app.iconURL, size: Self.rowIconSize, cornerRadius: 13)
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(app.name)
                             .font(T.sans(20, .bold))
                             .foregroundColor(T.ink)
                             .lineLimit(1)
-                        if isGames {
-                            let subtitle = [app.version, app.category]
-                                .compactMap { $0 }
-                                .filter { !$0.isEmpty }
-                                .joined(separator: " • ")
-                            if !subtitle.isEmpty {
-                                Text(subtitle)
-                                    .font(T.sans(16, .medium))
-                                    .foregroundColor(T.ink3)
-                                    .lineLimit(1)
-                            }
+                        // Category and version under the name, like the
+                        // reference screenshot (all lists, not only games).
+                        let subtitle = [app.version, app.category]
+                            .compactMap { $0 }
+                            .filter { !$0.isEmpty }
+                            .joined(separator: " • ")
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(T.sans(16, .medium))
+                                .foregroundColor(T.ink3)
+                                .lineLimit(1)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -520,16 +520,18 @@ struct AppsView: View {
 
             getButton(app)
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 2)
+        .padding(.vertical, 15.5)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) {
-            // Hairline from the button edge up to the name, inset past the icon.
-            Rectangle()
-                .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
-                .frame(height: 1)
-                .padding(.leading, 13 + 54 + 11)
-                .padding(.trailing, 13)
+            // Hairline under the row (hidden, like the reference screenshot).
+            if Self.showRowDivider {
+                Rectangle()
+                    .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+                    .frame(height: 1)
+                    .padding(.leading, 2 + Self.rowIconSize + 10)
+                    .padding(.trailing, 2)
+            }
         }
         // Long press lifts the whole row, like the system context menu.
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -590,6 +592,11 @@ struct AppsView: View {
         }
     }
 
+    /// App icon size in the list rows.
+    private static let rowIconSize: CGFloat = 55
+    /// Set to true to bring back the thin line between rows.
+    private static let showRowDivider = false
+
     /// Blue of the "تثبيت" text on the dark list button.
     private static let getButtonBlue = Color(red: 0.23, green: 0.55, blue: 1.0)
 
@@ -617,11 +624,11 @@ struct AppsView: View {
                     InstallLoadingAnimation(color: Self.getButtonBlue)
                 } else {
                     Text(isArabic ? "تثبيت" : "GET")
-                        .font(T.sans(isArabic ? 18 : 15, .bold))
+                        .font(T.sans(isArabic ? 20 : 16, .bold))
                 }
             }
             .foregroundColor(Self.getButtonBlue)
-            .frame(width: 66, height: 26)
+            .frame(width: 75, height: 30)
             .background(
                 T.isDark ? Color(red: 0.11, green: 0.12, blue: 0.15) : Color.black.opacity(0.06),
                 in: Capsule()
