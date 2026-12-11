@@ -179,22 +179,6 @@ struct SourcesView: View {
             .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 4)
-            .background {
-                LinearGradient(
-                    colors: [
-                        T.bg.opacity(T.isDark ? 0.96 : 0.92),
-                        T.bg.opacity(T.isDark ? 0.68 : 0.56),
-                        .clear
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .blur(radius: 14)
-                .padding(.horizontal, -22)
-                .padding(.top, -12)
-                .padding(.bottom, -8)
-                .allowsHitTesting(false)
-            }
             .environment(\.layoutDirection, .leftToRight)
     }
 
