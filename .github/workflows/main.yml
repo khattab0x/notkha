@@ -64,6 +64,7 @@ jobs:
         run: |
           APP=$(find "$RUNNER_TEMP/App.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -1)
           VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
           NAME="Ksign_${VER}"
           rm -rf Payload
           mkdir -p Payload
@@ -73,11 +74,13 @@ jobs:
           echo "=============================================="
           echo "BUILD FINISHED"
           echo "File name: ${NAME}.ipa"
+          echo "Bundle ID: ${BID}"
           echo "File path: ${GITHUB_WORKSPACE}/${NAME}.ipa"
           echo "=============================================="
           {
             echo "### Build finished"
             echo "- File: \`${NAME}.ipa\`"
+            echo "- Bundle ID: \`${BID}\`"
             echo "- Path: \`${GITHUB_WORKSPACE}/${NAME}.ipa\`"
             echo "- Download it from **Artifacts** at the bottom of this page."
           } >> "$GITHUB_STEP_SUMMARY"
