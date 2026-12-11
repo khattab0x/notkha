@@ -90,7 +90,7 @@ struct AppsView: View {
     /// One row of the filter menu: a checkmark marks the selected category.
     @ViewBuilder
     private func categoryButton(_ key: String, ar: String, en: String) -> some View {
-        let title = isArabic ? ar : en
+        let title = AppLanguage.usesArabicScript(languageCode) ? ar : en
         Button {
             selectedCategory = key
         } label: {
