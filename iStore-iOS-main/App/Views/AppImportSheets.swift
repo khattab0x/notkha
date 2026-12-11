@@ -75,9 +75,86 @@ private enum EditorRoute: Hashable {
 }
 
 private extension View {
-    /// Large rounded glass card used by every section of the editor.
-    func editorCard(_ radius: CGFloat = 32) -> some View {
-        self.glassSurface(.card, cornerRadius: radius)
+    /// Rounded card used by every section of the editor.
+    func editorCard(_ radius: CGFloat = 28) -> some View {
+        modifier(EditorCardModifier(radius: radius))
+    }
+}
+
+/// Dark: solid charcoal card with a thin light rim. Light: the regular glass card.
+private struct EditorCardModifier: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.forgeTheme) private var T
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if T.isDark {
+            content
+                .background(Color(red: 0.105, green: 0.108, blue: 0.118).opacity(0.96), in: shape)
+                .overlay {
+                    shape.stroke(
+                        LinearGradient(colors: [Color.white.opacity(0.20), Color.white.opacity(0.08)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1
+                    )
+                }
+        } else {
+            content.glassSurface(.card, cornerRadius: radius)
+        }
+    }
+}
+
+/// Page background of the editor: near-black with a soft blue glow at the top
+/// and a soft violet glow at the bottom.
+private struct EditorBackdrop: View {
+    @Environment(\.forgeTheme) private var T
+
+    var body: some View {
+        ZStack {
+            if T.isDark {
+                Color(red: 0.012, green: 0.014, blue: 0.026)
+                RadialGradient(colors: [Color(red: 0.10, green: 0.24, blue: 0.60).opacity(0.26), .clear],
+                               center: UnitPoint(x: 0.35, y: 0.05),
+                               startRadius: 0, endRadius: 460)
+                RadialGradient(colors: [Color(red: 0.40, green: 0.16, blue: 0.70).opacity(0.18), .clear],
+                               center: UnitPoint(x: 0.05, y: 0.62),
+                               startRadius: 0, endRadius: 420)
+                RadialGradient(colors: [Color(red: 0.10, green: 0.30, blue: 0.70).opacity(0.12), .clear],
+                               center: UnitPoint(x: 1.0, y: 1.0),
+                               startRadius: 0, endRadius: 380)
+            } else {
+                T.bg
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct EditorScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Round 39pt back button used in the editor top bar.
+private struct EditorBackButton: View {
+    let action: () -> Void
+    @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: AppLanguage.usesArabicScript(languageCode) ? "chevron.right" : "chevron.left")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 39, height: 39)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(AppLanguage.pick(languageCode, en: "Back", ar: "رجوع", ku: "گەڕانەوە"))
     }
 }
 
@@ -104,14 +181,14 @@ private struct EditorTopBar<Trailing: View>: View {
                 .lineLimit(1)
                 .padding(.horizontal, 120)
             HStack(spacing: 0) {
-                GlassBackButton(action: onBack)
+                EditorBackButton(action: onBack)
                 Spacer(minLength: 0)
                 trailing
             }
         }
-        .padding(.horizontal, T.pad)
-        .padding(.top, 12)
-        .padding(.bottom, 16)
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
+        .padding(.bottom, 10)
     }
 }
 
@@ -127,11 +204,11 @@ private struct EditorPill: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(T.sans(AppLanguage.usesArabicScript(languageCode) ? 20 : 17, .semibold))
+                .font(T.sans(AppLanguage.usesArabicScript(languageCode) ? 18 : 16, .semibold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .lineLimit(1)
-                .padding(.horizontal, 22)
-                .frame(height: 44)
+                .padding(.horizontal, 20)
+                .frame(height: 39)
                 .fLiquidGlassPill(in: Capsule())
                 .contentShape(Capsule())
         }
@@ -152,9 +229,9 @@ private struct EditorCircleButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 44, height: 44)
+                .frame(width: 39, height: 39)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
@@ -221,12 +298,12 @@ private struct EditorTextPage: View {
                 .submitLabel(.done)
                 .padding(.horizontal, 20)
                 .frame(height: 48)
-                .glassSurface(.card, cornerRadius: 24)
-                .padding(.horizontal, T.pad)
+                .editorCard(24)
+                .padding(.horizontal, 14)
 
             Spacer(minLength: 0)
         }
-        .background { ForgeBackdrop() }
+        .background { EditorBackdrop() }
         .toolbar(.hidden, for: .navigationBar)
     }
 }
@@ -275,6 +352,7 @@ struct AppEditorSheet: View {
     @State private var removeAds = false
     @State private var fixLogin = false
     @State private var fixAppIssues = false
+    @State private var isScrolled = false
 
     @EnvironmentObject private var certStore: CertificateStore
 
@@ -402,7 +480,7 @@ struct AppEditorSheet: View {
 
     private var mainPage: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 heroHeader
                 infoCard
                 toolsCard
@@ -411,8 +489,21 @@ struct AppEditorSheet: View {
                 projectSettingsCard
                 advancedSettingsCard
             }
-            .padding(.horizontal, T.pad)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 20)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: EditorScrollOffsetKey.self,
+                                           value: proxy.frame(in: .named("editorScroll")).minY)
+                }
+            )
+        }
+        .coordinateSpace(name: "editorScroll")
+        .onPreferenceChange(EditorScrollOffsetKey.self) { offset in
+            let scrolled = offset < -2
+            if scrolled != isScrolled {
+                withAnimation(.easeInOut(duration: 0.18)) { isScrolled = scrolled }
+            }
         }
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -420,11 +511,20 @@ struct AppEditorSheet: View {
                          onBack: { dismiss() }) {
                 EditorPill(title: tr("Reset", "إعادة تعيين"), action: onReset)
             }
+            .background {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(T.rule).frame(height: 0.5)
+                    }
+                    .ignoresSafeArea(edges: .top)
+                    .opacity(isScrolled ? 1 : 0)
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             startButton
         }
-        .background { ForgeBackdrop() }
+        .background { EditorBackdrop() }
         .onAppear { lastCertCount = certStore.certificates.count }
         .onChange(of: certStore.certificates.count) { newCount in
             if newCount > lastCertCount {
@@ -449,19 +549,19 @@ struct AppEditorSheet: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(T.rule).frame(height: 1)
+        Rectangle().fill(T.rule).frame(height: 0.75)
     }
 
     private var chevron: some View {
         Image(systemName: "chevron.forward")
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundColor(T.ink3)
     }
 
     // MARK: Hero (icon + name)
 
     private var heroHeader: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             Button {
                 showIconOptions = true
             } label: {
@@ -469,26 +569,26 @@ struct AppEditorSheet: View {
                     heroIcon
                     Circle()
                         .fill(editorBlue)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 23, height: 23)
                         .overlay(
                             Image(systemName: "pencil")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(.white)
                         )
-                        .offset(x: -6, y: 6)
+                        .offset(x: -4, y: 4)
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(GlassTactileButtonStyle())
             Text(appName.isEmpty ? tr("Application", "التطبيق") : appName)
-                .font(T.sans(24, .bold))
+                .font(T.sans(19, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 4)
-        .padding(.bottom, 6)
+        .padding(.top, 2)
+        .padding(.bottom, 4)
     }
 
     private var heroIcon: some View {
@@ -499,15 +599,15 @@ struct AppEditorSheet: View {
                     .scaledToFill()
             } else {
                 Image(systemName: "app.fill")
-                    .font(.system(size: 50, weight: .medium))
+                    .font(.system(size: 34, weight: .medium))
                     .foregroundColor(T.accent2)
             }
         }
-        .frame(width: 118, height: 118)
+        .frame(width: 78, height: 78)
         .background(Color.black.opacity(T.isDark ? 0.5 : 0.04))
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(T.rule, lineWidth: AppStroke.hairline)
         }
     }
@@ -515,35 +615,35 @@ struct AppEditorSheet: View {
     // MARK: Shared card pieces
 
     private func cardHeader(_ title: String, icon: String, tint: Color) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(tint)
             Text(title)
-                .font(T.sans(isArabic ? 23 : 20, .bold))
+                .font(T.sans(isArabic ? 19 : 18, .bold))
                 .foregroundColor(T.ink)
             Spacer(minLength: 0)
         }
-        .padding(.top, 20)
-        .padding(.bottom, 10)
+        .padding(.top, 16)
+        .padding(.bottom, 6)
     }
 
     private func titleStack(_ title: String, _ subtitle: String? = nil, value: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(T.sans(isArabic ? 22 : 19, .bold))
+                .font(T.sans(isArabic ? 17 : 16, .bold))
                 .foregroundColor(T.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let value {
                 Text(value.isEmpty ? "—" : value)
-                    .font(T.sans(isArabic ? 21 : 18, .medium))
+                    .font(T.sans(15, .medium))
                     .foregroundColor(T.ink3)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             if let subtitle {
                 Text(subtitle)
-                    .font(T.sans(isArabic ? 18 : 15, .medium))
+                    .font(T.sans(isArabic ? 14 : 13, .medium))
                     .foregroundColor(T.ink3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -559,7 +659,7 @@ struct AppEditorSheet: View {
                 titleStack(title, value: value)
                 chevron
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -569,9 +669,9 @@ struct AppEditorSheet: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                 Text(tr("Add", "إضافة"))
-                    .font(T.sans(isArabic ? 22 : 19, .bold))
+                    .font(T.sans(isArabic ? 17 : 16, .bold))
             }
             .foregroundColor(editorBlue)
             .contentShape(Rectangle())
@@ -587,18 +687,18 @@ struct AppEditorSheet: View {
                 titleStack(title, subtitle)
                 ZStack {
                     Circle()
-                        .stroke(T.ink4.opacity(0.9), lineWidth: 3)
+                        .stroke(T.ink4.opacity(0.9), lineWidth: 2.5)
                         .opacity(isOn.wrappedValue ? 0 : 1)
                     Circle().fill(editorBlue)
                         .opacity(isOn.wrappedValue ? 1 : 0)
                     Image(systemName: "checkmark")
-                        .font(.system(size: 17, weight: .heavy))
+                        .font(.system(size: 12, weight: .heavy))
                         .foregroundColor(.white)
                         .opacity(isOn.wrappedValue ? 1 : 0)
                 }
-                .frame(width: 40, height: 40)
+                .frame(width: 20, height: 20)
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -611,7 +711,7 @@ struct AppEditorSheet: View {
                 .labelsHidden()
                 .tint(editorBlue)
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 5)
     }
 
     // MARK: App info card
@@ -627,8 +727,8 @@ struct AppEditorSheet: View {
             divider
             cloneRow
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
         .editorCard()
     }
 
@@ -641,32 +741,32 @@ struct AppEditorSheet: View {
                     cloneCount += 1
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 13, weight: .bold))
                         .foregroundColor(.white)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 20, height: 20)
                         .background(Circle().fill(editorBlue))
                 }
                 .buttonStyle(.plain)
                 Text("\(cloneCount)")
-                    .font(T.sans(20, .bold))
+                    .font(T.sans(16, .bold))
                     .foregroundColor(T.ink)
-                    .frame(minWidth: 22)
+                    .frame(minWidth: 18)
                 Button {
                     if cloneCount > 0 { cloneCount -= 1 }
                 } label: {
                     Image(systemName: "minus")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 13, weight: .bold))
                         .foregroundColor(T.ink3)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 20, height: 20)
                         .background(Circle().fill(Color.gray.opacity(0.45)))
                 }
                 .buttonStyle(.plain)
             }
-            .padding(6)
+            .padding(5)
             .background(Capsule().fill(Color.white.opacity(T.isDark ? 0.08 : 0.06)))
             .environment(\.layoutDirection, .leftToRight)
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 5)
     }
 
     // MARK: Modification tools card
@@ -680,7 +780,7 @@ struct AppEditorSheet: View {
                               "حقن ملفات dylib و deb وأدوات خارجية في التطبيق"))
                 addButton { showDylibFileImporter = true }
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 5)
             if !dylibURLs.isEmpty {
                 divider
                 tweaksList
@@ -716,8 +816,8 @@ struct AppEditorSheet: View {
                         "إصلاح انهيار اختيار الملفات وتفريغ الكاش واستقرار التطبيق"),
                      $fixAppIssues)
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
         .editorCard()
     }
 
@@ -772,35 +872,35 @@ struct AppEditorSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 10) {
                         Text(tr("Add Certificate", "إضافة شهادة"))
-                            .font(T.sans(isArabic ? 22 : 19, .bold))
+                            .font(T.sans(isArabic ? 17 : 16, .bold))
                             .foregroundColor(T.ink)
                         if showAddedTag {
                             Text(tr("New certificate added", "تم إضافة شهادة جديدة"))
-                                .font(T.sans(isArabic ? 16 : 13, .bold))
+                                .font(T.sans(isArabic ? 13 : 12, .bold))
                                 .foregroundColor(T.good)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 5)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
                                 .background(Capsule().fill(T.good.opacity(0.2)))
                                 .transition(.opacity)
                         }
                     }
                     Text(tr("Import new certificate files (mobileprovision and p12)",
                             "استيراد ملفات شهادة جديدة (mobileprovision و p12)"))
-                        .font(T.sans(isArabic ? 18 : 15, .medium))
+                        .font(T.sans(isArabic ? 14 : 13, .medium))
                         .foregroundColor(T.ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 addButton { showCertificates = true }
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 5)
             if certificate != nil {
                 divider
                 certificateRow
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
         .editorCard()
     }
 
@@ -809,15 +909,15 @@ struct AppEditorSheet: View {
             showCertificates = true
         } label: {
             HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(certificateTitle)
-                        .font(T.sans(24, .bold))
+                        .font(T.sans(19, .bold))
                         .foregroundColor(T.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if !certificateSubtitle.isEmpty {
                         Text(certificateSubtitle)
-                            .font(T.sans(22, .medium))
+                            .font(T.sans(15, .medium))
                             .foregroundColor(T.ink3)
                             .lineLimit(1)
                     }
@@ -828,7 +928,7 @@ struct AppEditorSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 chevron
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -838,7 +938,7 @@ struct AppEditorSheet: View {
         let expired = expiry < Date()
         let days = Calendar.current.dateComponents([.day], from: Date(), to: expiry).day ?? 0
         let tint: Color = expired ? T.bad : (days < 30 ? T.warn : T.good)
-        return HStack(spacing: 10) {
+        return HStack(spacing: 6) {
             statusPill(text: expired ? tr("Expired", "منتهية") : tr("Valid", "صالحة"),
                        icon: expired ? "exclamationmark.circle" : "checkmark.circle",
                        tint: tint)
@@ -846,21 +946,21 @@ struct AppEditorSheet: View {
                        icon: "clock",
                        tint: tint)
         }
-        .padding(.top, 4)
+        .padding(.top, 3)
     }
 
     private func statusPill(text: String, icon: String, tint: Color) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(tint)
             Text(text)
-                .font(T.sans(isArabic ? 19 : 16, .bold))
+                .font(T.sans(isArabic ? 15 : 14, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 46)
+        .frame(height: 32)
         .background(Capsule().fill(tint.opacity(0.22)))
     }
 
@@ -890,8 +990,8 @@ struct AppEditorSheet: View {
                     .foregroundColor(T.ink)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 16)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
             .editorCard()
         }
     }
@@ -943,8 +1043,8 @@ struct AppEditorSheet: View {
                          "إزالة ملحقات التطبيق لتجنب أخطاء التثبيت"),
                       $removeExtensions)
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
         .editorCard()
     }
 
@@ -965,8 +1065,8 @@ struct AppEditorSheet: View {
                          "تثبيت التطبيق تلقائياً بعد نجاح التوقيع."),
                       $installAfterSigning)
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
         .editorCard()
     }
 
@@ -979,24 +1079,28 @@ struct AppEditorSheet: View {
                     ProgressView().tint(.white)
                 } else {
                     Image(systemName: "signature")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 19, weight: .semibold))
                 }
                 Text(isSigning ? tr("Signing…", "جارٍ التوقيع…") : tr("Start Signing", "بدء التوقيع"))
-                    .font(T.sans(isArabic ? 23 : 20, .bold))
+                    .font(T.sans(isArabic ? 19 : 17, .bold))
             }
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: 58)
+            .frame(height: 46)
             .background(Capsule().fill(editorBlue))
-            .shadow(color: editorBlue.opacity(0.45), radius: 14, y: 3)
+            .shadow(color: editorBlue.opacity(0.45), radius: 12, y: 3)
         }
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(!canSign || isSigning)
         .opacity(canSign && !isSigning ? 1 : 0.45)
         .padding(.horizontal, 14)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .background(T.bg.opacity(T.isDark ? 0.92 : 0.94).ignoresSafeArea(edges: .bottom))
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+        .background(
+            (T.isDark ? Color(white: 0.15) : T.bg)
+                .opacity(T.isDark ? 0.96 : 0.94)
+                .ignoresSafeArea(edges: .bottom)
+        )
     }
 
     // MARK: Modify page
@@ -1025,12 +1129,12 @@ struct AppEditorSheet: View {
                     sectionTitle(tr("Options", "الخيارات"))
                     optionsCard
                 }
-                .padding(.horizontal, T.pad)
+                .padding(.horizontal, 14)
                 .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
         }
-        .background { ForgeBackdrop() }
+        .background { EditorBackdrop() }
         .toolbar(.hidden, for: .navigationBar)
     }
 
