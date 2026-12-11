@@ -1,6 +1,5 @@
 name: Ksign
 options:
-  bundleIdPrefix: 
   deploymentTarget:
     iOS: "16.4"
   createIntermediateGroups: true
@@ -17,7 +16,7 @@ settings:
     ENABLE_DEBUG_DYLIB: "NO"
 
 targets:
-  iStore:
+  Ksign:
     type: application
     platform: iOS
     sources:
@@ -34,8 +33,8 @@ targets:
       - path: App/Resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.istore.mobile
-        PRODUCT_NAME: iStore
+        PRODUCT_BUNDLE_IDENTIFIER: Ksign
+        PRODUCT_NAME: Ksign
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -65,7 +64,7 @@ targets:
   # bridging header, no link flags. Signing is stubbed (see SigningService), but
   # layout, navigation and the Sources/repo networking all run in the simulator.
   # Safe to delete if you don't want a simulator preview build.
-  iStoreUISim:
+  KsignUISim:
     type: application
     platform: iOS
     sources:
@@ -74,8 +73,8 @@ targets:
       - path: App/Resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.istore.mobile.uisim
-        PRODUCT_NAME: iStoreUISim
+        PRODUCT_BUNDLE_IDENTIFIER: Ksign
+        PRODUCT_NAME: KsignUISim
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
