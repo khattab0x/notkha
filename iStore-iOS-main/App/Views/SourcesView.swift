@@ -77,7 +77,9 @@ struct SourcesView: View {
                         if store.visibleRepositories.isEmpty && query.isEmpty {
                             noSourcesState
                         } else {
-                            repositoriesHeader
+                            if filteredFeatured.isEmpty && !filteredRepos.isEmpty {
+                                rowDivider
+                            }
                             if filteredRepos.isEmpty {
                                 emptyState
                             } else {
@@ -88,7 +90,7 @@ struct SourcesView: View {
                         VStack(spacing: 0) {
                             titleHeader
                             searchBar
-                                .padding(.horizontal, 18)
+                                .padding(.horizontal, 20)
                                 .padding(.vertical, 8)
                         }
                         .background(T.bg.opacity(T.isDark ? 0.90 : 0.94))
@@ -147,8 +149,7 @@ struct SourcesView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, T.pad)
-        .padding(.top, 1)
+        .padding(.horizontal, 20)
         .environment(\.layoutDirection, .leftToRight)
     }
 
@@ -163,7 +164,7 @@ struct SourcesView: View {
                 .font(.system(size: 22, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
+                .modifier(SourcesGlassCircle())
                 .contentShape(Circle())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -175,7 +176,7 @@ struct SourcesView: View {
             .font(T.sans(34, .bold))
             .foregroundColor(T.ink)
             .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
-            .padding(.horizontal, T.pad)
+            .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 4)
             .background {
@@ -209,7 +210,7 @@ struct SourcesView: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 14)
-        .frame(height: 40)
+        .frame(height: 44)
         .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93)))
         .contentShape(Capsule())
     }
@@ -251,7 +252,7 @@ struct SourcesView: View {
 
     private func featuredRow(_ item: FeaturedSource) -> some View {
         sourceRowShell(
-            icon: AnyView(CachedAppIcon(url: item.iconURL, size: 54, cornerRadius: 13)),
+            icon: AnyView(CachedAppIcon(url: item.iconURL, size: 56, cornerRadius: 14)),
             title: item.name,
             subtitle: isArabic ? item.subtitleAR : item.subtitleEN,
             showsPlus: true,
@@ -263,11 +264,9 @@ struct SourcesView: View {
     private func repoRow(_ repo: Repository) -> some View {
         let iconURL = store.catalog[repo.id]?.iconURL
         return sourceRowShell(
-            icon: AnyView(CachedAppIcon(url: iconURL, size: 54, cornerRadius: 13)),
+            icon: AnyView(CachedAppIcon(url: iconURL, size: 56, cornerRadius: 14)),
             title: repo.name,
-            subtitle: tr("See all apps from \(repo.name)",
-                         "عرض كل التطبيقات من \(repo.name)",
-                         "پیشاندانی هەموو بەرنامەکان لە \(repo.name)"),
+            subtitle: repo.url.absoluteString,
             showsPlus: false,
             onPlus: {},
             action: { selectedRepo = repo }
@@ -308,11 +307,11 @@ struct SourcesView: View {
                     icon
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
-                            .font(T.sans(20, .bold))
+                            .font(T.sans(17, .bold))
                             .foregroundColor(T.ink)
                             .lineLimit(1)
                         Text(subtitle)
-                            .font(T.sans(16, .medium))
+                            .font(T.sans(15, .medium))
                             .foregroundColor(T.ink3)
                             .lineLimit(1)
                     }
@@ -336,32 +335,27 @@ struct SourcesView: View {
                 .accessibilityLabel(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"))
             }
         }
-        .padding(.horizontal, 13 + T.pad)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14.5)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
                 .frame(height: 1)
-                .padding(.leading, 13 + T.pad + 54 + 11)
-                .padding(.trailing, T.pad)
+                .padding(.leading, 20 + 56 + 9)
+                .padding(.trailing, 20)
         }
     }
 
-    private var repositoriesHeader: some View {
-        HStack {
-            Text(tr("Repositories", "المستودعات", "کۆگاکان"))
-                .font(T.sans(30, .bold))
-                .foregroundColor(T.ink)
-            Spacer()
-        }
-        .padding(.horizontal, T.pad)
-        .padding(.top, 28)
-        .padding(.bottom, 8)
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+            .frame(height: 1)
+            .padding(.leading, 20 + 56 + 9)
+            .padding(.trailing, 20)
+            .padding(.top, 2)
     }
 
-    /// Shown when no source has been added yet: globe, message and an
-    /// "Add Source" glass button.
     private var noSourcesState: some View {
         VStack(spacing: 6) {
             Image(systemName: "globe.desk.fill")
@@ -421,6 +415,20 @@ struct SourcesView: View {
 // MARK: - Add source sheet
 
 /// "Add Source" sheet: URL field + Save, plus Import / Export of the source list.
+/// Native Liquid Glass for the Sources [+] button.
+private struct SourcesGlassCircle: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 0.7))
+        }
+    }
+}
+
 struct AddSourceSheet: View {
     @EnvironmentObject private var store: RepositoryStore
     @Environment(\.forgeTheme) private var T
