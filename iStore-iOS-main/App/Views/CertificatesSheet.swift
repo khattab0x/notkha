@@ -17,7 +17,7 @@ struct CertificatesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.forgeTheme) private var T
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
-    @AppStorage("app.accentHex") private var accentHex = "3B8BF5"
+    @AppStorage("app.accentHex") private var accentHex = "F7D54A"
 
     private enum RenameTarget {
         case certificate(UUID)
