@@ -15,6 +15,8 @@ struct AppsView: View {
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
     @AppStorage("settings.autoRefreshSources") private var autoRefresh = true
+    /// Accent colour chosen in Settings > Colour; drives the install button.
+    @AppStorage("app.accentHex") private var accentHex = "F7D54A"
     @State private var selectedApp: RepoApp?
     /// App whose "Customize App" sheet is open (long-press menu).
     @State private var customizeApp: RepoApp?
@@ -501,7 +503,7 @@ struct AppsView: View {
                             .lineLimit(1)
                         // Category and version under the name, like the
                         // reference screenshot (all lists, not only games).
-                        let subtitle = [app.version, app.category]
+                        let subtitle = [app.category, app.version]
                             .compactMap { $0 }
                             .filter { !$0.isEmpty }
                             .joined(separator: " • ")
@@ -593,12 +595,12 @@ struct AppsView: View {
     }
 
     /// App icon size in the list rows.
-    private static let rowIconSize: CGFloat = 55
+    private static let rowIconSize: CGFloat = 56
     /// Set to true to bring back the thin line between rows.
     private static let showRowDivider = false
 
-    /// Blue of the "تثبيت" text on the dark list button.
-    private static let getButtonBlue = Color(red: 0.23, green: 0.55, blue: 1.0)
+    /// Colour of the install button text: follows the accent colour in Settings.
+    private var getButtonColor: Color { Color(hex: accentHex) }
 
     private func getButton(_ app: RepoApp) -> some View {
         let isLoading = repositories.activeInstallID == app.id
@@ -621,16 +623,16 @@ struct AppsView: View {
         } label: {
             Group {
                 if isLoading {
-                    InstallLoadingAnimation(color: Self.getButtonBlue)
+                    InstallLoadingAnimation(color: getButtonColor)
                 } else {
                     Text(isArabic ? "تثبيت" : "GET")
-                        .font(T.sans(isArabic ? 20 : 16, .bold))
+                        .font(T.sans(isArabic ? 15 : 12, .bold))
                 }
             }
-            .foregroundColor(Self.getButtonBlue)
+            .foregroundColor(getButtonColor)
             .frame(width: 75, height: 30)
             .background(
-                T.isDark ? Color(red: 0.11, green: 0.12, blue: 0.15) : Color.black.opacity(0.06),
+                T.isDark ? Color(red: 0.08, green: 0.08, blue: 0.09) : Color.black.opacity(0.06),
                 in: Capsule()
             )
             .contentShape(Capsule())
