@@ -268,12 +268,32 @@ struct AppEditorSheet: View {
     @State private var showShareSheet = false
     @State private var showShareError = false
     @State private var showCertificates = false
+    @State private var cloneCount = 0
+    @State private var showAddedTag = false
+    @State private var lastCertCount = 0
+    @State private var unlockFeatures = false
+    @State private var removeAds = false
+    @State private var fixLogin = false
+    @State private var fixAppIssues = false
+
+    @EnvironmentObject private var certStore: CertificateStore
+
+    @AppStorage("editor.removeURLSchemes") private var removeURLSchemes = false
+    @AppStorage("editor.fixWhiteIcon") private var fixWhiteIcon = false
+    @AppStorage("editor.fixDarkIcon") private var fixDarkIcon = false
+    @AppStorage("editor.injectDirectly") private var injectDirectly = false
+    @AppStorage("editor.removeEmbeddedProfile") private var removeEmbeddedProfile = true
+    @AppStorage("editor.removeWatchApp") private var removeWatchApp = false
+    @AppStorage("editor.deleteAfterSigning") private var deleteAfterSigning = false
+    @AppStorage("editor.installAfterSigning") private var installAfterSigning = true
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
 
     private func tr(_ en: String, _ ar: String) -> String {
         isArabic ? ar : en
     }
+
+    private let editorBlue = Color(red: 0.23, green: 0.51, blue: 0.96)
 
     private func popPage() {
         if !path.isEmpty { path.removeLast() }
@@ -382,16 +402,14 @@ struct AppEditorSheet: View {
 
     private var mainPage: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                sectionTitle(tr("Customize", "التخصيص"))
-                customizeCard
-
-                sectionTitle(tr("Signing", "جاري التوقيع"))
-                signingCard
+            VStack(spacing: 16) {
+                heroHeader
+                infoCard
+                toolsCard
+                signingSectionCard
                 passwordCard
-
-                sectionTitle(tr("Advanced", "متقدم"))
-                advancedCard
+                projectSettingsCard
+                advancedSettingsCard
             }
             .padding(.horizontal, T.pad)
             .padding(.bottom, 24)
@@ -407,6 +425,17 @@ struct AppEditorSheet: View {
             startButton
         }
         .background { ForgeBackdrop() }
+        .onAppear { lastCertCount = certStore.certificates.count }
+        .onChange(of: certStore.certificates.count) { newCount in
+            if newCount > lastCertCount {
+                withAnimation(.easeInOut(duration: 0.2)) { showAddedTag = true }
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    withAnimation(.easeInOut(duration: 0.2)) { showAddedTag = false }
+                }
+            }
+            lastCertCount = newCount
+        }
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -429,36 +458,40 @@ struct AppEditorSheet: View {
             .foregroundColor(T.ink3)
     }
 
-    // MARK: Customize card
+    // MARK: Hero (icon + name)
 
-    private var customizeCard: some View {
-        VStack(spacing: 0) {
-            iconRow
-            divider
-            navRow(tr("Name", "الاسم"), value: appName, route: .name)
-            divider
-            navRow(tr("Identifier", "المعرف"), value: bundleID, route: .bundleID)
-            divider
-            navRow(tr("Version", "الإصدار"), value: version, route: .version)
-        }
-        .padding(.horizontal, 18)
-        .editorCard()
-    }
-
-    private var iconRow: some View {
-        HStack(spacing: 0) {
+    private var heroHeader: some View {
+        VStack(spacing: 12) {
             Button {
                 showIconOptions = true
             } label: {
-                iconImage
+                ZStack(alignment: .bottomLeading) {
+                    heroIcon
+                    Circle()
+                        .fill(editorBlue)
+                        .frame(width: 34, height: 34)
+                        .overlay(
+                            Image(systemName: "pencil")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+                        )
+                        .offset(x: -6, y: 6)
+                }
+                .environment(\.layoutDirection, .leftToRight)
+                .contentShape(Rectangle())
             }
             .buttonStyle(GlassTactileButtonStyle())
-            Spacer(minLength: 0)
+            Text(appName.isEmpty ? tr("Application", "التطبيق") : appName)
+                .font(T.sans(24, .bold))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
         }
-        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 
-    private var iconImage: some View {
+    private var heroIcon: some View {
         Group {
             if let iconURL, let image = UIImage(contentsOfFile: iconURL.path) {
                 Image(uiImage: image)
@@ -466,42 +499,257 @@ struct AppEditorSheet: View {
                     .scaledToFill()
             } else {
                 Image(systemName: "app.fill")
-                    .font(.system(size: 26, weight: .medium))
+                    .font(.system(size: 50, weight: .medium))
                     .foregroundColor(T.accent2)
             }
         }
-        .frame(width: 50, height: 50)
+        .frame(width: 118, height: 118)
         .background(Color.black.opacity(T.isDark ? 0.5 : 0.04))
-        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .stroke(T.rule, lineWidth: AppStroke.hairline)
         }
     }
 
-    private func navRow(_ label: String, value: String? = nil, route: EditorRoute) -> some View {
+    // MARK: Shared card pieces
+
+    private func cardHeader(_ title: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(title)
+                .font(T.sans(isArabic ? 23 : 20, .bold))
+                .foregroundColor(T.ink)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 20)
+        .padding(.bottom, 10)
+    }
+
+    private func titleStack(_ title: String, _ subtitle: String? = nil, value: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(T.sans(isArabic ? 22 : 19, .bold))
+                .foregroundColor(T.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if let value {
+                Text(value.isEmpty ? "—" : value)
+                    .font(T.sans(isArabic ? 21 : 18, .medium))
+                    .foregroundColor(T.ink3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            if let subtitle {
+                Text(subtitle)
+                    .font(T.sans(isArabic ? 18 : 15, .medium))
+                    .foregroundColor(T.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func infoNavRow(_ title: String, value: String, route: EditorRoute) -> some View {
         Button {
             path.append(route)
         } label: {
             HStack(spacing: 10) {
-                Text(label)
-                    .font(T.sans(isArabic ? 21 : 18, .medium))
-                    .foregroundColor(T.ink)
-                    .layoutPriority(1)
-                Spacer(minLength: 12)
-                if let value {
-                    Text(value.isEmpty ? "—" : value)
-                        .font(T.sans(isArabic ? 21 : 18, .medium))
-                        .foregroundColor(T.ink3)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
+                titleStack(title, value: value)
                 chevron
             }
-            .frame(height: 49)
+            .padding(.vertical, 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassTactileButtonStyle())
+    }
+
+    private func addButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .bold))
+                Text(tr("Add", "إضافة"))
+                    .font(T.sans(isArabic ? 22 : 19, .bold))
+            }
+            .foregroundColor(editorBlue)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+    }
+
+    private func radioRow(_ title: String, _ subtitle: String, _ isOn: Binding<Bool>) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) { isOn.wrappedValue.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                titleStack(title, subtitle)
+                ZStack {
+                    Circle()
+                        .stroke(T.ink4.opacity(0.9), lineWidth: 3)
+                        .opacity(isOn.wrappedValue ? 0 : 1)
+                    Circle().fill(editorBlue)
+                        .opacity(isOn.wrappedValue ? 1 : 0)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 17, weight: .heavy))
+                        .foregroundColor(.white)
+                        .opacity(isOn.wrappedValue ? 1 : 0)
+                }
+                .frame(width: 40, height: 40)
+            }
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func switchRow(_ title: String, _ subtitle: String, _ isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            titleStack(title, subtitle)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(editorBlue)
+        }
+        .padding(.vertical, 12)
+    }
+
+    // MARK: App info card
+
+    private var infoCard: some View {
+        VStack(spacing: 0) {
+            cardHeader(tr("App Information", "معلومات التطبيق"), icon: "info.circle.fill", tint: editorBlue)
+            infoNavRow(tr("Name", "الاسم"), value: appName, route: .name)
+            divider
+            infoNavRow(tr("Version", "الإصدار"), value: version, route: .version)
+            divider
+            infoNavRow(tr("Bundle ID", "معرف الحزمة"), value: bundleID, route: .bundleID)
+            divider
+            cloneRow
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 8)
+        .editorCard()
+    }
+
+    private var cloneRow: some View {
+        HStack(spacing: 12) {
+            titleStack(tr("Clone", "استنساخ"),
+                       tr("Clone the app and change the bundle path", "استنساخ التطبيق وتغيير مسار الحزمة"))
+            HStack(spacing: 14) {
+                Button {
+                    cloneCount += 1
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(editorBlue))
+                }
+                .buttonStyle(.plain)
+                Text("\(cloneCount)")
+                    .font(T.sans(20, .bold))
+                    .foregroundColor(T.ink)
+                    .frame(minWidth: 22)
+                Button {
+                    if cloneCount > 0 { cloneCount -= 1 }
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(T.ink3)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(Color.gray.opacity(0.45)))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(6)
+            .background(Capsule().fill(Color.white.opacity(T.isDark ? 0.08 : 0.06)))
+            .environment(\.layoutDirection, .leftToRight)
+        }
+        .padding(.vertical, 12)
+    }
+
+    // MARK: Modification tools card
+
+    private var toolsCard: some View {
+        VStack(spacing: 0) {
+            cardHeader(tr("Modification Tools", "أدوات التعديل"), icon: "wand.and.stars", tint: Color(red: 0.2, green: 0.6, blue: 0.95))
+            HStack(spacing: 12) {
+                titleStack(tr("Add Dylib or DEB", "إضافة دايلب أو DEB"),
+                           tr("Inject dylib & deb files and external tools into the app",
+                              "حقن ملفات dylib و deb وأدوات خارجية في التطبيق"))
+                addButton { showDylibFileImporter = true }
+            }
+            .padding(.vertical, 12)
+            if !dylibURLs.isEmpty {
+                divider
+                tweaksList
+                divider
+                injectionRow(icon: "doc.badge.gearshape",
+                             label: tr("Injection Path", "مسار الحقن"),
+                             selection: $injectionPath,
+                             options: ["@executable_path", "@rpath"])
+                divider
+                injectionRow(icon: "folder.badge.gearshape",
+                             label: tr("Injection Folder", "مجلد الحقن"),
+                             selection: $injectionFolder,
+                             options: ["/", "/Frameworks/"])
+            }
+            divider
+            radioRow(tr("Unlock App Features", "فتح مميزات التطبيق"),
+                     tr("Enable free purchases and subscriptions without jailbreak",
+                        "تفعيل الشراء المجاني واشتراكات البرامج بدون جلبريك"),
+                     $unlockFeatures)
+            divider
+            radioRow(tr("Remove Ads", "إزالة الإعلانات"),
+                     tr("Block intrusive ads and in-app popups",
+                        "حظر الإعلانات المزعجة والنوافذ المنبثقة داخل التطبيق"),
+                     $removeAds)
+            divider
+            radioRow(tr("Fix Login Issues", "إصلاح مشاكل تسجيل الدخول"),
+                     tr("Fix sign-in, Keychain and app-group errors",
+                        "حل أخطاء تسجيل الدخول والـ Keychain ومجموعات التطبيقات"),
+                     $fixLogin)
+            divider
+            radioRow(tr("Fix App Issues", "إصلاح مشاكل التطبيق"),
+                     tr("Fix file-picker crashes, clear cache and improve stability",
+                        "إصلاح انهيار اختيار الملفات وتفريغ الكاش واستقرار التطبيق"),
+                     $fixAppIssues)
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 8)
+        .editorCard()
+    }
+
+    private var tweaksList: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(dylibURLs.enumerated()), id: \.offset) { index, url in
+                if index > 0 { divider }
+                HStack(spacing: 12) {
+                    Image(systemName: "shippingbox.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(injectionAccent)
+                        .frame(width: 24)
+                    Text(url.lastPathComponent)
+                        .font(T.sans(17, .medium))
+                        .foregroundColor(T.ink)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Button {
+                        onRemoveDylib(url)
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.system(size: 22))
+                            .foregroundColor(T.ink3)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("Remove", "إزالة"))
+                }
+                .frame(height: 49)
+            }
+        }
     }
 
     // MARK: Signing card
@@ -517,56 +765,103 @@ struct AppEditorSheet: View {
         return certificate.organization ?? ""
     }
 
-    private var signingCard: some View {
+    private var signingSectionCard: some View {
+        VStack(spacing: 0) {
+            cardHeader(tr("Signing", "التوقيع"), icon: "checkmark.seal.fill", tint: Color(red: 0.3, green: 0.78, blue: 0.35))
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 10) {
+                        Text(tr("Add Certificate", "إضافة شهادة"))
+                            .font(T.sans(isArabic ? 22 : 19, .bold))
+                            .foregroundColor(T.ink)
+                        if showAddedTag {
+                            Text(tr("New certificate added", "تم إضافة شهادة جديدة"))
+                                .font(T.sans(isArabic ? 16 : 13, .bold))
+                                .foregroundColor(T.good)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(T.good.opacity(0.2)))
+                                .transition(.opacity)
+                        }
+                    }
+                    Text(tr("Import new certificate files (mobileprovision and p12)",
+                            "استيراد ملفات شهادة جديدة (mobileprovision و p12)"))
+                        .font(T.sans(isArabic ? 18 : 15, .medium))
+                        .foregroundColor(T.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                addButton { showCertificates = true }
+            }
+            .padding(.vertical, 12)
+            if certificate != nil {
+                divider
+                certificateRow
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 8)
+        .editorCard()
+    }
+
+    private var certificateRow: some View {
         Button {
             showCertificates = true
         } label: {
             HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(certificateTitle)
-                        .font(T.sans(20, .bold))
+                        .font(T.sans(24, .bold))
                         .foregroundColor(T.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if !certificateSubtitle.isEmpty {
                         Text(certificateSubtitle)
-                            .font(T.sans(19, .medium))
+                            .font(T.sans(22, .medium))
                             .foregroundColor(T.ink3)
                             .lineLimit(1)
                     }
                     if let expiry = certificate?.notAfter {
-                        expiryPill(expiry)
+                        expiryPills(expiry)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 chevron
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.vertical, 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassTactileButtonStyle())
-        .editorCard()
     }
 
-    private func expiryPill(_ expiry: Date) -> some View {
+    private func expiryPills(_ expiry: Date) -> some View {
         let expired = expiry < Date()
         let days = Calendar.current.dateComponents([.day], from: Date(), to: expiry).day ?? 0
         let tint: Color = expired ? T.bad : (days < 30 ? T.warn : T.good)
-        return HStack(spacing: 8) {
-            Image(systemName: expired ? "exclamationmark.circle" : "clock")
-                .font(.system(size: 16, weight: .semibold))
+        return HStack(spacing: 10) {
+            statusPill(text: expired ? tr("Expired", "منتهية") : tr("Valid", "صالحة"),
+                       icon: expired ? "exclamationmark.circle" : "checkmark.circle",
+                       tint: tint)
+            statusPill(text: daysText(days: days, expired: expired),
+                       icon: "clock",
+                       tint: tint)
+        }
+        .padding(.top, 4)
+    }
+
+    private func statusPill(text: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(tint)
-            Text(daysText(days: days, expired: expired))
-                .font(T.sans(isArabic ? 17 : 15, .bold))
+            Text(text)
+                .font(T.sans(isArabic ? 19 : 16, .bold))
                 .foregroundColor(T.ink)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 32)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(tint.opacity(0.22))
-        )
+        .frame(height: 46)
+        .background(Capsule().fill(tint.opacity(0.22)))
     }
 
     private func daysText(days: Int, expired: Bool) -> String {
@@ -595,20 +890,83 @@ struct AppEditorSheet: View {
                     .foregroundColor(T.ink)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
             .editorCard()
-            .padding(.top, 12)
         }
     }
 
-    // MARK: Advanced card
+    // MARK: Project settings card
 
-    private var advancedCard: some View {
+    private var projectSettingsCard: some View {
         VStack(spacing: 0) {
-            navRow(tr("Modify", "تعديل"), route: .modify)
+            cardHeader(tr("Project Settings", "إعدادات المشروع"),
+                       icon: "slider.horizontal.3",
+                       tint: Color(red: 0.72, green: 0.35, blue: 0.95))
+            switchRow(tr("Enable File Sharing", "تفعيل مشاركة الملفات"),
+                      tr("Access app documents directly in the Files app",
+                         "الوصول لمستندات التطبيق مباشرة في تطبيق الملفات"),
+                      $enableDocuments)
+            divider
+            switchRow(tr("Remove URL Schemes", "إزالة روابط التحويل"),
+                      tr("Remove links to prevent conflicts with other apps",
+                         "إزالة الروابط لمنع التداخل مع التطبيقات الأخرى"),
+                      $removeURLSchemes)
+            divider
+            switchRow(tr("Fix White Icon", "إصلاح الأيقونة البيضاء"),
+                      tr("Rewrite icon references to fix blank icons",
+                         "إعادة كتابة مراجع الأيقونات لإصلاح الأيقونات الفارغة"),
+                      $fixWhiteIcon)
+            divider
+            switchRow(tr("Fix Dark Icon", "إصلاح الأيقونة الداكنة"),
+                      tr("Restore automatic light / dark switching",
+                         "استعادة التبديل التلقائي للوضع الليلي والنهاري"),
+                      $fixDarkIcon)
+            divider
+            switchRow(tr("Inject Additions Directly", "حقن الإضافات مباشرة"),
+                      tr("Inject changes directly into the main executable, bypassing LoadControl.",
+                         "يتم حقن التعديلات مباشرة في الملف التنفيذي الأساسي متجاوزاً LoadControl."),
+                      $injectDirectly)
+            divider
+            switchRow(tr("Remove Embedded Profile", "إزالة ملف التضمين"),
+                      tr("Don't write the embedded profile into the signed app; useful for TrollStore apps.",
+                         "عدم كتابة ملف التضمين في التطبيق الموقّع؛ مفيد لتطبيقات TrollStore."),
+                      $removeEmbeddedProfile)
+            divider
+            switchRow(tr("Remove Watch App", "إزالة تطبيق الساعة"),
+                      tr("Remove the Watch app to reduce installation errors.",
+                         "إزالة تطبيق الساعة لتقليل أخطاء التثبيت الناتجة عنه."),
+                      $removeWatchApp)
+            divider
+            switchRow(tr("Remove App Extensions", "إزالة الامتدادات"),
+                      tr("Remove app extensions to avoid install errors",
+                         "إزالة ملحقات التطبيق لتجنب أخطاء التثبيت"),
+                      $removeExtensions)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 8)
+        .editorCard()
+    }
+
+    // MARK: Advanced settings card
+
+    private var advancedSettingsCard: some View {
+        VStack(spacing: 0) {
+            cardHeader(tr("Advanced Settings", "إعدادات متقدمة"),
+                       icon: "sparkles",
+                       tint: Color(red: 1.0, green: 0.62, blue: 0.18))
+            switchRow(tr("Delete App After Signing", "حذف التطبيق بعد التوقيع"),
+                      tr("Remove the app from downloads once signing completes.",
+                         "حذف التطبيق من التنزيلات بعد اكتمال التوقيع."),
+                      $deleteAfterSigning)
+            divider
+            switchRow(tr("Install After Signing", "تثبيت بعد التوقيع"),
+                      tr("Install the app automatically after successful signing.",
+                         "تثبيت التطبيق تلقائياً بعد نجاح التوقيع."),
+                      $installAfterSigning)
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 8)
         .editorCard()
     }
 
@@ -616,18 +974,21 @@ struct AppEditorSheet: View {
 
     private var startButton: some View {
         Button(action: onStartSigning) {
-            HStack(spacing: 8) {
-                if isSigning { ProgressView().tint(.white) }
+            HStack(spacing: 10) {
+                if isSigning {
+                    ProgressView().tint(.white)
+                } else {
+                    Image(systemName: "signature")
+                        .font(.system(size: 22, weight: .semibold))
+                }
                 Text(isSigning ? tr("Signing…", "جارٍ التوقيع…") : tr("Start Signing", "بدء التوقيع"))
-                    .font(T.sans(isArabic ? 22 : 19, .bold))
+                    .font(T.sans(isArabic ? 23 : 20, .bold))
             }
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: 45)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(red: 0.67, green: 0.21, blue: 0.0))
-            )
+            .frame(height: 58)
+            .background(Capsule().fill(editorBlue))
+            .shadow(color: editorBlue.opacity(0.45), radius: 14, y: 3)
         }
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(!canSign || isSigning)
