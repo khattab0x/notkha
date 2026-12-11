@@ -56,8 +56,6 @@ struct KsignAppDetailSheet: View {
     @State private var translatedLang: String?
     @State private var translations: [String: String] = [:]
     @State private var isTranslating = false
-    /// Number of installs (stat "التحميلات"). Comes from AppDownloadsService.
-    @State private var downloadCount: Int?
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
     /// Color of the Install button. Follows Settings > Appearance.
@@ -107,7 +105,6 @@ struct KsignAppDetailSheet: View {
             }
         }
         .presentationBackground { sheetColor }
-        .task { downloadCount = await AppDownloadsService.count(for: app) }
         .sheet(isPresented: $showCustomizeSheet) {
             AppCustomizeSheet(app: app) { name, bundleID, iconURL in
                 startCopies(1, customName: name, customBundleID: bundleID, customIconURL: iconURL)
@@ -510,7 +507,7 @@ struct KsignAppDetailSheet: View {
         }
     }
 
-    // MARK: Stats row (version | downloads | developer | size | category)
+    // MARK: Stats row (version | age | developer | size)
 
     private let statItemWidth: CGFloat = 85
 
@@ -528,10 +525,10 @@ struct KsignAppDetailSheet: View {
                 )
                 statDivider
                 statItem(
-                    title: localized("Downloads", "التحميلات"),
-                    value: downloadCount.map { compactCount($0) } ?? "—",
+                    title: localized("Age", "العمر"),
+                    value: "12+",
                     symbol: nil,
-                    caption: localized("Download", "تنزيل"),
+                    caption: localized("Years", "سنة"),
                     showStars: false
                 )
                 statDivider
@@ -545,43 +542,15 @@ struct KsignAppDetailSheet: View {
                 statDivider
                 statItem(
                     title: localized("Size", "الحجم"),
-                    value: sizeStat?.value ?? "—",
+                    value: sizeStat?.value ?? "0MB",
                     symbol: nil,
-                    caption: sizeStat?.caption,
+                    caption: sizeStat?.caption ?? localized("Megabytes", "ميجابايت"),
                     showStars: false
                 )
-                statDivider
-                categoryStatItem
             }
             .padding(.horizontal, sidePad)
         }
         .padding(.vertical, 20)
-    }
-
-    /// Category stat, App Store style: icon on top, "Category" under it,
-    /// then the category name in full (the item grows to fit the name).
-    private var categoryStatItem: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "square.grid.2x2")
-                .font(.system(size: 20, weight: .regular))
-                .foregroundColor(secondaryText)
-                .frame(height: 24)
-
-            Text(localized("Category", "التصنيف"))
-                .font(T.sans(12, .semibold))
-                .foregroundColor(secondaryText)
-                .lineLimit(1)
-                .frame(height: 16)
-
-            Text(categoryText)
-                .font(T.sans(13, .medium))
-                .foregroundColor(secondaryText)
-                .lineLimit(1)
-                .fixedSize()
-                .frame(height: 16)
-        }
-        .padding(.horizontal, 12)
-        .frame(minWidth: statItemWidth)
     }
 
     private var statDivider: some View {
@@ -633,19 +602,6 @@ struct KsignAppDetailSheet: View {
             .frame(height: 16)
         }
         .frame(width: statItemWidth)
-    }
-
-    /// 711 -> "711", 1100 -> "1.1K", 2_300_000 -> "2.3M"
-    private func compactCount(_ n: Int) -> String {
-        let text: String
-        if n >= 1_000_000 {
-            text = trimmed(Double(n) / 1_000_000) + "M"
-        } else if n >= 1_000 {
-            text = trimmed(Double(n) / 1_000) + "K"
-        } else {
-            text = "\(n)"
-        }
-        return localizedDigits(text)
     }
 
     private func trimmed(_ v: Double) -> String {
