@@ -707,7 +707,15 @@ struct RepoDetailSheet: View {
     @Environment(\.forgeTheme) private var T
     @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
-    @AppStorage("app.accentHex") private var accentHex = "FF3B30"
+    @AppStorage("app.accentHex") private var accentHex = "F7D54A"
+    @State private var showNotifications = false
+    @ObservedObject private var notificationFeed = NotificationFeed.shared
+
+    /// Set to true to bring back the big source title and the search bar at
+    /// the top of the source screen (hidden, like the Apps tab).
+    private static let showTitleAndSearch = false
+    /// App icon size in the list rows (same as the Apps tab).
+    private static let rowIconSize: CGFloat = 56
 
     private enum SortMode: String, CaseIterable {
         case standard, name, date
@@ -792,10 +800,12 @@ struct RepoDetailSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    titleHeader
-                    searchBar
-                        .padding(.horizontal, T.pad)
-                        .padding(.bottom, 10)
+                    if Self.showTitleAndSearch {
+                        titleHeader
+                        searchBar
+                            .padding(.horizontal, T.pad)
+                            .padding(.bottom, 10)
+                    }
                     content
                 }
                 .padding(.top, 70)
@@ -813,71 +823,63 @@ struct RepoDetailSheet: View {
             }
         }
         .floatingGlassBackButton(action: { dismiss() })
+        .fullScreenCover(isPresented: $showNotifications) {
+            NotificationsFeedView()
+        }
         .presentationDetents([.large])
         .task { if store.catalog[repo.id] == nil { await store.refresh(repo) } }
     }
 
     // MARK: Header pieces
 
-    /// Filter button on the left, "..." button next to the back button on the
-    /// right. The back button itself is added by `floatingGlassBackButton`.
+    /// Notifications bell, same button as the Apps tab (round glass, red badge
+    /// with the unread count). Arabic: bell on the left, back button on the
+    /// right. English: mirrored. The back button itself is added by
+    /// `floatingGlassBackButton`. Copy / Delete live on the source row in the
+    /// Sources list (long press), so there is no "..." menu here any more.
     private var topButtons: some View {
         HStack {
-            filterMenu
-            Spacer()
-            moreMenu
+            if isArabic {
+                bellButton
+                Spacer()
+            } else {
+                Spacer()
+                bellButton
+            }
         }
-        .padding(.leading, isArabic ? 20 : 20 + 44 + 8)
-        .padding(.trailing, isArabic ? 20 + 44 + 8 : 20)
+        .padding(.horizontal, 20)
         .padding(.top, 12)
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private var filterMenu: some View {
-        Menu {
-            Section(tr("Filter by", "تصفية حسب", "فلتەر بە پێی")) {
-                Picker(selection: $sortMode) {
-                    Text(tr("Default", "افتراضي", "بنەڕەتی")).tag(SortMode.standard)
-                    Text(tr("Name", "الاسم", "ناو")).tag(SortMode.name)
-                    Text(tr("Date", "التاريخ", "بەروار")).tag(SortMode.date)
-                } label: {
-                    EmptyView()
-                }
-            }
+    private var bellButton: some View {
+        let unread = notificationFeed.unreadCount
+        return Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            showNotifications = true
         } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-                .font(.system(size: 19, weight: .bold))
+            Image(systemName: "bell")
+                .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 48, height: 48)
-                .fNavigationGlass(in: Circle())
-                .contentShape(Circle())
+                .frame(width: 52, height: 43)
+                .contentShape(Capsule())
         }
-        .accessibilityLabel(tr("Filter", "تصفية", "فلتەر"))
-    }
-
-    private var moreMenu: some View {
-        Menu {
-            Button {
-                Task { await store.refresh(repo) }
-            } label: {
-                Label(tr("Refresh", "تحديث", "نوێکردنەوە"), systemImage: "arrow.clockwise")
+        .buttonStyle(GlassTactileButtonStyle())
+        .fLiquidGlassPill(in: Capsule())
+        .overlay(alignment: .topLeading) {
+            if unread > 0 {
+                Text(unread > 99 ? "99+" : "\(unread)")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 24, minHeight: 24)
+                    .background(Color(red: 0.93, green: 0.33, blue: 0.31), in: Capsule())
+                    .overlay(Capsule().stroke(Color.black.opacity(T.isDark ? 0.9 : 0.15), lineWidth: 2))
+                    .offset(x: -8, y: -9)
+                    .allowsHitTesting(false)
             }
-            Button {
-                UIPasteboard.general.string = repo.url.absoluteString
-                TopBannerCenter.shared.show(tr("Link copied", "تم نسخ الرابط", "بەستەر کۆپی کرا"))
-            } label: {
-                Label(tr("Copy source link", "نسخ رابط المصدر", "کۆپیکردنی بەستەری سەرچاوە"),
-                      systemImage: "doc.on.doc")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 19, weight: .bold))
-                .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 48, height: 48)
-                .fNavigationGlass(in: Circle())
-                .contentShape(Circle())
         }
-        .accessibilityLabel(tr("More", "المزيد", "زیاتر"))
+        .accessibilityLabel(tr("Notifications", "الإشعارات", "ئاگادارکردنەوەکان"))
     }
 
     private var titleHeader: some View {
@@ -977,13 +979,13 @@ struct RepoDetailSheet: View {
     private var appsList: some View {
         switch sortMode {
         case .standard:
-            sectionHeader(countTitle)
+            if Self.showTitleAndSearch { sectionHeader(countTitle) }
             LazyVStack(spacing: 0) {
                 ForEach(filteredApps) { appRow($0) }
             }
             .padding(.horizontal, T.pad)
         case .name:
-            sectionHeader(countTitle)
+            if Self.showTitleAndSearch { sectionHeader(countTitle) }
             LazyVStack(spacing: 0) {
                 ForEach(sortedByName) { appRow($0) }
             }
@@ -1054,13 +1056,10 @@ struct RepoDetailSheet: View {
             .split(whereSeparator: \.isNewline)
             .first
             .map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
-        let detail = !firstLine.isEmpty ? firstLine : (app.developerName ?? app.category ?? "")
+        let category = (app.category ?? "").trimmingCharacters(in: .whitespaces)
+        let detail = !category.isEmpty ? category : (!firstLine.isEmpty ? firstLine : (app.developerName ?? ""))
         let version = app.version ?? ""
-        switch (version.isEmpty, detail.isEmpty) {
-        case (false, false): return "\(version) \u{2022} \(detail)"
-        case (false, true): return version
-        default: return detail
-        }
+        return [detail, version].filter { !$0.isEmpty }.joined(separator: " \u{2022} ")
     }
 
     private func appRow(_ app: RepoApp) -> some View {
@@ -1068,11 +1067,8 @@ struct RepoDetailSheet: View {
             Button {
                 selectedApp = app
             } label: {
-                HStack(spacing: 14) {
-                    CachedAppIcon(url: app.iconURL, size: 54, cornerRadius: 13)
-                        .overlay(alignment: isArabic ? .bottomTrailing : .bottomLeading) {
-                            sourceBadge
-                        }
+                HStack(spacing: 10) {
+                    CachedAppIcon(url: app.iconURL, size: Self.rowIconSize, cornerRadius: 13)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.name)
@@ -1092,26 +1088,9 @@ struct RepoDetailSheet: View {
 
             installButton(app)
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 2)
+        .padding(.vertical, 15.5)
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .bottom) {
-            // Hairline from the button edge up to the name, inset past the icon.
-            Rectangle()
-                .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
-                .frame(height: 1)
-                .padding(.leading, 13 + 54 + 11)
-                .padding(.trailing, 13)
-        }
-    }
-
-    /// Small round source icon on the corner of every app icon.
-    private var sourceBadge: some View {
-        CachedAppIcon(url: store.catalog[repo.id]?.iconURL, size: 26, cornerRadius: 13)
-            .background(Circle().fill(Color.white))
-            .clipShape(Circle())
-            .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1.5))
-            .offset(x: -6, y: 6)
     }
 
     private func installButton(_ app: RepoApp) -> some View {
@@ -1134,16 +1113,17 @@ struct RepoDetailSheet: View {
                 if isLoading {
                     InstallLoadingAnimation(color: blue)
                 } else {
-                    Text(tr("Download", "تنزيل", "داگرتن"))
-                        .font(T.sans(isArabic ? 21 : 17, .bold))
+                    Text(isArabic ? "تثبيت" : "GET")
+                        .font(T.sans(isArabic ? 15 : 12, .bold))
                         .lineLimit(1)
                 }
             }
             .foregroundColor(blue)
-            .padding(.horizontal, 18)
-            .frame(minWidth: 86)
-            .frame(height: 40)
-            .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.92)))
+            .frame(width: 75, height: 30)
+            .background(
+                T.isDark ? Color(red: 0.08, green: 0.08, blue: 0.09) : Color.black.opacity(0.06),
+                in: Capsule()
+            )
             .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
