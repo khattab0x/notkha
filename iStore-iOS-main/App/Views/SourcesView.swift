@@ -33,8 +33,6 @@ struct SourcesView: View {
 
     @State private var searchText = ""
     @State private var selectedRepo: Repository?
-    @State private var repoPendingDeletion: Repository?
-    @State private var showDeleteConfirmation = false
     @State private var showAddSheet = false
     @State private var showSettings = false
     @State private var showLibrary = false
@@ -111,24 +109,6 @@ struct SourcesView: View {
                 AddSourceSheet()
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
-            .alert(
-                tr("Delete source?", "حذف المصدر؟", "سەرچاوە بسڕدرێتەوە؟"),
-                isPresented: $showDeleteConfirmation
-            ) {
-                Button(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"), role: .cancel) {
-                    repoPendingDeletion = nil
-                }
-                Button(tr("Delete", "حذف", "سڕینەوە"), role: .destructive) {
-                    if let repoPendingDeletion {
-                        store.remove(repoPendingDeletion)
-                    }
-                    self.repoPendingDeletion = nil
-                }
-            } message: {
-                Text(tr("This source and its cached apps will be removed from the store.",
-                        "سيتم حذف هذا المصدر وتطبيقاته المخزنة من المتجر.",
-                        "ئەم سەرچاوەیە و بەرنامە پاشەکەوتکراوەکانی لە فرۆشگا دەسڕدرێنەوە."))
-            }
         }
     }
 
@@ -272,8 +252,8 @@ struct SourcesView: View {
 
             // No .destructive role, so the text and icon stay neutral (not red).
             Button {
-                repoPendingDeletion = repo
-                showDeleteConfirmation = true
+                ForgeInteractionFeedback.playLightHaptic()
+                store.remove(repo)
             } label: {
                 Label(tr("Delete", "حذف", "سڕینەوە"), systemImage: "trash")
             }
