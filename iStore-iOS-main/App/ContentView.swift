@@ -310,7 +310,10 @@ struct ContentView: View {
                                        selectedIconURL = inspection.iconURL
                                    }
                                },
-                               onStartSigning: { sign(installAfter: false) })
+                               onStartSigning: {
+                                   let installAfter = UserDefaults.standard.object(forKey: "editor.installAfterSigning") as? Bool ?? true
+                                   sign(installAfter: installAfter)
+                               })
             }
             .confirmationDialog(
                 activeRecord?.outputName ?? "",
@@ -716,7 +719,8 @@ struct ContentView: View {
             }
             Button {
                 guard !SwipeGuard.blocking else { return }
-                if isEditing { toggleSelection(key) } else { openEditor(for: url) }
+                // App details open only from the Sign button.
+                if isEditing { toggleSelection(key) }
             } label: {
                 HStack(spacing: 18) {
                     ImportedAppIcon(url: meta?.iconURL, size: 56)
