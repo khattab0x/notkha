@@ -645,7 +645,10 @@ struct ContentView: View {
     }
 
     private func capsuleButton(_ title: String, filled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            guard !SwipeGuard.blocking else { return }
+            action()
+        } label: {
             Text(title)
                 .font(T.sans(isArabic ? 18 : 16, .bold))
                 .foregroundColor(filled ? .white : libraryRed)
@@ -712,6 +715,7 @@ struct ContentView: View {
                 selectionCircle(selectedKeys.contains(key))
             }
             Button {
+                guard !SwipeGuard.blocking else { return }
                 if isEditing { toggleSelection(key) } else { openEditor(for: url) }
             } label: {
                 HStack(spacing: 18) {
@@ -766,6 +770,7 @@ struct ContentView: View {
                 selectionCircle(selectedKeys.contains(key))
             }
             Button {
+                guard !SwipeGuard.blocking else { return }
                 if isEditing { toggleSelection(key) } else { activeRecord = record }
             } label: {
                 HStack(spacing: 18) {
@@ -2160,6 +2165,17 @@ struct ImportedAppIcon: View {
 
 // MARK: - Swipe right to reveal Delete
 
+/// A horizontal swipe on a row must never also fire the row's buttons
+/// (Sign / Install / open details). Rows check `SwipeGuard.blocking`.
+enum SwipeGuard {
+    static var isDragging = false
+    static var lastDragEnd = Date.distantPast
+
+    static var blocking: Bool {
+        isDragging || Date().timeIntervalSince(lastDragEnd) < 0.35
+    }
+}
+
 /// Wraps a list row: drag it to the right to reveal a round "Delete" button
 /// on the left. Drag it back to the left (or tap the row) and it returns to
 /// its normal place without deleting anything.
@@ -2187,7 +2203,7 @@ struct SwipeToDeleteRow<Content: View>: View {
         self.content = content()
     }
 
-    private var openWidth: CGFloat { 70 }
+    private var openWidth: CGFloat { 104 }
 
     var body: some View {
         let deleteOpacity: Double = Double(min(1, max(0, offset / 50)))
@@ -2202,8 +2218,8 @@ struct SwipeToDeleteRow<Content: View>: View {
             content
                 .environment(\.layoutDirection, layoutDirection)
                 .background(
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .fill(Color(white: 0.17))
+                    Color.clear
+                        .fGlass(cornerRadius: 30)
                         .opacity(cardOpacity)
                 )
                 .overlay(tapToCloseLayer)
@@ -2234,8 +2250,8 @@ struct SwipeToDeleteRow<Content: View>: View {
                 Image(systemName: "trash")
                     .font(.system(size: 21, weight: .semibold))
                     .foregroundColor(.white)
-                    .frame(width: 50, height: 50)
-                    .background(Circle().fill(Color(white: 0.28)))
+                    .frame(width: 80, height: 46)
+                    .fGlassCapsule()
                 Text(deleteTitle)
                     .font(T.sans(15, .medium))
                     .foregroundColor(T.ink3)
@@ -2260,6 +2276,7 @@ struct SwipeToDeleteRow<Content: View>: View {
                     dragAxis = abs(value.translation.width) > abs(value.translation.height) ? 1 : 2
                 }
                 guard dragAxis == 1 else { return }
+                SwipeGuard.isDragging = true
                 let base: CGFloat = isOpen ? openWidth : 0
                 let raw: CGFloat = base + value.translation.width
                 if raw > openWidth {
@@ -2272,13 +2289,17 @@ struct SwipeToDeleteRow<Content: View>: View {
             .onEnded { value in
                 let wasHorizontal = (dragAxis == 1)
                 dragAxis = 0
+                if wasHorizontal {
+                    SwipeGuard.isDragging = false
+                    SwipeGuard.lastDragEnd = Date()
+                }
                 guard isEnabled, wasHorizontal else { return }
                 let base: CGFloat = isOpen ? openWidth : 0
                 let predicted: CGFloat = base + value.predictedEndTranslation.width
                 let passedHalf: Bool = predicted > openWidth * 0.5
                 let movedEnough: Bool = offset > openWidth * 0.25
                 let shouldOpen: Bool = passedHalf && movedEnough
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.9)) {
                     isOpen = shouldOpen
                     offset = shouldOpen ? openWidth : 0
                 }
