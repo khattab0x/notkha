@@ -38,12 +38,12 @@ jobs:
         run: |
           set +e
           xcodebuild \
-            -project iStore.xcodeproj \
-            -scheme iStore \
+            -project Ksign.xcodeproj \
+            -scheme Ksign \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/iStore.xcarchive" \
+            -archivePath "$RUNNER_TEMP/Ksign.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY='' \
@@ -58,12 +58,28 @@ jobs:
 
       - name: Package IPA
         run: |
+          APP="$RUNNER_TEMP/Ksign.xcarchive/Products/Applications/Ksign.app"
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          NAME="Ksign_${VER}"
+          rm -rf Payload
           mkdir -p Payload
-          cp -R "$RUNNER_TEMP/iStore.xcarchive/Products/Applications/iStore.app" Payload/
-          zip -qry iStore-unsigned.ipa Payload
+          cp -R "$APP" Payload/
+          zip -qry "${NAME}.ipa" Payload
+          echo "IPA_BASE=${NAME}" >> $GITHUB_ENV
+          echo "=============================================="
+          echo "BUILD FINISHED"
+          echo "File name: ${NAME}.ipa"
+          echo "File path: ${GITHUB_WORKSPACE}/${NAME}.ipa"
+          echo "=============================================="
+          {
+            echo "### Build finished"
+            echo "- File: \`${NAME}.ipa\`"
+            echo "- Path: \`${GITHUB_WORKSPACE}/${NAME}.ipa\`"
+            echo "- Download it from **Artifacts** at the bottom of this page."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: iStore-unsigned-ipa
-          path: iStore-unsigned.ipa
+          name: ${{ env.IPA_BASE }}
+          path: ${{ env.IPA_BASE }}.ipa
           if-no-files-found: error
