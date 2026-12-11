@@ -265,6 +265,8 @@ struct SourcesView: View {
                 Label(tr("Copy source link", "نسخ رابط المصدر", "کۆپیکردنی بەستەری سەرچاوە"),
                       systemImage: "doc.on.doc")
             }
+            // Neutral icon: don't pick up the Appearance accent color.
+            .tint(.primary)
 
             Divider()
 
@@ -274,6 +276,8 @@ struct SourcesView: View {
             } label: {
                 Label(tr("Delete", "حذف", "سڕینەوە"), systemImage: "trash")
             }
+            // System red like the text, not the Appearance accent color.
+            .tint(.red)
         }
     }
 
