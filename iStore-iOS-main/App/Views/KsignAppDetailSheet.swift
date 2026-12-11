@@ -509,47 +509,44 @@ struct KsignAppDetailSheet: View {
 
     // MARK: Stats row (version | age | developer | size)
 
-    private let statItemWidth: CGFloat = 85
+    private let statsSidePad: CGFloat = 26
 
-    // The four items are centered across the screen, like the App Store.
+    // Four equal columns that fill the width of the screen.
     private var statsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                statItem(
-                    title: localized("Version", "الإصدار"),
-                    value: localizedDigits(app.version ?? "—"),
-                    symbol: nil,
-                    caption: nil,
-                    showStars: true
-                )
-                statDivider
-                statItem(
-                    title: localized("Age", "العمر"),
-                    value: "12+",
-                    symbol: nil,
-                    caption: localized("Years", "سنة"),
-                    showStars: false
-                )
-                statDivider
-                statItem(
-                    title: localized("Developer", "المطور"),
-                    value: nil,
-                    symbol: "person.crop.square",
-                    caption: developerText,
-                    showStars: false
-                )
-                statDivider
-                statItem(
-                    title: localized("Size", "الحجم"),
-                    value: sizeStat?.value ?? "0MB",
-                    symbol: nil,
-                    caption: sizeStat?.caption ?? localized("Megabytes", "ميجابايت"),
-                    showStars: false
-                )
-            }
-            .padding(.horizontal, sidePad)
-            .frame(minWidth: UIScreen.main.bounds.width)
+        HStack(spacing: 0) {
+            statItem(
+                title: localized("Version", "الإصدار"),
+                value: localizedDigits(app.version ?? "—"),
+                symbol: nil,
+                caption: nil,
+                showStars: true
+            )
+            statDivider
+            statItem(
+                title: localized("Age", "العمر"),
+                value: "12+",
+                symbol: nil,
+                caption: localized("Years", "سنة"),
+                showStars: false
+            )
+            statDivider
+            statItem(
+                title: localized("Developer", "المطور"),
+                value: nil,
+                symbol: "person.crop.square",
+                caption: developerText,
+                showStars: false
+            )
+            statDivider
+            statItem(
+                title: localized("Size", "الحجم"),
+                value: sizeStat?.value ?? "0MB",
+                symbol: nil,
+                caption: sizeStat?.caption ?? localized("Megabytes", "ميجابايت"),
+                showStars: false
+            )
         }
+        .padding(.horizontal, statsSidePad)
         .padding(.vertical, 20)
     }
 
@@ -562,7 +559,7 @@ struct KsignAppDetailSheet: View {
     private func statItem(title: String, value: String?, symbol: String?, caption: String?, showStars: Bool) -> some View {
         VStack(spacing: 0) {
             Text(title)
-                .font(T.sans(8, .semibold))
+                .font(T.sans(10, .semibold))
                 .foregroundColor(secondaryText)
                 .lineLimit(1)
                 .frame(height: 16)
@@ -570,11 +567,11 @@ struct KsignAppDetailSheet: View {
             Group {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 18, weight: .regular))
+                        .font(.system(size: 19, weight: .regular))
                         .foregroundColor(secondaryText)
                 } else {
                     Text(value ?? "—")
-                        .font(T.sans(15, .bold))
+                        .font(T.sans(16, .bold))
                         .foregroundColor(secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -587,21 +584,22 @@ struct KsignAppDetailSheet: View {
                     HStack(spacing: 3.5) {
                         ForEach(0..<5, id: \.self) { _ in
                             Image(systemName: "star.fill")
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 11))
                                 .foregroundColor(secondaryText)
                         }
                     }
                 } else {
                     Text(caption ?? " ")
-                        .font(T.sans(8, .medium))
+                        .font(T.sans(10, .medium))
                         .foregroundColor(secondaryText)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, 2)
                 }
             }
             .frame(height: 16)
         }
-        .frame(width: statItemWidth)
+        .frame(maxWidth: .infinity)
     }
 
     private func trimmed(_ v: Double) -> String {
