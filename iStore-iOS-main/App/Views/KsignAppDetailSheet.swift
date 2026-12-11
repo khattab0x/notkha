@@ -511,8 +511,7 @@ struct KsignAppDetailSheet: View {
 
     private let statItemWidth: CGFloat = 85
 
-    // Scrolls sideways: the first items show fully, the last one
-    // (Category) comes into view when you swipe, like the App Store.
+    // The four items are centered across the screen, like the App Store.
     private var statsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
@@ -549,6 +548,7 @@ struct KsignAppDetailSheet: View {
                 )
             }
             .padding(.horizontal, sidePad)
+            .frame(minWidth: UIScreen.main.bounds.width)
         }
         .padding(.vertical, 20)
     }
@@ -562,7 +562,7 @@ struct KsignAppDetailSheet: View {
     private func statItem(title: String, value: String?, symbol: String?, caption: String?, showStars: Bool) -> some View {
         VStack(spacing: 0) {
             Text(title)
-                .font(T.sans(13, .semibold))
+                .font(T.sans(8, .semibold))
                 .foregroundColor(secondaryText)
                 .lineLimit(1)
                 .frame(height: 16)
@@ -570,11 +570,11 @@ struct KsignAppDetailSheet: View {
             Group {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 20, weight: .regular))
+                        .font(.system(size: 18, weight: .regular))
                         .foregroundColor(secondaryText)
                 } else {
                     Text(value ?? "—")
-                        .font(T.sans(19, .bold))
+                        .font(T.sans(15, .bold))
                         .foregroundColor(secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -584,16 +584,16 @@ struct KsignAppDetailSheet: View {
 
             Group {
                 if showStars {
-                    HStack(spacing: 1) {
+                    HStack(spacing: 3.5) {
                         ForEach(0..<5, id: \.self) { _ in
                             Image(systemName: "star.fill")
-                                .font(.system(size: 14))
+                                .font(.system(size: 10.5))
                                 .foregroundColor(secondaryText)
                         }
                     }
                 } else {
                     Text(caption ?? " ")
-                        .font(T.sans(13, .medium))
+                        .font(T.sans(8, .medium))
                         .foregroundColor(secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
