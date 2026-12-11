@@ -48,24 +48,53 @@ struct AppsView: View {
         if isGames {
             repositories.add(urlString: Self.gamesSourceURL)
         } else {
-            repositories.add(urlString: Self.iqSourceURL)
-            repositories.add(urlString: Self.jailbreakSourceURL)
+            for urls in Self.categorySources.values {
+                for url in urls { repositories.add(urlString: url) }
+            }
         }
     }
 
+    /// Sources that belong to a category. Paste a source link inside the
+    /// brackets of a category and all of its apps show under that category.
+    /// "iq" and "jailbreak" show only their own sources; the topic categories
+    /// also show apps from other sources whose `category` text matches.
+    private static let categorySources: [String: [String]] = [
+        "iq": [iqSourceURL],
+        "jailbreak": [
+            jailbreakSourceURL,
+            "https://taurine.app/altstore/taurinestore.json",
+            "https://theodyssey.dev/altstore/odysseysource.json"
+        ],
+        "communication": [],
+        "entertainment": [
+            "https://provenance-emu.com/apps.json",
+            "https://flyinghead.github.io/flycast-builds/altstore.json",
+            "https://altstore.oatmealdome.me",
+            "https://9ani.app/api/altstore"
+        ],
+        "design": [],
+        "modded": [],
+        "ai": []
+    ]
+
     private var allApps: [RepoApp] {
-        let apps = repositories.repositories
-            .filter { matchesSelectedCategory($0) }
-            .flatMap { repo in
-                repositories.catalog[repo.id]?.apps ?? []
-            }
+        let repos = repositories.repositories.filter { matchesSelectedCategory($0) }
         if isGames {
+            let apps = repos.flatMap { repositories.catalog[$0.id]?.apps ?? [] }
             guard selectedCategory == "billiards" else { return apps }
             return apps.filter { Self.isBilliards($0) }
         }
-        // Topic categories filter by the app's own `category` text.
-        guard Self.categoryKeywords[selectedCategory] != nil else { return apps }
-        return apps.filter { Self.matches($0, category: selectedCategory) }
+        guard Self.categoryKeywords[selectedCategory] != nil else {
+            return repos.flatMap { repositories.catalog[$0.id]?.apps ?? [] }
+        }
+        // Topic category: every app of its own sources, plus apps from any
+        // other source whose `category` text matches the category.
+        let own = Set(Self.categorySources[selectedCategory] ?? [])
+        return repos.flatMap { repo -> [RepoApp] in
+            let apps = repositories.catalog[repo.id]?.apps ?? []
+            if own.contains(repo.url.absoluteString) { return apps }
+            return apps.filter { Self.matches($0, category: selectedCategory) }
+        }
     }
 
     /// Words that put an app under a topic category (matched against the
@@ -115,10 +144,8 @@ struct AppsView: View {
         if isGames { return url == Self.gamesSourceURL }
         if url == Self.gamesSourceURL { return false }
         switch selectedCategory {
-        case "iq":
-            return repo.url.absoluteString == Self.iqSourceURL
-        case "jailbreak":
-            return repo.url.absoluteString == Self.jailbreakSourceURL
+        case "iq", "jailbreak":
+            return Self.categorySources[selectedCategory]?.contains(url) ?? false
         default:
             return true
         }
