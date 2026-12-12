@@ -104,6 +104,9 @@ struct SettingsView: View {
 
     @State private var statusMessage: String?
 
+    /// "server" or "device".
+    @AppStorage("app.installMethod") private var installMethod = "server"
+
     @AppStorage("app.accentHex") private var accentHex = "F7D54A"
     /// Row icons follow the color chosen in Appearance → "لون المظهر".
     private var rowBlue: Color { Color(hex: accentHex) }
@@ -203,6 +206,12 @@ struct SettingsView: View {
                     .flatRowSurface(radius: 32)
                     .padding(.horizontal, 20)
 
+                    // Install method
+                    installMethodRow
+                        .flatRowSurface(radius: 32)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 34)
+
                     // Reset
                     NavigationLink {
                         ResetSettingsView().toolbar(.hidden, for: .navigationBar)
@@ -237,6 +246,52 @@ struct SettingsView: View {
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
         }
+    }
+
+    // MARK: Install method
+
+    /// Menu and selected value stay neutral: they don't take the Appearance color.
+    private var installMethodRow: some View {
+        Menu {
+            Picker(selection: $installMethod) {
+                Label(tr("Install from Server", "تثبيت من السيرفر", "دامەزراندن لە سێرڤەرەوە"),
+                      systemImage: "desktopcomputer")
+                    .tag("server")
+                Label(tr("Download from Device", "تنزيل من الجهاز", "داگرتن لە ئامێرەوە"),
+                      systemImage: "iphone")
+                    .tag("device")
+            } label: {
+                EmptyView()
+            }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundColor(rowBlue)
+                    .frame(width: 26)
+                Text(tr("Install Type", "نوع التثبيت", "جۆری دامەزراندن"))
+                    .font(T.sans(18, .semibold))
+                    .foregroundColor(T.ink)
+                Spacer(minLength: 8)
+                HStack(spacing: 6) {
+                    Image(systemName: installMethod == "device" ? "iphone" : "desktopcomputer")
+                    Text(installMethod == "device"
+                         ? tr("From Device", "تنزيل من الجهاز", "لە ئامێرەوە")
+                         : tr("From Server", "تثبيت من السيرفر", "لە سێرڤەرەوە"))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .font(T.sans(15, .medium))
+                .foregroundColor(T.ink3)
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 54)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .tint(.primary)
     }
 
     // MARK: Ksign social footer
