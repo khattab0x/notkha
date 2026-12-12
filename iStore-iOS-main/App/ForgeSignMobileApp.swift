@@ -141,6 +141,7 @@ private struct ForgeRootView: View {
     @State private var showSplash = true
     @AppStorage("app.language") private var languageCode = AppLanguage.arabic.rawValue
     @AppStorage("favorites.ids") private var favoritesRaw = ""
+    @AppStorage("app.installMethod") private var installMethod = "server"
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
     /// The Favorites tab only exists while at least one app is favorited.
@@ -395,7 +396,9 @@ private struct ForgeRootView: View {
         .forgeTheme(theme)
         .forgeScaledType()
         .overlay {
-            if libraryRouter.isPresented { InstallSheetOverlay() }
+            if libraryRouter.isPresented || installMethod == "device" {
+                InstallSheetOverlay()
+            }
         }
         .overlay {
             if showSplash {
