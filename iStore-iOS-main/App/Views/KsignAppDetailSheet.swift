@@ -424,10 +424,9 @@ struct KsignAppDetailSheet: View {
                     HStack(spacing: 10) {
                         InstallStopRing(progress: store.ringProgress,
                                         color: Color(hex: accentHex), size: 31)
-                        if showsStatus {
-                            Text(installMethod == "device"
-                                 ? (store.activeDownloadID == app.id ? downloadStatus : "")
-                                 : serverStatus)
+                        // Server mode shows the ring only: no text, no seconds.
+                        if showsStatus && installMethod == "device" {
+                            Text(store.activeDownloadID == app.id ? downloadStatus : "")
                                 .font(T.sans(isArabic ? 14 : 13, .bold))
                                 .foregroundColor(secondaryText)
                                 .lineLimit(1)
@@ -451,13 +450,6 @@ struct KsignAppDetailSheet: View {
         .opacity(isDisabled ? 0.52 : 1)
         // Long press on Install: Repeat App / Customize App (same as the Apps list).
         .contextMenu { installMenu }
-    }
-
-    /// Server mode: "Installing…" plus the time left until the iOS prompt.
-    private var serverStatus: String {
-        let title = localized("Installing…", "جاري التثبيت...")
-        let time = downloadStatus
-        return store.ringProgress >= 1 || time.isEmpty ? title : "\(title) \(time)"
     }
 
     /// Time left while downloading; no text while signing.
