@@ -259,7 +259,7 @@ private struct ForgeRootView: View {
 
             // Separate round Search button (role: .search).
             Tab(value: 8, role: .search) {
-                AppsView(autoFocusSearch: true)
+                AppsView(isSearchTab: true)
                     .opacity(overlayShown ? 0 : 1)
                     .allowsHitTesting(!overlayShown)
             } label: {
