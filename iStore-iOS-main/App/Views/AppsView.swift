@@ -770,6 +770,7 @@ struct AppsView: View {
     /// Colour of the install button text: follows the accent colour in Settings.
     private var getButtonColor: Color { Color(hex: accentHex) }
 
+    @AppStorage("app.installMethod") private var installMethod = "server"
     private func getButton(_ app: RepoApp) -> some View {
         let isLoading = repositories.activeInstallID == app.id
         let isArabic = AppLanguage.usesArabicScript(languageCode)
@@ -793,7 +794,11 @@ struct AppsView: View {
                 if isLoading {
                     InstallStopRing(progress: repositories.ringProgress, color: getButtonColor)
                 } else {
-                    Text(isArabic ? "تثبيت" : "GET")
+                    Text(installMethod == "device"
+     ? (isArabic ? "تنزيل" : "DOWNLOAD")
+     : (isArabic ? "تثبيت" : "GET"))
+    .minimumScaleFactor(0.7)
+    .lineLimit(1)
                         .font(T.sans(isArabic ? 15 : 12, .bold))
                 }
             }
