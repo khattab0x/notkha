@@ -41,7 +41,6 @@ final class InstallController: ObservableObject {
         installTask?.cancel()
         installServer?.stop()
         installServer = nil
-        InstallKeepAlive.shared.stop()
 
         let generation = UUID()
         installGeneration = generation
@@ -154,6 +153,15 @@ final class InstallController: ObservableObject {
                 // Open itms-services after the local endpoint is ready.
                 // iOS resolves the trusted remote HTTPS manifest itself; Safari is
                 // only a fallback if the direct open is gated.
+                // iOS refuses to open the installer from the background:
+                // wait until the user is back.
+                while UIApplication.shared.applicationState == .background {
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    guard self.installGeneration == generation, !Task.isCancelled else {
+                        server.stop()
+                        return
+                    }
+                }
                 guard let itmsURL = URL(string: server.itmsServicesURL) else {
                     throw NSError(domain: "forgesign.install", code: 4,
                                   userInfo: [NSLocalizedDescriptionKey: "Bad itms-services URL."])
