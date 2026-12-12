@@ -198,7 +198,8 @@ final class LocalInstallServer: @unchecked Sendable {
     var onIPADelivered: (() -> Void)?
     var onIPAProgress: (@Sendable (Double) -> Void)?
 
-    private func sendAll(_ fd: Int32, _ data: Data) {
+    @discardableResult
+    private func sendAll(_ fd: Int32, _ data: Data) -> Bool {
         var sent = 0
         data.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
@@ -208,6 +209,7 @@ final class LocalInstallServer: @unchecked Sendable {
                 sent += n
             }
         }
+        return sent == data.count
     }
 
     private func sendResponse(_ fd: Int32, status: String, contentType: String, body: Data, headOnly: Bool) {
@@ -241,11 +243,16 @@ final class LocalInstallServer: @unchecked Sendable {
         while true {
             let chunk = handle.readData(ofLength: 1024 * 1024)
             if chunk.isEmpty { break }
-            sendAll(fd, chunk)
+            // iOS dropped the connection: keep serving so it can retry.
+            guard sendAll(fd, chunk) else {
+                try? handle.close()
+                return
+            }
             sentBytes += UInt64(chunk.count)
             onIPAProgress?(Double(sentBytes) / Double(max(fileSize, 1)))
         }
         try? handle.close()
+        guard sentBytes == fileSize else { return }
         onIPADelivered?()
     }
 
