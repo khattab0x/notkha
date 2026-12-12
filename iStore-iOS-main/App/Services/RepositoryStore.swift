@@ -224,6 +224,8 @@ final class RepositoryStore: ObservableObject {
 
     /// Bundle id of the app currently downloading, if any.
     @Published var activeDownloadID: String?
+    /// 0...1 progress of the download in `activeDownloadID` (0 = unknown yet).
+    @Published var downloadFraction: Double = 0
     /// Remains active from GET through signing and the iOS install handoff.
     @Published var activeInstallID: String?
     @Published var downloadError: String?
@@ -585,13 +587,15 @@ final class RepositoryStore: ObservableObject {
     ]
 
     /// Retries transient network failures (up to 3 attempts) before giving up.
-    private static func downloadWithRetry(_ request: URLRequest) async throws -> (URL, URLResponse) {
+    private static func downloadWithRetry(_ request: URLRequest,
+                                          progress: (@Sendable (Double) -> Void)? = nil) async throws -> (URL, URLResponse) {
         let maxAttempts = 3
         for attempt in 1...maxAttempts {
             let session = downloadSession()
             defer { session.finishTasksAndInvalidate() }
+            let progressDelegate = progress.map { DownloadProgressDelegate($0) }
             do {
-                return try await session.download(for: request)
+                return try await session.download(for: request, delegate: progressDelegate)
             } catch let error as URLError {
                 guard transientDownloadErrors.contains(error.code),
                       attempt < maxAttempts,
@@ -632,6 +636,7 @@ final class RepositoryStore: ObservableObject {
             return
         }
         activeDownloadID = app.id
+        downloadFraction = 0
         beginInstallAttempt(app.id)
         pendingAppID = app.id
         pendingAppName = app.name
@@ -652,6 +657,7 @@ final class RepositoryStore: ObservableObject {
         var downloadSucceeded = false
         defer {
             if activeDownloadID == app.id { activeDownloadID = nil }
+            downloadFraction = 0
             if backgroundTask != .invalid {
                 UIApplication.shared.endBackgroundTask(backgroundTask)
                 backgroundTask = .invalid
@@ -663,7 +669,9 @@ final class RepositoryStore: ObservableObject {
             // Streams to a temp file — safe for large IPAs (no full in-memory load).
             var request = URLRequest(url: url)
             request.timeoutInterval = 300
-            let (tempURL, resp) = try await Self.downloadWithRetry(request)
+            let (tempURL, resp) = try await Self.downloadWithRetry(request, progress: { [weak self] fraction in
+                Task { @MainActor in self?.downloadFraction = fraction }
+            })
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
                 let message = "Download failed — the server returned an error."
                 downloadError = message
@@ -804,5 +812,29 @@ enum RepoDateParser {
             if let d = formatter.date(from: raw) { return d }
         }
         return nil
+    }
+}
+
+/// Reports download progress (0...1) for the async `download(for:delegate:)` call.
+private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let onProgress: @Sendable (Double) -> Void
+
+    init(_ onProgress: @escaping @Sendable (Double) -> Void) {
+        self.onProgress = onProgress
+    }
+
+    func urlSession(_ session: URLSession,
+                    downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard totalBytesExpectedToWrite > 0 else { return }
+        onProgress(min(1, max(0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))))
+    }
+
+    func urlSession(_ session: URLSession,
+                    downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        // The async API hands the finished file to the caller; nothing to do here.
     }
 }
