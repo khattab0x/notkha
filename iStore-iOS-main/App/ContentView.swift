@@ -158,9 +158,6 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    if isDownloadingImport {
-                        downloadBanner
-                    }
                     topButtonsRow
                     librarySearchBar
                         .padding(.horizontal, barSideMargin)
@@ -419,9 +416,17 @@ struct ContentView: View {
         .buttonStyle(GlassTactileButtonStyle())
         .accessibilityLabel(isEditing ? localized("Done", "تم") : localized("Edit", "تعديل"))
 
-        // Trash only exists while editing; otherwise the import button.
+        // Trash only exists while editing. While something is being imported or
+        // downloaded the import button becomes a small progress ring.
+        let ring = ImportProgressRing(fraction: importRingFraction, accent: libraryRed, size: size)
         let leading = Group {
-            if isEditing { trash } else { plus }
+            if isEditing {
+                trash
+            } else if showsImportRing {
+                ring
+            } else {
+                plus
+            }
         }
 
         let back = Button {
@@ -516,6 +521,21 @@ struct ContentView: View {
             Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
         )
         .contentShape(Capsule())
+    }
+
+    // MARK: Import progress ring (top bar)
+
+    /// True while a file is being imported, a link is downloading, or an app is
+    /// downloading from a source.
+    private var showsImportRing: Bool {
+        isDownloadingImport || repoStore.activeDownloadID != nil || preflightState == .inspecting
+    }
+
+    /// nil = unknown progress (the ring just spins).
+    private var importRingFraction: Double? {
+        if isDownloadingImport { return importProgress.fraction > 0 ? importProgress.fraction : nil }
+        if repoStore.activeDownloadID != nil { return repoStore.downloadFraction > 0 ? repoStore.downloadFraction : nil }
+        return nil
     }
 
     // MARK: Download progress (import from URL)
@@ -2320,5 +2340,47 @@ struct SwipeToDeleteRow<Content: View>: View {
                     offset = shouldOpen ? openWidth : 0
                 }
             }
+    }
+}
+
+/// Round glass progress ring shown in the Signing top bar instead of the import
+/// button while an import / download is running.
+private struct ImportProgressRing: View {
+    let fraction: Double?
+    let accent: Color
+    let size: CGFloat
+
+    @Environment(\.forgeTheme) private var T
+    @State private var spin = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke((T.isDark ? Color.white : Color.black).opacity(0.14), lineWidth: 3)
+            if let fraction {
+                let f = min(max(fraction, 0), 1)
+                Circle()
+                    .trim(from: 0, to: max(f, 0.03))
+                    .stroke(accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.15), value: f)
+                Text("\(Int((f * 100).rounded()))%")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(T.ink)
+                    .minimumScaleFactor(0.7)
+            } else {
+                Circle()
+                    .trim(from: 0, to: 0.28)
+                    .stroke(accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(spin ? 360 : 0))
+                    .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spin)
+            }
+        }
+        .padding(7)
+        .frame(width: size, height: size)
+        .fLiquidGlassPill(in: Circle())
+        .onAppear { spin = true }
+        .accessibilityLabel(AppLanguage.pick(UserDefaults.standard.string(forKey: "app.language") ?? "",
+                                             en: "Importing", ar: "جارٍ الاستيراد"))
     }
 }
