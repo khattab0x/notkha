@@ -402,6 +402,7 @@ struct KsignAppDetailSheet: View {
 
     // MARK: Install + Repeat
 
+    @AppStorage("app.installMethod") private var installMethod = "server"
     private func installButton(height: CGFloat, showsStatus: Bool = true) -> some View {
         let isInstalling = isDownloading || store.activeInstallID == app.id
         let isDisabled = app.downloadURL == nil ||
@@ -424,7 +425,9 @@ struct KsignAppDetailSheet: View {
                         InstallStopRing(progress: store.ringProgress,
                                         color: Color(hex: accentHex), size: 31)
                         if showsStatus {
-                            Text(store.ringProgress >= 1
+                            Text(installMethod == "device"
+                                 ? downloadStatus
+                                 : store.ringProgress >= 1
                                  ? localized("Installed", "تم التثبيت")
                                  : localized("Installing…", "جاري التثبيت..."))
                                 .font(T.sans(isArabic ? 14 : 13, .bold))
@@ -433,7 +436,7 @@ struct KsignAppDetailSheet: View {
                         }
                     }
                 } else {
-                    Text(localized("Install", "تثبيت"))
+                    Text(installMethod == "device" ? localized("Download", "تنزيل") : localized("Install", "تثبيت"))
                         .font(T.sans(isArabic ? 20 : 17, .bold))
                         .lineLimit(1)
                 }
@@ -450,6 +453,17 @@ struct KsignAppDetailSheet: View {
         .opacity(isDisabled ? 0.52 : 1)
         // Long press on Install: Repeat App / Customize App (same as the Apps list).
         .contextMenu { installMenu }
+    }
+
+    /// "From device" mode: time left while downloading, then signing.
+    private var downloadStatus: String {
+        guard let seconds = store.remainingSeconds else {
+            return localized("Downloading…", "جاري التنزيل...")
+        }
+        if seconds == 0 { return localized("Signing…", "جاري التوقيع...") }
+        if seconds < 60 { return localized("\(seconds) sec", "\(seconds) ثانية") }
+        let minutes = (seconds + 59) / 60
+        return localized("\(minutes) min", "\(minutes) دقيقة")
     }
 
     @ViewBuilder
