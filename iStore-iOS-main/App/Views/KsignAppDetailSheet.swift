@@ -330,7 +330,7 @@ struct KsignAppDetailSheet: View {
     }
 
     private var compactInstallButton: some View {
-        installButton(height: 32)
+        installButton(height: 32, showsStatus: false)
             .padding(3)
             .fLiquidGlassPill(in: Capsule())
     }
@@ -402,7 +402,7 @@ struct KsignAppDetailSheet: View {
 
     // MARK: Install + Repeat
 
-    private func installButton(height: CGFloat) -> some View {
+    private func installButton(height: CGFloat, showsStatus: Bool = true) -> some View {
         let isInstalling = isDownloading || store.activeInstallID == app.id
         let isDisabled = app.downloadURL == nil ||
             (store.activeInstallID != nil && store.activeInstallID != app.id)
@@ -420,7 +420,18 @@ struct KsignAppDetailSheet: View {
         } label: {
             Group {
                 if isInstalling {
-                    InstallLoadingAnimation(color: .white)
+                    HStack(spacing: 10) {
+                        InstallStopRing(progress: store.ringProgress,
+                                        color: Color(hex: accentHex), size: 31)
+                        if showsStatus {
+                            Text(store.ringProgress >= 1
+                                 ? localized("Installed", "تم التثبيت")
+                                 : localized("Installing…", "جاري التثبيت..."))
+                                .font(T.sans(isArabic ? 14 : 13, .bold))
+                                .foregroundColor(secondaryText)
+                                .lineLimit(1)
+                        }
+                    }
                 } else {
                     Text(localized("Install", "تثبيت"))
                         .font(T.sans(isArabic ? 20 : 17, .bold))
@@ -428,10 +439,10 @@ struct KsignAppDetailSheet: View {
                 }
             }
             .foregroundColor(.white)
-            .padding(.horizontal, 16)
-            .frame(minWidth: 81)
+            .padding(.horizontal, isInstalling ? 0 : 16)
+            .frame(minWidth: isInstalling ? nil : 81)
             .frame(height: height)
-            .background(Capsule().fill(installColor))
+            .background(Capsule().fill(isInstalling ? Color.clear : installColor))
             .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
