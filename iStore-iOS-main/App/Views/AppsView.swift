@@ -4,9 +4,12 @@ import PhotosUI
 struct AppsView: View {
     /// false = Apps tab, true = Games tab (same screen, its own separate source).
     let isGames: Bool
+    /// true = used by the Search tab: the search field is focused when the tab opens.
+    let autoFocusSearch: Bool
 
-    init(isGames: Bool = false) {
+    init(isGames: Bool = false, autoFocusSearch: Bool = false) {
         self.isGames = isGames
+        self.autoFocusSearch = autoFocusSearch
     }
 
     @EnvironmentObject private var repositories: RepositoryStore
@@ -258,6 +261,12 @@ struct AppsView: View {
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
             .onChange(of: selectedCategory) { _ in refreshDisplayedApps() }
+            .onAppear {
+                guard autoFocusSearch else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    searchFieldFocused = true
+                }
+            }
             .fullScreenCover(isPresented: $showNotifications) {
                 NotificationsFeedView()
             }
