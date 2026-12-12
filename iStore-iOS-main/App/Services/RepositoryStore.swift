@@ -228,6 +228,9 @@ final class RepositoryStore: ObservableObject {
     @Published var downloadFraction: Double = 0
     /// Remains active from GET through signing and the iOS install handoff.
     @Published var activeInstallID: String?
+    /// 0...1 counter shown on the Install button (download + signing).
+    @Published var ringProgress: Double = 0
+    private var ringTask: Task<Void, Never>?
     @Published var downloadError: String?
     @Published var installError: String?
     /// Source apps that have reached the iOS installer. The UI verifies this
@@ -454,7 +457,40 @@ final class RepositoryStore: ObservableObject {
         }
     }
 
+    private func startRing(_ appID: String) {
+        ringTask?.cancel()
+        ringProgress = 0.02
+        ringTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                guard !Task.isCancelled, let self, self.activeInstallID == appID else { return }
+                if self.activeDownloadID == appID {
+                    // The download fills up to 80%.
+                    let target = self.downloadFraction * 0.8
+                    if target > self.ringProgress {
+                        self.ringProgress = min(self.ringProgress + 0.03, target)
+                    }
+                } else if self.ringProgress < 0.95 {
+                    // Signing reports no progress: creep towards 95%.
+                    self.ringProgress += (0.95 - self.ringProgress) * 0.015
+                }
+            }
+        }
+    }
+
+    /// Fills the ring to 100% and keeps it visible briefly, so the iOS
+    /// install prompt only appears after the counter is complete.
+    func finishRing() async {
+        ringTask?.cancel()
+        while ringProgress < 1 {
+            ringProgress = min(ringProgress + 0.02, 1)
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 800_000_000)
+    }
+
     func beginInstallAttempt(_ appID: String) {
+        startRing(appID)
         installWatchdogTask?.cancel()
         activeInstallID = appID
         installError = nil
@@ -692,6 +728,11 @@ final class RepositoryStore: ObservableObject {
                 try? fileManager.removeItem(at: destination)
                 try fileManager.moveItem(at: tempURL, to: destination)
             }.value
+            // Stop was pressed while downloading: don't sign or install.
+            guard activeInstallID == app.id else {
+                try? FileManager.default.removeItem(at: destination)
+                return
+            }
             downloadSucceeded = true
             pendingIPA = destination
             LocalNotifier.postIfEnabled(
