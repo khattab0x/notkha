@@ -262,6 +262,7 @@ struct TodayCardView: View {
 
     // MARK: Install button (same flow as the Apps tab)
 
+    @AppStorage("app.installMethod") private var installMethod = "server"
     private var getButton: some View {
         let app = card.app
         let isLoading = repositories.activeInstallID == app.id
@@ -284,7 +285,11 @@ struct TodayCardView: View {
                 if isLoading {
                     InstallLoadingAnimation(color: .white)
                 } else {
-                    Text(isArabic ? "تثبيت" : "GET")
+                    Text(installMethod == "device"
+     ? (isArabic ? "تنزيل" : "DOWNLOAD")
+     : (isArabic ? "تثبيت" : "GET"))
+    .minimumScaleFactor(0.7)
+    .lineLimit(1)
                         .font(T.sans(u(isArabic ? 17 : 15), .bold))
                 }
             }
