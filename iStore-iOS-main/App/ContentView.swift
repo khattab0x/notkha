@@ -2223,14 +2223,19 @@ struct ContentView: View {
         if let recordID {
             history.setInstallState(.installing, for: recordID)
         }
+        // "From device" store installs use the same glass card as Signing.
+        // Repeat App copies keep the queued flow.
+        let storeAppID = automaticInstallAppID
+        let useCard = UserDefaults.standard.string(forKey: "app.installMethod") == "device"
+            && storeAppID != nil && !automaticInstallAsAdditionalCopy
         install.onDelivered = {
             if let recordID,
                let record = history.records.first(where: { $0.id == recordID }) {
                 history.delete(record)
             }
-            if let automaticInstallAppID {
-                repoStore.markInstalled(automaticInstallAppID, version: signedVersion)
-                repoStore.completeInstallAttempt(automaticInstallAppID)
+            if let storeAppID {
+                repoStore.markInstalled(storeAppID, version: signedVersion)
+                repoStore.completeInstallAttempt(storeAppID)
                 self.automaticInstallAppID = nil
                 self.automaticInstallAsAdditionalCopy = false
             }
@@ -2243,7 +2248,13 @@ struct ContentView: View {
                         version: signedVersion,
                         title: installTitle,
                         iconURL: selectedIconURL,
-                        showsCard: router.isPresented && automaticInstallAppID == nil)
+                        showsCard: useCard || (router.isPresented && automaticInstallAppID == nil))
+        if useCard {
+            // The card takes over: release the store button so closing the
+            // card never leaves it stuck.
+            repoStore.completeInstallAttempt(storeAppID)
+            automaticInstallAppID = nil
+        }
     }
 }
 
