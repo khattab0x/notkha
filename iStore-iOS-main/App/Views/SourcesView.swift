@@ -1069,6 +1069,7 @@ struct RepoDetailSheet: View {
         .frame(maxWidth: .infinity)
     }
 
+    @AppStorage("app.installMethod") private var installMethod = "server"
     private func installButton(_ app: RepoApp) -> some View {
         let isLoading = store.activeInstallID == app.id
         let isDisabled = app.downloadURL == nil ||
@@ -1089,7 +1090,11 @@ struct RepoDetailSheet: View {
                 if isLoading {
                     InstallLoadingAnimation(color: blue)
                 } else {
-                    Text(isArabic ? "تثبيت" : "GET")
+                    Text(installMethod == "device"
+     ? (isArabic ? "تنزيل" : "DOWNLOAD")
+     : (isArabic ? "تثبيت" : "GET"))
+    .minimumScaleFactor(0.7)
+    .lineLimit(1)
                         .font(T.sans(isArabic ? 15 : 12, .bold))
                         .lineLimit(1)
                 }
@@ -1116,6 +1121,8 @@ struct RepoAppDetailSheet: View {
 
     var body: some View {
         KsignAppDetailSheet(app: app)
+            // The page is presented above the root, so it hosts the card too.
+            .overlay { InstallSheetOverlay() }
     }
 }
 
