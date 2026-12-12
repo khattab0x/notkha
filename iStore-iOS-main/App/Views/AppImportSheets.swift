@@ -105,24 +105,26 @@ private struct EditorCardModifier: ViewModifier {
     }
 }
 
-/// Page background of the editor: near-black with a soft blue glow at the top
-/// and a soft violet glow at the bottom.
+/// Page background shared by the editor and every page pushed from it
+/// (name, version, bundle ID, modifications): pure black with a very soft blue
+/// glow on the right near the top and a soft violet glow on the left lower down.
 private struct EditorBackdrop: View {
     @Environment(\.forgeTheme) private var T
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
-            if T.isDark {
-                Color(red: 0.012, green: 0.014, blue: 0.026)
-                RadialGradient(colors: [Color(red: 0.10, green: 0.24, blue: 0.60).opacity(0.26), .clear],
-                               center: UnitPoint(x: 0.35, y: 0.05),
-                               startRadius: 0, endRadius: 460)
-                RadialGradient(colors: [Color(red: 0.40, green: 0.16, blue: 0.70).opacity(0.18), .clear],
-                               center: UnitPoint(x: 0.05, y: 0.62),
-                               startRadius: 0, endRadius: 420)
-                RadialGradient(colors: [Color(red: 0.10, green: 0.30, blue: 0.70).opacity(0.12), .clear],
-                               center: UnitPoint(x: 1.0, y: 1.0),
-                               startRadius: 0, endRadius: 380)
+            if T.isDark || colorScheme == .dark {
+                Color.black
+                RadialGradient(colors: [Color(red: 0.010, green: 0.055, blue: 0.090), .clear],
+                               center: UnitPoint(x: 1.0, y: 0.24),
+                               startRadius: 0, endRadius: 330)
+                RadialGradient(colors: [Color(red: 0.050, green: 0.013, blue: 0.060), .clear],
+                               center: UnitPoint(x: 0.0, y: 0.59),
+                               startRadius: 0, endRadius: 360)
+                RadialGradient(colors: [Color(red: 0.004, green: 0.020, blue: 0.020), .clear],
+                               center: UnitPoint(x: 1.0, y: 0.92),
+                               startRadius: 0, endRadius: 220)
             } else {
                 T.bg
             }
@@ -337,7 +339,6 @@ struct AppEditorSheet: View {
 
     @State private var path: [EditorRoute] = []
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var showIconOptions = false
     @State private var showPhotoPicker = false
     @State private var showIconDocumentPicker = false
     @State private var showDylibFileImporter = false
@@ -577,13 +578,6 @@ struct AppEditorSheet: View {
                     "أدخل كلمة المرور المرتبطة بالشهادة. اتركها فارغة إذا لم تكن هناك كلمة مرور."))
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhoto, matching: .images)
-        .confirmationDialog(tr("Change Icon", "تغيير الأيقونة"),
-                            isPresented: $showIconOptions,
-                            titleVisibility: .visible) {
-            Button(tr("Photos", "الصور")) { showPhotoPicker = true }
-            Button(tr("Files", "الملفات")) { showIconDocumentPicker = true }
-            Button(tr("Cancel", "إلغاء"), role: .cancel) { }
-        }
         .alert(tr("Invalid file", "ملف غير صالح"), isPresented: $showDylibError) {
             Button(tr("OK", "حسناً"), role: .cancel) { }
         } message: {
@@ -716,8 +710,9 @@ struct AppEditorSheet: View {
 
     private var heroHeader: some View {
         VStack(spacing: 8) {
-            Button {
-                showIconOptions = true
+            Menu {
+                Button(tr("Choose from Files", "اختيار من الملفات")) { showIconDocumentPicker = true }
+                Button(tr("Choose from Photos", "اختيار من الصور")) { showPhotoPicker = true }
             } label: {
                 ZStack(alignment: .bottomLeading) {
                     heroIcon
@@ -734,7 +729,7 @@ struct AppEditorSheet: View {
                 .environment(\.layoutDirection, .leftToRight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(GlassTactileButtonStyle())
+            .menuStyle(.automatic)
             Text(appName.isEmpty ? tr("Application", "التطبيق") : appName)
                 .font(T.sans(19, .bold))
                 .foregroundColor(T.ink)
