@@ -916,9 +916,14 @@ struct ContentView: View {
     }
 
     private func installRecord(_ record: SigningRecord) {
-        install.install(ipa: history.outputURL(for: record),
+        let ipa = history.outputURL(for: record)
+        let meta = importedMeta[ipa.path]
+        let fallback = (record.inputName as NSString).deletingPathExtension
+        install.install(ipa: ipa,
                         bundleId: record.bundleId,
-                        version: record.version)
+                        version: record.version,
+                        title: meta?.name ?? fallback,
+                        iconURL: meta?.iconURL)
     }
 
     /// Claims one completed repository download, stages it for signing, and
@@ -2229,7 +2234,9 @@ struct ContentView: View {
         install.install(ipa: ipa,
                         bundleId: signedBundleId,
                         version: signedVersion,
-                        title: installTitle)
+                        title: installTitle,
+                        iconURL: selectedIconURL,
+                        showsCard: router.isPresented && automaticInstallAppID == nil)
     }
 }
 
