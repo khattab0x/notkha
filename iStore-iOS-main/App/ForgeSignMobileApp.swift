@@ -148,8 +148,11 @@ private struct ForgeRootView: View {
 
     private var overlayShown: Bool { libraryRouter.isPresented || libraryRouter.isSettingsPresented }
 
-    /// Library / Settings slide in only when opened from Today, Apps or Games.
-    private var slidesPages: Bool { tab == 6 || tab == 0 || tab == 7 }
+    /// Library / Settings slide only when opened from Today, Apps or Games.
+    /// Latched while the overlay is open, so it also slides OUT the same way
+    /// even when you leave through a different tab.
+    @State private var slidesPages = true
+    private func slidesFrom(_ tab: Int) -> Bool { tab == 6 || tab == 0 || tab == 7 }
 
     private var theme: ForgeTheme { colorScheme == .dark ? .dark : .light }
 
@@ -176,10 +179,14 @@ private struct ForgeRootView: View {
                 legacyTabs
             }
         }
-        .onChange(of: tab) { _ in
+        .onChange(of: tab) { newTab in
+            if !overlayShown { slidesPages = slidesFrom(newTab) }
             // Switching tabs closes the Library / Settings that sit above them.
             libraryRouter.isPresented = false
             libraryRouter.isSettingsPresented = false
+        }
+        .onChange(of: overlayShown) { shown in
+            if !shown { slidesPages = slidesFrom(tab) }
         }
         .onChange(of: favoritesRaw) { _ in
             // Last favorite removed while on the Favorites tab → go back to Apps.
@@ -196,7 +203,7 @@ private struct ForgeRootView: View {
         TabView(selection: tabSelection) {
             Tab(value: 6) {
                 TodayView()
-                    .modifier(TabPageSlide(hidden: overlayShown))
+                    .modifier(TabPageHold(hidden: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -209,7 +216,7 @@ private struct ForgeRootView: View {
 
             Tab(value: 0) {
                 AppsView()
-                    .modifier(TabPageSlide(hidden: overlayShown))
+                    .modifier(TabPageHold(hidden: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -240,7 +247,7 @@ private struct ForgeRootView: View {
 
             Tab(value: 7) {
                 AppsView(isGames: true)
-                    .modifier(TabPageSlide(hidden: overlayShown))
+                    .modifier(TabPageHold(hidden: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -287,7 +294,7 @@ private struct ForgeRootView: View {
     private var legacyTabs: some View {
         TabView(selection: tabSelection) {
             TodayView()
-                .modifier(TabPageSlide(hidden: overlayShown))
+                .modifier(TabPageHold(hidden: overlayShown))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
@@ -298,7 +305,7 @@ private struct ForgeRootView: View {
                 .tag(6)
 
             AppsView()
-                .modifier(TabPageSlide(hidden: overlayShown))
+                .modifier(TabPageHold(hidden: overlayShown))
                 .tabItem {
                     Label {
                         Text("Apps")
@@ -325,7 +332,7 @@ private struct ForgeRootView: View {
                 .tag(5)
 
             AppsView(isGames: true)
-                .modifier(TabPageSlide(hidden: overlayShown))
+                .modifier(TabPageHold(hidden: overlayShown))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
@@ -389,8 +396,9 @@ private struct ForgeRootView: View {
 
 /// Shared animation for the horizontal push used by Library and Settings.
 enum ForgePageSlide {
-    // Matches the reference recording: ~0.35s, fast start, long soft ease-out.
-    static let animation = Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.35)
+    // Soft ease-out slide (0.5s). Raise duration to slow it down, lower to speed it up.
+    static let duration: Double = 0.5
+    static let animation = Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: duration)
 }
 
 private struct PageSlideEnabledKey: EnvironmentKey {
@@ -405,16 +413,17 @@ extension EnvironmentValues {
     }
 }
 
-/// Slides a tab page off-screen (toward the leading edge) while Library or
-/// Settings slides in. Works in both LTR and RTL (Arabic) layouts.
-private struct TabPageSlide: ViewModifier {
+/// Keeps the current tab page perfectly still while Library / Settings slide
+/// in over it. The page is hidden only after the slide finishes (so nothing
+/// shows around the tab bar), and shown again instantly when the overlay leaves.
+private struct TabPageHold: ViewModifier {
     let hidden: Bool
-    @Environment(\.layoutDirection) private var layoutDirection
 
     func body(content: Content) -> some View {
-        let width = UIScreen.main.bounds.width
         content
-            .offset(x: hidden ? (layoutDirection == .rightToLeft ? width : -width) : 0)
+            .opacity(hidden ? 0 : 1)
+            .animation(hidden ? .linear(duration: 0.01).delay(ForgePageSlide.duration) : nil,
+                       value: hidden)
             .allowsHitTesting(!hidden)
     }
 }
