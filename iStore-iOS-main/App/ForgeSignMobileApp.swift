@@ -395,6 +395,9 @@ private struct ForgeRootView: View {
         .forgeTheme(theme)
         .forgeScaledType()
         .overlay {
+            if libraryRouter.isPresented { InstallSheetOverlay() }
+        }
+        .overlay {
             if showSplash {
                 HelixSplash {
                     withAnimation(.easeInOut(duration: 0.5)) { showSplash = false }
