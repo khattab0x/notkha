@@ -76,8 +76,9 @@ struct ContentView: View {
     /// ContentView no longer draws a tab. It stays mounted at the root so the
     /// GET / auto-sign engine keeps running, and it presents the Library
     /// full-screen whenever `LibraryRouter.isPresented` is set.
-    /// The Library now fills the whole screen (tab bar included), like the
-    /// notifications full-screen cover, and slides in horizontally.
+    /// Space kept free at the bottom so the root tab bar stays visible and
+    /// tappable under the Library (floating tab bar + home-indicator gap).
+    private let tabBarClearance: CGFloat = 56
 
     var body: some View {
         ZStack {
@@ -87,7 +88,8 @@ struct ContentView: View {
                 .accessibilityHidden(true)
             if router.isPresented {
                 libraryScreen
-                    .background { T.bg.ignoresSafeArea() }
+                    .background { T.bg.ignoresSafeArea(edges: .top) }
+                    .padding(.bottom, tabBarClearance)
                     .transition(slideEnabled ? .move(edge: .trailing) : .opacity)
             }
         }
