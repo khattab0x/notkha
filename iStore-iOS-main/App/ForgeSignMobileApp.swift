@@ -148,6 +148,9 @@ private struct ForgeRootView: View {
 
     private var overlayShown: Bool { libraryRouter.isPresented || libraryRouter.isSettingsPresented }
 
+    /// Library / Settings slide in only when opened from Today, Apps or Games.
+    private var slidesPages: Bool { tab == 6 || tab == 0 || tab == 7 }
+
     private var theme: ForgeTheme { colorScheme == .dark ? .dark : .light }
 
     /// While the Library is open, the tab pages are hidden (not removed) so
@@ -193,8 +196,7 @@ private struct ForgeRootView: View {
         TabView(selection: tabSelection) {
             Tab(value: 6) {
                 TodayView()
-                    .opacity(overlayShown ? 0 : 1)
-                    .allowsHitTesting(!overlayShown)
+                    .modifier(TabPageSlide(hidden: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -207,8 +209,7 @@ private struct ForgeRootView: View {
 
             Tab(value: 0) {
                 AppsView()
-                    .opacity(overlayShown ? 0 : 1)
-                    .allowsHitTesting(!overlayShown)
+                    .modifier(TabPageSlide(hidden: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -239,8 +240,7 @@ private struct ForgeRootView: View {
 
             Tab(value: 7) {
                 AppsView(isGames: true)
-                    .opacity(overlayShown ? 0 : 1)
-                    .allowsHitTesting(!overlayShown)
+                    .modifier(TabPageSlide(hidden: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -287,8 +287,7 @@ private struct ForgeRootView: View {
     private var legacyTabs: some View {
         TabView(selection: tabSelection) {
             TodayView()
-                .opacity(overlayShown ? 0 : 1)
-                .allowsHitTesting(!overlayShown)
+                .modifier(TabPageSlide(hidden: overlayShown))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
@@ -299,8 +298,7 @@ private struct ForgeRootView: View {
                 .tag(6)
 
             AppsView()
-                .opacity(overlayShown ? 0 : 1)
-                .allowsHitTesting(!overlayShown)
+                .modifier(TabPageSlide(hidden: overlayShown))
                 .tabItem {
                     Label {
                         Text("Apps")
@@ -327,8 +325,7 @@ private struct ForgeRootView: View {
                 .tag(5)
 
             AppsView(isGames: true)
-                .opacity(overlayShown ? 0 : 1)
-                .allowsHitTesting(!overlayShown)
+                .modifier(TabPageSlide(hidden: overlayShown))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
@@ -360,6 +357,7 @@ private struct ForgeRootView: View {
             // Invisible host: keeps the GET / signing engine alive and presents
             // the Library when the top "grid" button is tapped.
             ContentView()
+                .environment(\.pageSlideEnabled, slidesPages)
             // Settings behaves like the Library: it fills the screen but
             // leaves room for the tab bar, which stays visible and tappable.
             if libraryRouter.isSettingsPresented {
@@ -367,10 +365,10 @@ private struct ForgeRootView: View {
                     libraryRouter.isSettingsPresented = false
                 })
                 .padding(.bottom, 56)
-                .transition(.opacity)
+                .transition(slidesPages ? .move(edge: .trailing) : .opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: libraryRouter.isSettingsPresented)
+        .animation(slidesPages ? ForgePageSlide.animation : .easeInOut(duration: 0.2), value: overlayShown)
         .environmentObject(libraryRouter)
         .tint(Color(hex: accentHex))
         .forgeTheme(theme)
@@ -384,6 +382,39 @@ private struct ForgeRootView: View {
                 .transition(.opacity)
             }
         }
+    }
+}
+
+// MARK: - Page slide (Library / Settings push like the App Store)
+
+/// Shared animation for the horizontal push used by Library and Settings.
+enum ForgePageSlide {
+    static let animation = Animation.spring(response: 0.42, dampingFraction: 0.92)
+}
+
+private struct PageSlideEnabledKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True when Library / Settings should slide in (Today, Apps, Games tabs).
+    var pageSlideEnabled: Bool {
+        get { self[PageSlideEnabledKey.self] }
+        set { self[PageSlideEnabledKey.self] = newValue }
+    }
+}
+
+/// Slides a tab page off-screen (toward the leading edge) while Library or
+/// Settings slides in. Works in both LTR and RTL (Arabic) layouts.
+private struct TabPageSlide: ViewModifier {
+    let hidden: Bool
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    func body(content: Content) -> some View {
+        let width = UIScreen.main.bounds.width
+        content
+            .offset(x: hidden ? (layoutDirection == .rightToLeft ? width : -width) : 0)
+            .allowsHitTesting(!hidden)
     }
 }
 
