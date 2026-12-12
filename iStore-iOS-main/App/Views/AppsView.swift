@@ -4,15 +4,17 @@ import PhotosUI
 struct AppsView: View {
     /// false = Apps tab, true = Games tab (same screen, its own separate source).
     let isGames: Bool
-    /// true = used by the Search tab: the search field is focused when the tab opens.
-    let autoFocusSearch: Bool
+    /// true = the Search tab: starts empty, results appear only while typing in
+    /// the system search field (apps and games from every source).
+    let isSearchTab: Bool
 
-    init(isGames: Bool = false, autoFocusSearch: Bool = false) {
+    init(isGames: Bool = false, isSearchTab: Bool = false) {
         self.isGames = isGames
-        self.autoFocusSearch = autoFocusSearch
+        self.isSearchTab = isSearchTab
     }
 
     @EnvironmentObject private var repositories: RepositoryStore
+    @EnvironmentObject private var router: LibraryRouter
     @Environment(\.forgeTheme) private var T
     @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
@@ -50,7 +52,12 @@ struct AppsView: View {
 
     /// Adds the category files as sources (once) so they are fetched like any other source.
     private func registerCategorySources() {
-        if isGames {
+        if isSearchTab {
+            repositories.add(urlString: Self.gamesSourceURL)
+            for urls in Self.categorySources.values {
+                for url in urls { repositories.add(urlString: url) }
+            }
+        } else if isGames {
             repositories.add(urlString: Self.gamesSourceURL)
         } else {
             for urls in Self.categorySources.values {
@@ -83,6 +90,10 @@ struct AppsView: View {
     ]
 
     private var allApps: [RepoApp] {
+        // Search tab: every app and game from every source.
+        if isSearchTab {
+            return repositories.repositories.flatMap { repositories.catalog[$0.id]?.apps ?? [] }
+        }
         let repos = repositories.repositories.filter { matchesSelectedCategory($0) }
         if isGames {
             let apps = repos.flatMap { repositories.catalog[$0.id]?.apps ?? [] }
@@ -160,7 +171,8 @@ struct AppsView: View {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         var result: [RepoApp]
         if query.isEmpty {
-            result = allApps
+            // Search tab stays empty until something is typed.
+            result = isSearchTab ? [] : allApps
         } else {
             result = allApps.filter { app in
                 app.name.localizedCaseInsensitiveContains(query) ||
@@ -172,6 +184,161 @@ struct AppsView: View {
     }
 
     var body: some View {
+        if isSearchTab {
+            searchBody
+        } else {
+            storefrontBody
+        }
+    }
+
+    // MARK: Search tab
+
+    private var searchBody: some View {
+        let isArabic = AppLanguage.usesArabicScript(languageCode)
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Room for the pinned bar (bar height + bottom gap).
+                    Color.clear.frame(height: 44 + 12)
+                    LazyVStack(spacing: 0) {
+                        ForEach(displayedApps.indices, id: \.self) { index in
+                            appRow(displayedApps[index])
+                                .padding(.horizontal, T.pad)
+                                .transaction { $0.animation = nil }
+                        }
+                    }
+                }
+                .padding(.bottom, 40)
+            }
+            .overlay(alignment: .top) { searchTopBar }
+            .overlay {
+                if query.isEmpty {
+                    searchPlaceholder(
+                        icon: "magnifyingglass",
+                        text: isArabic ? "ابحث عن التطبيقات والألعاب" : "Search apps and games")
+                } else if displayedApps.isEmpty {
+                    searchPlaceholder(
+                        icon: "magnifyingglass",
+                        text: isArabic ? "لا توجد نتائج" : "No results")
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+            .scrollContentBackground(.hidden)
+            .background { ForgeBackdrop() }
+            .toolbar(.hidden, for: .navigationBar)
+            .searchable(text: $searchText,
+                        prompt: Text(isArabic ? "ابحث عن التطبيقات" : "Search apps"))
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .task {
+                guard !didInitialRefresh else { return }
+                registerCategorySources()
+                while !repositories.catalogCacheLoaded {
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
+                refreshDisplayedApps()
+                didInitialRefresh = true
+                if autoRefresh { await refreshAll() }
+                refreshDisplayedApps()
+            }
+            .task(id: searchText) {
+                do {
+                    try await Task.sleep(nanoseconds: 120_000_000)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                refreshDisplayedApps()
+            }
+            .fullScreenCover(item: $selectedApp) { app in
+                RepoAppDetailSheet(app: app)
+            }
+            .sheet(item: $customizeApp) { app in
+                AppCustomizeSheet(app: app) { name, bundleID, iconURL in
+                    startCopies(app, count: 1, customName: name, customBundleID: bundleID, customIconURL: iconURL)
+                }
+            }
+            .alert(
+                isArabic ? "تعذر تثبيت التطبيق" : "App Installation Failed",
+                isPresented: Binding(
+                    get: { repositories.downloadError != nil || repositories.installError != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            repositories.downloadError = nil
+                            repositories.installError = nil
+                        }
+                    }
+                )
+            ) {
+                Button(isArabic ? "حسناً" : "OK", role: .cancel) {
+                    repositories.downloadError = nil
+                    repositories.installError = nil
+                }
+            } message: {
+                Text(repositories.downloadError ?? repositories.installError ?? "")
+            }
+        }
+    }
+
+    /// Same top bar as the Today page: round logo (Settings) on the left and a
+    /// glass title capsule on the right.
+    private var searchTopBar: some View {
+        let isArabic = AppLanguage.usesArabicScript(languageCode)
+        return HStack(spacing: 12) {
+            Button {
+                ForgeInteractionFeedback.playLightHaptic()
+                router.isPresented = false
+                router.isSettingsPresented = true
+            } label: {
+                Image("KsignLogo")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 37, height: 37)
+                    .clipShape(Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(GlassTactileButtonStyle())
+            .fLiquidGlassPill(in: Circle())
+            .accessibilityLabel("Settings")
+
+            Spacer(minLength: 8)
+
+            Text(isArabic ? "بحث" : "Search")
+                .font(T.sans(28, .heavy))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 90, height: 44)
+                .contentShape(Capsule())
+                .fLiquidGlassPill(in: Capsule())
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, T.pad)
+        .padding(.bottom, 12)
+        // Logo left, title right in every language (same as Today).
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func searchPlaceholder(icon: String, text: String) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 46, weight: .regular))
+                .foregroundColor(T.ink3)
+            Text(text)
+                .font(T.sans(17, .medium))
+                .foregroundColor(T.ink3)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .allowsHitTesting(false)
+    }
+
+    // MARK: Storefront (Apps / Games tabs)
+
+    private var storefrontBody: some View {
         NavigationStack {
             ZStack {
                 ScrollView {
@@ -261,12 +428,6 @@ struct AppsView: View {
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
             .onChange(of: selectedCategory) { _ in refreshDisplayedApps() }
-            .onAppear {
-                guard autoFocusSearch else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    searchFieldFocused = true
-                }
-            }
             .fullScreenCover(isPresented: $showNotifications) {
                 NotificationsFeedView()
             }
