@@ -365,9 +365,11 @@ private final class InstallSoundPlayer {
     func play() {
         guard let url = Bundle.main.url(forResource: "InstallConfirm", withExtension: "wav") else { return }
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-            try session.setActive(true, options: [])
+            if !InstallKeepAlive.shared.isActive {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true, options: [])
+            }
             player = try AVAudioPlayer(contentsOf: url)
             player?.volume = 0.72
             player?.prepareToPlay()
