@@ -469,6 +469,9 @@ final class RepositoryStore: ObservableObject {
                     let target = self.downloadFraction * 0.8
                     if target > self.ringProgress {
                         self.ringProgress = min(self.ringProgress + 0.03, target)
+                    } else if self.downloadFraction == 0, self.ringProgress < 0.15 {
+                        // Server sent no file size yet: show it is still alive.
+                        self.ringProgress += 0.0005
                     }
                 } else if self.ringProgress < 0.95 {
                     // Signing reports no progress: creep towards 95%.
@@ -602,19 +605,20 @@ final class RepositoryStore: ObservableObject {
     /// A fresh session per attempt avoids re-using a stale keep-alive connection
     /// (a common cause of "The network connection was lost") and waits for the
     /// network to come back instead of failing immediately.
-    private static func downloadSession() -> URLSession {
+    private static func downloadConfiguration() -> URLSessionConfiguration {
         let allowed = UserDefaults.standard.object(forKey: "settings.allowCellular") as? Bool ?? true
         let configuration = URLSessionConfiguration.default
         configuration.allowsCellularAccess = allowed
-        configuration.waitsForConnectivity = true
-        configuration.timeoutIntervalForRequest = 120
+        // Fail with a message instead of waiting silently.
+        configuration.waitsForConnectivity = false
+        configuration.timeoutIntervalForRequest = 60
         configuration.timeoutIntervalForResource = 60 * 60
         configuration.httpShouldUsePipelining = false
         configuration.httpAdditionalHeaders = [
             "Accept": "*/*",
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
         ]
-        return URLSession(configuration: configuration)
+        return configuration
     }
 
     private static let transientDownloadErrors: Set<URLError.Code> = [
@@ -627,11 +631,13 @@ final class RepositoryStore: ObservableObject {
                                           progress: (@Sendable (Double) -> Void)? = nil) async throws -> (URL, URLResponse) {
         let maxAttempts = 3
         for attempt in 1...maxAttempts {
-            let session = downloadSession()
-            defer { session.finishTasksAndInvalidate() }
-            let progressDelegate = progress.map { DownloadProgressDelegate($0) }
+            // A session delegate is needed: the async download API does not
+            // report progress reliably, which left the counter frozen.
             do {
-                return try await session.download(for: request, delegate: progressDelegate)
+                return try await ImportDownloader().download(
+                    request,
+                    configuration: downloadConfiguration(),
+                    progress: progress ?? { _ in })
             } catch let error as URLError {
                 guard transientDownloadErrors.contains(error.code),
                       attempt < maxAttempts,
@@ -704,7 +710,7 @@ final class RepositoryStore: ObservableObject {
         do {
             // Streams to a temp file — safe for large IPAs (no full in-memory load).
             var request = URLRequest(url: url)
-            request.timeoutInterval = 300
+            request.timeoutInterval = 60
             let (tempURL, resp) = try await Self.downloadWithRetry(request, progress: { [weak self] fraction in
                 Task { @MainActor in self?.downloadFraction = fraction }
             })
