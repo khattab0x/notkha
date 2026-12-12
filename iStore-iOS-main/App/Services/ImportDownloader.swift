@@ -18,13 +18,19 @@ final class ImportDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
 
     func download(from url: URL,
                   progress: @escaping @Sendable (Double) -> Void) async throws -> (URL, URLResponse) {
+        try await download(URLRequest(url: url), configuration: .default, progress: progress)
+    }
+
+    func download(_ request: URLRequest,
+                  configuration: URLSessionConfiguration,
+                  progress: @escaping @Sendable (Double) -> Void) async throws -> (URL, URLResponse) {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(URL, URLResponse), Error>) in
             lock.lock()
             self.continuation = continuation
             self.progressHandler = progress
             lock.unlock()
-            let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
-            session.downloadTask(with: url).resume()
+            let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+            session.downloadTask(with: request).resume()
         }
     }
 
