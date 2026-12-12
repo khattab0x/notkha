@@ -228,6 +228,7 @@ final class RepositoryStore: ObservableObject {
     @Published var downloadFraction: Double = 0
     /// Estimated seconds left: nil = unknown yet, 0 = download finished.
     @Published var remainingSeconds: Int?
+    private var countdownTask: Task<Void, Never>?
     /// Remains active from GET through signing and the iOS install handoff.
     @Published var activeInstallID: String?
     /// 0...1 counter shown on the Install button (download + signing).
@@ -682,7 +683,10 @@ final class RepositoryStore: ObservableObject {
         activeDownloadID = app.id
         downloadFraction = 0
         remainingSeconds = nil
+        countdownTask?.cancel()
         let startedAt = Date()
+        // Rough time to sign and prepare the file, from the app size.
+        let prepareSeconds = app.size.map { 2 + Int($0 / 40_000_000) } ?? 5
         beginInstallAttempt(app.id)
         pendingAppID = app.id
         pendingAppName = app.name
@@ -721,7 +725,7 @@ final class RepositoryStore: ObservableObject {
                     self.downloadFraction = fraction
                     let elapsed = Date().timeIntervalSince(startedAt)
                     if elapsed > 1, fraction > 0.02 {
-                        self.remainingSeconds = max(1, Int((elapsed * (1 - fraction) / fraction).rounded(.up)))
+                        self.remainingSeconds = prepareSeconds + max(1, Int((elapsed * (1 - fraction) / fraction).rounded(.up)))
                     }
                 }
             })
@@ -752,7 +756,16 @@ final class RepositoryStore: ObservableObject {
             }
             downloadSucceeded = true
             activeDownloadID = nil
-            remainingSeconds = 0
+            remainingSeconds = prepareSeconds
+            // Count down while signing; hold at 1 until the iOS prompt.
+            countdownTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !Task.isCancelled, let self, self.activeInstallID == app.id,
+                          let left = self.remainingSeconds, left > 1 else { return }
+                    self.remainingSeconds = left - 1
+                }
+            }
             pendingIPA = destination
             LocalNotifier.postIfEnabled(
                 title: app.name,
