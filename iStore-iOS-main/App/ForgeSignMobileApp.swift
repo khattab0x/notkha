@@ -378,13 +378,13 @@ private struct ForgeRootView: View {
             // the Library when the top "grid" button is tapped.
             ContentView()
                 .environment(\.pageSlideEnabled, slidesPages)
-            // Settings behaves like the Library: it fills the screen but
-            // leaves room for the tab bar, which stays visible and tappable.
+            // Settings behaves like the Library: it fills the whole screen
+            // (tab bar included) and slides in horizontally.
             if libraryRouter.isSettingsPresented {
                 SettingsView(showsCloseButton: true, onClose: {
                     libraryRouter.isSettingsPresented = false
                 })
-                .padding(.bottom, 56)
+                .background { theme.bg.ignoresSafeArea() }
                 .transition(slidesPages ? .move(edge: .trailing) : .opacity)
             }
         }
