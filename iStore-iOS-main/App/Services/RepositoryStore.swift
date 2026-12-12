@@ -226,6 +226,8 @@ final class RepositoryStore: ObservableObject {
     @Published var activeDownloadID: String?
     /// 0...1 progress of the download in `activeDownloadID` (0 = unknown yet).
     @Published var downloadFraction: Double = 0
+    /// Estimated seconds left: nil = unknown yet, 0 = download finished.
+    @Published var remainingSeconds: Int?
     /// Remains active from GET through signing and the iOS install handoff.
     @Published var activeInstallID: String?
     /// 0...1 counter shown on the Install button (download + signing).
@@ -679,6 +681,8 @@ final class RepositoryStore: ObservableObject {
         }
         activeDownloadID = app.id
         downloadFraction = 0
+        remainingSeconds = nil
+        let startedAt = Date()
         beginInstallAttempt(app.id)
         pendingAppID = app.id
         pendingAppName = app.name
@@ -712,7 +716,14 @@ final class RepositoryStore: ObservableObject {
             var request = URLRequest(url: url)
             request.timeoutInterval = 60
             let (tempURL, resp) = try await Self.downloadWithRetry(request, progress: { [weak self] fraction in
-                Task { @MainActor in self?.downloadFraction = fraction }
+                Task { @MainActor in
+                    guard let self, self.activeDownloadID == app.id else { return }
+                    self.downloadFraction = fraction
+                    let elapsed = Date().timeIntervalSince(startedAt)
+                    if elapsed > 1, fraction > 0.02 {
+                        self.remainingSeconds = max(1, Int((elapsed * (1 - fraction) / fraction).rounded(.up)))
+                    }
+                }
             })
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
                 let message = "Download failed — the server returned an error."
@@ -740,6 +751,8 @@ final class RepositoryStore: ObservableObject {
                 return
             }
             downloadSucceeded = true
+            activeDownloadID = nil
+            remainingSeconds = 0
             pendingIPA = destination
             LocalNotifier.postIfEnabled(
                 title: app.name,
