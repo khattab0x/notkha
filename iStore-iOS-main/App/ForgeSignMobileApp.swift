@@ -389,7 +389,8 @@ private struct ForgeRootView: View {
 
 /// Shared animation for the horizontal push used by Library and Settings.
 enum ForgePageSlide {
-    static let animation = Animation.spring(response: 0.42, dampingFraction: 0.92)
+    // Matches the reference recording: ~0.35s, fast start, long soft ease-out.
+    static let animation = Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.35)
 }
 
 private struct PageSlideEnabledKey: EnvironmentKey {
