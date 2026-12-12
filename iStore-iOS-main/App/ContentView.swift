@@ -231,7 +231,7 @@ struct ContentView: View {
                         TopBannerCenter.shared.show(localized("Choose an IPA file.", "اختر ملف IPA."))
                         return
                     }
-                    stageIPA(url)
+                    startImport(url)
                 } onCancel: {
                     showIPAImporter = false
                 }
@@ -247,7 +247,7 @@ struct ContentView: View {
                         TopBannerCenter.shared.show(localized("Choose an IPA file.", "اختر ملف IPA."))
                         return
                     }
-                    stageIPA(url)
+                    startImport(url)
                 } onCancel: {
                     showDownloadsPicker = false
                 }
@@ -576,9 +576,7 @@ struct ContentView: View {
         let imported = filteredImported
         let signed = filteredSigned
         if importedAppURLs.isEmpty && history.records.isEmpty {
-            if !isDownloadingImport {
-                emptyLibraryState
-            }
+            emptyLibraryState
         } else if imported.isEmpty && signed.isEmpty {
             Text(localized("No apps found.", "لا توجد تطبيقات."))
                 .font(T.sans(16, .medium))
@@ -1803,16 +1801,115 @@ struct ContentView: View {
         let downloader = ImportDownloader()
         do {
             let (downloaded, response) = try await downloader.download(from: url) { fraction in
-                Task { @MainActor in progressModel.fraction = fraction }
+                // The download fills 0–90%, preparing the app fills the rest.
+                Task { @MainActor in
+                    progressModel.fraction = max(progressModel.fraction, fraction * 0.9)
+                }
             }
             if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
                 try? FileManager.default.removeItem(at: downloaded)
                 throw URLError(.badServerResponse)
             }
-            stageIPA(downloaded, as: fileName)
+            await importIPA(downloaded, as: fileName)
             try? FileManager.default.removeItem(at: downloaded)
         } catch {
             TopBannerCenter.shared.show(importLinkMessage(for: error))
+        }
+    }
+
+    // MARK: - Import with counter
+
+    private func startImport(_ source: URL) {
+        guard !isDownloadingImport else { return }
+        isDownloadingImport = true
+        importProgress.fileName = source.lastPathComponent
+        importProgress.fraction = 0.01
+        Task { @MainActor in await importIPA(source) }
+    }
+
+    /// Copies and inspects the IPA while the ring counts up. The app is added
+    /// to the list only after the counter reaches 100%.
+    @MainActor
+    private func importIPA(_ source: URL, as stagedName: String? = nil) async {
+        defer { isDownloadingImport = false }
+
+        let progressModel = importProgress
+        // iOS reports no progress for copying / unzipping, so the counter
+        // advances smoothly and waits at 95% until the work is really done.
+        let ticker = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                if Task.isCancelled { break }
+                let f = progressModel.fraction
+                if f < 0.95 {
+                    progressModel.fraction = min(f + max((0.95 - f) * 0.04, 0.002), 0.95)
+                }
+            }
+        }
+        defer { ticker.cancel() }
+
+        let destination = signer.workDir.appendingPathComponent(stagedName ?? source.lastPathComponent)
+        let copyTask = Task.detached(priority: .userInitiated) { () -> Bool in
+            let scoped = source.startAccessingSecurityScopedResource()
+            defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+            if source.standardizedFileURL == destination.standardizedFileURL { return true }
+            try? FileManager.default.removeItem(at: destination)
+            do {
+                try FileManager.default.copyItem(at: source, to: destination)
+                return true
+            } catch {
+                return false
+            }
+        }
+        guard await copyTask.value else {
+            TopBannerCenter.shared.show(localized("The IPA could not be imported.",
+                                                  "تعذر استيراد ملف IPA."))
+            return
+        }
+
+        let temporaryDirectory = signer.workDir
+        let inspectTask = Task.detached(priority: .userInitiated) {
+            IPAPreflightService.inspect(ipa: destination,
+                                        temporaryDirectory: temporaryDirectory)
+        }
+        let result = await inspectTask.value
+
+        // Finish the count up to 100%.
+        ticker.cancel()
+        while progressModel.fraction < 1 {
+            progressModel.fraction = min(progressModel.fraction + 0.02, 1)
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+
+        // Now show the app.
+        ipaURL = destination
+        appDisplayName = ""
+        bundleId = ""
+        appVersion = ""
+        selectedIconURL = nil
+        signedIPA = nil
+        signer.phase = .idle
+
+        switch result {
+        case .success(let inspection):
+            importedMeta[destination.path] = ImportedAppMeta(name: inspection.appName,
+                                                             iconURL: inspection.iconURL,
+                                                             version: inspection.shortVersion,
+                                                             bundleId: inspection.bundleIdentifier)
+            appDisplayName = inspection.appName
+            selectedIconURL = inspection.iconURL
+            bundleId = inspection.bundleIdentifier
+            appVersion = inspection.shortVersion
+            preflightState = .ready(inspection)
+        case .failure(let error):
+            preflightState = .failed(error.localizedDescription)
+        }
+
+        withAnimation(.easeInOut(duration: 0.25)) {
+            if !importedAppURLs.contains(where: { $0.path == destination.path }) {
+                importedAppURLs.append(destination)
+            }
         }
     }
 
