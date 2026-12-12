@@ -13,6 +13,7 @@ struct ContentView: View {
     @EnvironmentObject private var install: InstallController
     @EnvironmentObject private var repoStore: RepositoryStore
     @Environment(\.forgeTheme) private var T
+    @Environment(\.pageSlideEnabled) private var slideEnabled
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
 
     @State private var ipaURL: URL?
@@ -89,10 +90,10 @@ struct ContentView: View {
                 libraryScreen
                     .background { T.bg.ignoresSafeArea(edges: .top) }
                     .padding(.bottom, tabBarClearance)
-                    .transition(.opacity)
+                    .transition(slideEnabled ? .move(edge: .trailing) : .opacity)
             }
         }
-            .animation(.easeInOut(duration: 0.2), value: router.isPresented)
+            .animation(slideEnabled ? ForgePageSlide.animation : .easeInOut(duration: 0.2), value: router.isPresented)
             .onChange(of: install.installStatus, perform: { status in
                 if status.hasPrefix("Install failed") {
                     if let id = lastRecordID {
