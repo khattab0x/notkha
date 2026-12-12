@@ -353,8 +353,15 @@ struct AppEditorSheet: View {
     @State private var fixLogin = false
     @State private var fixAppIssues = false
     @State private var isScrolled = false
+    @State private var cloneBase: (name: String, bundle: String)?
+    @State private var showCertPicker = false
+    @State private var pendingP12: URL?
+    @State private var pendingProfile: URL?
+    @State private var showPasswordPrompt = false
+    @State private var passwordInput = ""
 
     @EnvironmentObject private var certStore: CertificateStore
+    @EnvironmentObject private var profileStore: ProfileStore
 
     @AppStorage("editor.removeURLSchemes") private var removeURLSchemes = false
     @AppStorage("editor.fixWhiteIcon") private var fixWhiteIcon = false
@@ -375,6 +382,135 @@ struct AppEditorSheet: View {
 
     private func popPage() {
         if !path.isEmpty { path.removeLast() }
+    }
+
+    // MARK: Clone
+
+    private func changeClone(by delta: Int) {
+        let next = max(0, cloneCount + delta)
+        guard next != cloneCount else { return }
+        if cloneCount == 0 { cloneBase = (appName, bundleID) }
+        cloneCount = next
+        if let base = cloneBase {
+            if next == 0 {
+                appName = base.name
+                bundleID = base.bundle
+                cloneBase = nil
+            } else {
+                appName = "\(base.name) \(next)"
+                bundleID = "\(base.bundle).\(next)"
+            }
+        }
+    }
+
+    private func resetEditor() {
+        cloneCount = 0
+        cloneBase = nil
+        onReset()
+    }
+
+    // MARK: Certificate import (Files)
+
+    /// Only .p12 / .pfx and .mobileprovision can be picked.
+    private static var certPickerTypes: [UTType] {
+        var types: [UTType] = [.pkcs12]
+        for ext in ["p12", "pfx", "mobileprovision"] {
+            if let type = UTType(filenameExtension: ext), !types.contains(type) {
+                types.append(type)
+            }
+        }
+        if UTType(filenameExtension: "mobileprovision") == nil { types = [.item] }
+        return types
+    }
+
+    private func handlePickedCertificates(_ urls: [URL]) {
+        let p12s = urls.filter { ["p12", "pfx"].contains($0.pathExtension.lowercased()) }
+        let profiles = urls.filter { $0.pathExtension.lowercased() == "mobileprovision" }
+
+        guard !p12s.isEmpty || !profiles.isEmpty else {
+            TopBannerCenter.shared.show(tr("Please choose a .p12 certificate and a .mobileprovision profile.",
+                                           "يرجى اختيار شهادة .p12 وملف الحماية .mobileprovision."))
+            return
+        }
+        pendingP12 = p12s.first
+        pendingProfile = profiles.first
+
+        if pendingP12 != nil {
+            passwordInput = ""
+            promptForCertificatePassword()
+        } else {
+            finishCertificateImport()
+        }
+    }
+
+    /// The Files sheet must be fully gone before an alert can appear.
+    private func promptForCertificatePassword() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            showPasswordPrompt = true
+        }
+    }
+
+    private func clearPendingCertificate() {
+        pendingP12 = nil
+        pendingProfile = nil
+        passwordInput = ""
+    }
+
+    private func finishCertificateImport() {
+        var certificate: CertificateRecord?
+        var profile: ProfileRecord?
+
+        if let url = pendingP12 {
+            switch certStore.importCertificate(from: url, password: passwordInput, rememberPassword: true) {
+            case .success(let record):
+                certificate = record
+            case .failure(let failure):
+                let message: String
+                switch failure {
+                case .unreadable: message = tr("The file could not be read.", "تعذر قراءة الملف.")
+                case .badPassword: message = tr("Wrong password, or not a valid signing certificate.",
+                                                "كلمة المرور خاطئة أو أن الملف ليس شهادة توقيع صالحة.")
+                case .copyFailed: message = tr("The certificate could not be saved.", "تعذر حفظ الشهادة داخل التطبيق.")
+                }
+                TopBannerCenter.shared.show(message)
+                if failure == .badPassword {
+                    passwordInput = ""
+                    promptForCertificatePassword()
+                } else {
+                    clearPendingCertificate()
+                }
+                return
+            }
+        }
+
+        if let url = pendingProfile {
+            switch profileStore.importProfile(from: url) {
+            case .success(let record):
+                profile = record
+            case .failure(let failure):
+                let message: String
+                switch failure {
+                case .unreadable: message = tr("The file could not be read.", "تعذر قراءة الملف.")
+                case .notAProfile: message = tr("Not a valid .mobileprovision file.", "الملف ليس Provisioning Profile صالحاً.")
+                case .copyFailed: message = tr("The profile could not be saved.", "تعذر حفظ ملف الحماية داخل التطبيق.")
+                }
+                TopBannerCenter.shared.show(message)
+            }
+        }
+
+        if let certificate, let profile {
+            certStore.linkProfile(profile.id, to: certificate)
+            certStore.selectedID = certificate.id
+            profileStore.selectedID = profile.id
+        }
+        clearPendingCertificate()
+    }
+
+    private func selectCertificate(_ cert: CertificateRecord) {
+        withAnimation(.easeInOut(duration: 0.15)) {
+            certStore.selectedID = cert.id
+            if let profileID = cert.profileID { profileStore.selectedID = profileID }
+        }
     }
 
     // MARK: Body
@@ -421,6 +557,24 @@ struct AppEditorSheet: View {
         .sheet(isPresented: $showCertificates) {
             CertificatesSheet()
                 .liquidGlassSheet()
+        }
+        .sheet(isPresented: $showCertPicker) {
+            ForgeDocumentPicker(contentTypes: Self.certPickerTypes,
+                                allowsMultipleSelection: true) { urls in
+                showCertPicker = false
+                handlePickedCertificates(urls)
+            } onCancel: {
+                showCertPicker = false
+            }
+            .ignoresSafeArea()
+        }
+        .alert(tr("Certificate Password", "كلمة مرور الشهادة"), isPresented: $showPasswordPrompt) {
+            SecureField(tr("Password", "كلمة المرور"), text: $passwordInput)
+            Button(tr("Cancel", "إلغاء"), role: .cancel) { clearPendingCertificate() }
+            Button(tr("Save", "حفظ")) { finishCertificateImport() }
+        } message: {
+            Text(tr("Enter the password linked to your certificate. Leave it empty if there is none.",
+                    "أدخل كلمة المرور المرتبطة بالشهادة. اتركها فارغة إذا لم تكن هناك كلمة مرور."))
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhoto, matching: .images)
         .confirmationDialog(tr("Change Icon", "تغيير الأيقونة"),
@@ -509,7 +663,7 @@ struct AppEditorSheet: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             EditorTopBar(title: appName.isEmpty ? tr("Application", "التطبيق") : appName,
                          onBack: { dismiss() }) {
-                EditorPill(title: tr("Reset", "إعادة تعيين"), action: onReset)
+                EditorPill(title: tr("Reset", "إعادة تعيين"), action: resetEditor)
             }
             .background {
                 Rectangle()
@@ -738,7 +892,7 @@ struct AppEditorSheet: View {
                        tr("Clone the app and change the bundle path", "استنساخ التطبيق وتغيير مسار الحزمة"))
             HStack(spacing: 14) {
                 Button {
-                    cloneCount += 1
+                    changeClone(by: 1)
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 13, weight: .bold))
@@ -752,13 +906,13 @@ struct AppEditorSheet: View {
                     .foregroundColor(T.ink)
                     .frame(minWidth: 18)
                 Button {
-                    if cloneCount > 0 { cloneCount -= 1 }
+                    changeClone(by: -1)
                 } label: {
                     Image(systemName: "minus")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(T.ink3)
+                        .foregroundColor(cloneCount > 0 ? .white : T.ink3)
                         .frame(width: 20, height: 20)
-                        .background(Circle().fill(Color.gray.opacity(0.45)))
+                        .background(Circle().fill(cloneCount > 0 ? editorBlue : Color.gray.opacity(0.45)))
                 }
                 .buttonStyle(.plain)
             }
@@ -854,15 +1008,9 @@ struct AppEditorSheet: View {
 
     // MARK: Signing card
 
-    private var certificateTitle: String {
-        guard let certificate else { return tr("Choose a certificate", "اختر شهادة") }
-        return certificate.displayName
-    }
-
-    private var certificateSubtitle: String {
-        guard let certificate else { return "" }
-        if let team = certificate.teamID, !team.isEmpty { return team }
-        return certificate.organization ?? ""
+    private func certificateSubtitle(_ cert: CertificateRecord) -> String {
+        if let team = cert.teamID, !team.isEmpty { return team }
+        return cert.organization ?? ""
     }
 
     private var signingSectionCard: some View {
@@ -891,12 +1039,12 @@ struct AppEditorSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                addButton { showCertificates = true }
+                addButton { showCertPicker = true }
             }
             .padding(.vertical, 5)
-            if certificate != nil {
+            ForEach(certStore.certificates) { cert in
                 divider
-                certificateRow
+                certificateRow(cert)
             }
         }
         .padding(.horizontal, 14)
@@ -904,34 +1052,53 @@ struct AppEditorSheet: View {
         .editorCard()
     }
 
-    private var certificateRow: some View {
-        Button {
-            showCertificates = true
+    private func certificateRow(_ cert: CertificateRecord) -> some View {
+        let isSelected = certStore.selectedID == cert.id
+        return Button {
+            selectCertificate(cert)
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(certificateTitle)
+                    Text(cert.displayName)
                         .font(T.sans(19, .bold))
                         .foregroundColor(T.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if !certificateSubtitle.isEmpty {
-                        Text(certificateSubtitle)
+                    if !certificateSubtitle(cert).isEmpty {
+                        Text(certificateSubtitle(cert))
                             .font(T.sans(15, .medium))
                             .foregroundColor(T.ink3)
                             .lineLimit(1)
                     }
-                    if let expiry = certificate?.notAfter {
+                    if let expiry = cert.notAfter {
                         expiryPills(expiry)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                chevron
+                ZStack {
+                    Circle()
+                        .stroke(T.ink4.opacity(0.9), lineWidth: 2.5)
+                        .opacity(isSelected ? 0 : 1)
+                    Circle().fill(editorBlue)
+                        .opacity(isSelected ? 1 : 0)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundColor(.white)
+                        .opacity(isSelected ? 1 : 0)
+                }
+                .frame(width: 20, height: 20)
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassTactileButtonStyle())
+        .contextMenu {
+            Button {
+                showCertificates = true
+            } label: {
+                Label(tr("Manage Certificates", "إدارة الشهادات"), systemImage: "list.bullet")
+            }
+        }
     }
 
     private func expiryPills(_ expiry: Date) -> some View {
