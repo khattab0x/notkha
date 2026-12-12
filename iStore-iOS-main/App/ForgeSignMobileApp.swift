@@ -152,6 +152,8 @@ private struct ForgeRootView: View {
     /// Latched while the overlay is open, so it also slides OUT the same way
     /// even when you leave through a different tab.
     @State private var slidesPages = true
+    /// True once the slide is done and the page underneath can be fully hidden.
+    @State private var pagesHidden = false
     private func slidesFrom(_ tab: Int) -> Bool { tab == 6 || tab == 0 || tab == 7 }
 
     private var theme: ForgeTheme { colorScheme == .dark ? .dark : .light }
@@ -186,7 +188,18 @@ private struct ForgeRootView: View {
             libraryRouter.isSettingsPresented = false
         }
         .onChange(of: overlayShown) { shown in
-            if !shown { slidesPages = slidesFrom(tab) }
+            var noAnimation = Transaction(animation: nil)
+            noAnimation.disablesAnimations = true
+            if shown {
+                // Hide the page underneath only once the slide has finished.
+                DispatchQueue.main.asyncAfter(deadline: .now() + ForgePageSlide.duration) {
+                    guard overlayShown else { return }
+                    withTransaction(noAnimation) { pagesHidden = true }
+                }
+            } else {
+                slidesPages = slidesFrom(tab)
+                withTransaction(noAnimation) { pagesHidden = false }
+            }
         }
         .onChange(of: favoritesRaw) { _ in
             // Last favorite removed while on the Favorites tab → go back to Apps.
@@ -203,7 +216,7 @@ private struct ForgeRootView: View {
         TabView(selection: tabSelection) {
             Tab(value: 6) {
                 TodayView()
-                    .modifier(TabPageHold(hidden: overlayShown))
+                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -216,7 +229,7 @@ private struct ForgeRootView: View {
 
             Tab(value: 0) {
                 AppsView()
-                    .modifier(TabPageHold(hidden: overlayShown))
+                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -247,7 +260,7 @@ private struct ForgeRootView: View {
 
             Tab(value: 7) {
                 AppsView(isGames: true)
-                    .modifier(TabPageHold(hidden: overlayShown))
+                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -294,7 +307,7 @@ private struct ForgeRootView: View {
     private var legacyTabs: some View {
         TabView(selection: tabSelection) {
             TodayView()
-                .modifier(TabPageHold(hidden: overlayShown))
+                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
@@ -305,7 +318,7 @@ private struct ForgeRootView: View {
                 .tag(6)
 
             AppsView()
-                .modifier(TabPageHold(hidden: overlayShown))
+                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
                 .tabItem {
                     Label {
                         Text("Apps")
@@ -332,7 +345,7 @@ private struct ForgeRootView: View {
                 .tag(5)
 
             AppsView(isGames: true)
-                .modifier(TabPageHold(hidden: overlayShown))
+                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
@@ -414,17 +427,17 @@ extension EnvironmentValues {
 }
 
 /// Keeps the current tab page perfectly still while Library / Settings slide
-/// in over it. The page is hidden only after the slide finishes (so nothing
-/// shows around the tab bar), and shown again instantly when the overlay leaves.
+/// in over it. `hidden` flips to true only after the slide has finished (so the
+/// page is fully hidden and nothing shows around the tab bar), and back to
+/// false instantly when the overlay leaves. `blocked` stops touches at once.
 private struct TabPageHold: ViewModifier {
     let hidden: Bool
+    let blocked: Bool
 
     func body(content: Content) -> some View {
         content
             .opacity(hidden ? 0 : 1)
-            .animation(hidden ? .linear(duration: 0.01).delay(ForgePageSlide.duration) : nil,
-                       value: hidden)
-            .allowsHitTesting(!hidden)
+            .allowsHitTesting(!blocked)
     }
 }
 
