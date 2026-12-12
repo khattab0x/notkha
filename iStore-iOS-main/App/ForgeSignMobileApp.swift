@@ -216,7 +216,7 @@ private struct ForgeRootView: View {
         TabView(selection: tabSelection) {
             Tab(value: 6) {
                 TodayView()
-                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
+                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -229,7 +229,7 @@ private struct ForgeRootView: View {
 
             Tab(value: 0) {
                 AppsView()
-                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
+                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -260,7 +260,7 @@ private struct ForgeRootView: View {
 
             Tab(value: 7) {
                 AppsView(isGames: true)
-                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
+                    .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
             } label: {
@@ -307,7 +307,7 @@ private struct ForgeRootView: View {
     private var legacyTabs: some View {
         TabView(selection: tabSelection) {
             TodayView()
-                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
+                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
@@ -318,7 +318,7 @@ private struct ForgeRootView: View {
                 .tag(6)
 
             AppsView()
-                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
+                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                 .tabItem {
                     Label {
                         Text("Apps")
@@ -345,7 +345,7 @@ private struct ForgeRootView: View {
                 .tag(5)
 
             AppsView(isGames: true)
-                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown))
+                .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
@@ -378,13 +378,14 @@ private struct ForgeRootView: View {
             // the Library when the top "grid" button is tapped.
             ContentView()
                 .environment(\.pageSlideEnabled, slidesPages)
-            // Settings behaves like the Library: it fills the whole screen
-            // (tab bar included) and slides in horizontally.
+            // Settings behaves like the Library: it fills the screen but
+            // leaves room for the tab bar, which stays visible and tappable.
             if libraryRouter.isSettingsPresented {
                 SettingsView(showsCloseButton: true, onClose: {
                     libraryRouter.isSettingsPresented = false
                 })
-                .background { theme.bg.ignoresSafeArea() }
+                .background { theme.bg.ignoresSafeArea(edges: .top) }
+                .padding(.bottom, 56)
                 .transition(slidesPages ? .move(edge: .trailing) : .opacity)
             }
         }
@@ -427,16 +428,25 @@ extension EnvironmentValues {
 }
 
 /// Keeps the current tab page perfectly still while Library / Settings slide
-/// in over it. `hidden` flips to true only after the slide has finished (so the
-/// page is fully hidden and nothing shows around the tab bar), and back to
-/// false instantly when the overlay leaves. `blocked` stops touches at once.
+/// in over it. Once the slide has finished (`hidden`), the page is replaced by
+/// a solid page-coloured cover that lives INSIDE the page, so it fills the
+/// whole screen under the tab bar (nothing leaks around the bar) while the tab
+/// bar itself stays visible on top. `blocked` stops touches at once.
 private struct TabPageHold: ViewModifier {
     let hidden: Bool
     let blocked: Bool
+    let cover: Color
 
     func body(content: Content) -> some View {
         content
             .opacity(hidden ? 0 : 1)
+            .overlay {
+                if hidden {
+                    cover
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
+            }
             .allowsHitTesting(!blocked)
     }
 }
