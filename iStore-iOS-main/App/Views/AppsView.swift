@@ -344,9 +344,8 @@ struct AppsView: View {
                 ScrollView {
                     LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                         Section {
-                            searchBar
-                                .padding(.horizontal, T.pad)
-                                .padding(.vertical, 8)
+                            // Search now lives in its own Search tab.
+                            Color.clear.frame(height: 12)
                             if displayedApps.isEmpty {
                                 emptyState
                             } else {
