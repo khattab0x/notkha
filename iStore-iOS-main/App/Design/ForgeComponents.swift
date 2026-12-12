@@ -381,7 +381,7 @@ private final class InstallSoundPlayer {
 enum ForgeInteractionFeedback {
     @MainActor
     static func playPressSound() {
-        InstallSoundPlayer.shared.play()
+        // Silent on purpose: no sound when Install is pressed.
     }
 
     @MainActor
@@ -389,6 +389,29 @@ enum ForgeInteractionFeedback {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.prepare()
         generator.impactOccurred(intensity: 0.42)
+    }
+}
+
+/// Round install counter with a stop square in the middle.
+struct InstallStopRing: View {
+    let progress: Double
+    let color: Color
+    var size: CGFloat = 28
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(color.opacity(0.22), lineWidth: 2.4)
+            Circle()
+                .trim(from: 0, to: min(max(progress, 0.02), 1))
+                .stroke(color, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            RoundedRectangle(cornerRadius: 2)
+                .fill(color)
+                .frame(width: size * 0.27, height: size * 0.27)
+        }
+        .frame(width: size, height: size)
+        .animation(.linear(duration: 0.08), value: progress)
+        .accessibilityLabel("Installing")
     }
 }
 
