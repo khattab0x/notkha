@@ -2183,6 +2183,13 @@ struct ContentView: View {
                     lastRecordID = record.id
                     if shouldInstall {
                         Task { @MainActor in
+                            if let appID = automaticInstallAppID {
+                                // Store installs: complete the ring first.
+                                guard repoStore.activeInstallID == appID else { return }
+                                await repoStore.finishRing()
+                                // Stop may have been pressed meanwhile.
+                                guard repoStore.activeInstallID == appID else { return }
+                            }
                             startInstall()
                         }
                     }
