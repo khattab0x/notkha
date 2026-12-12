@@ -152,15 +152,128 @@ private struct ForgeRootView: View {
 
     /// While the Library is open, the tab pages are hidden (not removed) so
     /// nothing shows through around the tab bar; only the bar stays visible.
-    private var tabs: some View {
-        TabView(selection: Binding(
+    private var tabSelection: Binding<Int> {
+        Binding(
             get: { tab },
             set: { newValue in
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
                     tab = newValue
                 }
             }
-        )) {
+        )
+    }
+
+    /// iOS 26+: tabs inside the glass capsule + a separate round Search button
+    /// on the trailing edge (left side in Arabic). Older iOS keeps the classic bar.
+    private var tabs: some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                modernTabs
+            } else {
+                legacyTabs
+            }
+        }
+        .onChange(of: tab) { _ in
+            // Switching tabs closes the Library / Settings that sit above them.
+            libraryRouter.isPresented = false
+            libraryRouter.isSettingsPresented = false
+        }
+        .onChange(of: favoritesRaw) { _ in
+            // Last favorite removed while on the Favorites tab → go back to Apps.
+            if !hasFavorites && tab == 2 {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
+                    tab = 0
+                }
+            }
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private var modernTabs: some View {
+        TabView(selection: tabSelection) {
+            Tab(value: 6) {
+                TodayView()
+                    .opacity(overlayShown ? 0 : 1)
+                    .allowsHitTesting(!overlayShown)
+            } label: {
+                Label {
+                    Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
+                } icon: {
+                    Image(systemName: "text.rectangle.page.fill")
+                }
+            }
+
+            Tab(value: 0) {
+                AppsView()
+                    .opacity(overlayShown ? 0 : 1)
+                    .allowsHitTesting(!overlayShown)
+            } label: {
+                Label {
+                    Text("Apps")
+                } icon: {
+                    Image("TabApps")
+                }
+            }
+
+            Tab(value: 5) {
+                SourcesView(onShowAllApps: {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
+                        tab = 0
+                    }
+                })
+                .opacity(overlayShown ? 0 : 1)
+                .allowsHitTesting(!overlayShown)
+            } label: {
+                Label {
+                    Text("Sources")
+                } icon: {
+                    Image(systemName: "cart.fill")
+                }
+            }
+
+            Tab(value: 7) {
+                AppsView(isGames: true)
+                    .opacity(overlayShown ? 0 : 1)
+                    .allowsHitTesting(!overlayShown)
+            } label: {
+                Label {
+                    Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
+                } icon: {
+                    Image(uiImage: ArcadeTabIcon.image)
+                }
+            }
+
+            if hasFavorites {
+                Tab(value: 2) {
+                    FavoritesView(isRootTab: true)
+                        .opacity(overlayShown ? 0 : 1)
+                        .allowsHitTesting(!overlayShown)
+                } label: {
+                    Label {
+                        Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
+                    } icon: {
+                        Image(systemName: "heart.fill")
+                    }
+                }
+            }
+
+            // Separate round Search button (role: .search).
+            Tab(value: 8, role: .search) {
+                AppsView(autoFocusSearch: true)
+                    .opacity(overlayShown ? 0 : 1)
+                    .allowsHitTesting(!overlayShown)
+            } label: {
+                Label {
+                    Text(AppLanguage.pick(languageCode, en: "Search", ar: "بحث", ku: "گەڕان"))
+                } icon: {
+                    Image(systemName: "magnifyingglass")
+                }
+            }
+        }
+    }
+
+    private var legacyTabs: some View {
+        TabView(selection: tabSelection) {
             TodayView()
                 .opacity(overlayShown ? 0 : 1)
                 .allowsHitTesting(!overlayShown)
@@ -225,19 +338,6 @@ private struct ForgeRootView: View {
                         }
                     }
                     .tag(2)
-            }
-        }
-        .onChange(of: tab) { _ in
-            // Switching tabs closes the Library / Settings that sit above them.
-            libraryRouter.isPresented = false
-            libraryRouter.isSettingsPresented = false
-        }
-        .onChange(of: favoritesRaw) { _ in
-            // Last favorite removed while on the Favorites tab → go back to Apps.
-            if !hasFavorites && tab == 2 {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
-                    tab = 0
-                }
             }
         }
     }
