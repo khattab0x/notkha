@@ -426,10 +426,8 @@ struct KsignAppDetailSheet: View {
                                         color: Color(hex: accentHex), size: 31)
                         if showsStatus {
                             Text(installMethod == "device"
-                                 ? downloadStatus
-                                 : store.ringProgress >= 1
-                                 ? localized("Installed", "تم التثبيت")
-                                 : localized("Installing…", "جاري التثبيت..."))
+                                 ? (store.activeDownloadID == app.id ? downloadStatus : "")
+                                 : serverStatus)
                                 .font(T.sans(isArabic ? 14 : 13, .bold))
                                 .foregroundColor(secondaryText)
                                 .lineLimit(1)
@@ -455,12 +453,19 @@ struct KsignAppDetailSheet: View {
         .contextMenu { installMenu }
     }
 
-    /// "From device" mode: time left while downloading, then signing.
+    /// Server mode: "Installing…" plus the time left until the iOS prompt.
+    private var serverStatus: String {
+        let title = localized("Installing…", "جاري التثبيت...")
+        let time = downloadStatus
+        return store.ringProgress >= 1 || time.isEmpty ? title : "\(title) \(time)"
+    }
+
+    /// Time left while downloading; no text while signing.
     private var downloadStatus: String {
         guard let seconds = store.remainingSeconds else {
-            return localized("Downloading…", "جاري التنزيل...")
+            return installMethod == "device" ? localized("Downloading…", "جاري التنزيل...") : ""
         }
-        if seconds == 0 { return localized("Signing…", "جاري التوقيع...") }
+        if seconds <= 0 { return "" }
         if seconds < 60 { return localized("\(seconds) sec", "\(seconds) ثانية") }
         let minutes = (seconds + 59) / 60
         return localized("\(minutes) min", "\(minutes) دقيقة")
