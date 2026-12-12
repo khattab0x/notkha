@@ -135,12 +135,32 @@ private struct EditorBackdrop: View {
     }
 }
 
+/// Plain page background for the single-field pages (name, version, bundle ID):
+/// pure black in dark mode with no colored glows.
+private struct EditorPlainBackdrop: View {
+    @Environment(\.forgeTheme) private var T
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Group {
+            if T.isDark || colorScheme == .dark {
+                Color.black
+            } else {
+                T.bg
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct EditorScrollOffsetKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
-/// Round 39pt back button used in the editor top bar.
+/// Round 44pt back button used in the editor top bar (same size as the other round buttons in the app).
 private struct EditorBackButton: View {
     let action: () -> Void
     @Environment(\.forgeTheme) private var T
@@ -149,9 +169,9 @@ private struct EditorBackButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: AppLanguage.usesArabicScript(languageCode) ? "chevron.right" : "chevron.left")
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 39, height: 39)
+                .frame(width: 44, height: 44)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
@@ -209,8 +229,8 @@ private struct EditorPill: View {
                 .font(T.sans(AppLanguage.usesArabicScript(languageCode) ? 18 : 16, .semibold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .lineLimit(1)
-                .padding(.horizontal, 20)
-                .frame(height: 39)
+                .padding(.horizontal, 22)
+                .frame(height: 44)
                 .fLiquidGlassPill(in: Capsule())
                 .contentShape(Capsule())
         }
@@ -233,7 +253,7 @@ private struct EditorCircleButton: View {
             Image(systemName: systemName)
                 .font(.system(size: 18, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 39, height: 39)
+                .frame(width: 44, height: 44)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
@@ -305,7 +325,7 @@ private struct EditorTextPage: View {
 
             Spacer(minLength: 0)
         }
-        .background { EditorBackdrop() }
+        .background { EditorPlainBackdrop() }
         .toolbar(.hidden, for: .navigationBar)
     }
 }
