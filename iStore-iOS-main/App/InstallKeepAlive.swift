@@ -25,8 +25,29 @@ final class InstallKeepAlive {
     /// Hard cap so silent audio never plays forever if an install is abandoned.
     private static let maxDuration: TimeInterval = 30 * 60
 
+    private init() {
+        for name in [AVAudioSession.interruptionNotification,
+                     Notification.Name.AVAudioEngineConfigurationChange] {
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                Task { @MainActor in InstallKeepAlive.shared.revive() }
+            }
+        }
+    }
+
+    private func revive() {
+        guard isActive, !engine.isRunning else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        try? engine.start()
+    }
+
     func start() {
-        guard !isActive else { return }
+        // Already playing: never deactivate the session (it may not come back
+        // from the background), only refresh the 30 minute cap.
+        if isActive, engine.isRunning {
+            scheduleWatchdog()
+            return
+        }
+        stop()
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, options: [.mixWithOthers])
@@ -39,16 +60,21 @@ final class InstallKeepAlive {
             engine.mainMixerNode.outputVolume = 0
             try engine.start()
             isActive = true
-            watchdog = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(Self.maxDuration * 1_000_000_000))
-                guard !Task.isCancelled else { return }
-                self?.stop()
-            }
+            scheduleWatchdog()
         } catch {
             isActive = false
             engine.stop()
             engine.disconnectNodeOutput(source)
             try? session.setActive(false)
+        }
+    }
+
+    private func scheduleWatchdog() {
+        watchdog?.cancel()
+        watchdog = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.maxDuration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.stop()
         }
     }
 
