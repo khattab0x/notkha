@@ -2103,7 +2103,12 @@ struct ContentView: View {
 	        install.installStatus = ""
 	        install.installServer?.stop()
 	        install.installServer = nil
-	        InstallKeepAlive.shared.stop()
+        // Stay alive while signing when an install follows.
+        if installAfter {
+            InstallKeepAlive.shared.start()
+        } else {
+            InstallKeepAlive.shared.stop()
+        }
         // Every install attempt gets a fresh output path. Reusing the first
         // signed IPA can make a second install fail after the app was deleted.
         let attemptID = UUID().uuidString.prefix(8)
