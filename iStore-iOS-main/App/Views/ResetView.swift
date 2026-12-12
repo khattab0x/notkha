@@ -315,7 +315,7 @@ struct ResetSettingsView: View {
 
     private func resetSettings() {
         let keys = [
-            "app.language", "app.language.userSelected", "app.appearance", "app.accentHex",
+            "app.installMethod", "app.language", "app.language.userSelected", "app.appearance", "app.accentHex",
             "settings.allowCellular", "settings.autoRefreshSources",
             "settings.notifications", "settings.notifications.scope"
         ]
