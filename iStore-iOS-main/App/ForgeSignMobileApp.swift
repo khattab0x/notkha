@@ -195,6 +195,8 @@ private struct ForgeRootView: View {
                 TodayView()
                     .opacity(overlayShown ? 0 : 1)
                     .allowsHitTesting(!overlayShown)
+                    // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
+                    .symbolVariant(.none)
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
@@ -207,6 +209,8 @@ private struct ForgeRootView: View {
                 AppsView()
                     .opacity(overlayShown ? 0 : 1)
                     .allowsHitTesting(!overlayShown)
+                    // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
+                    .symbolVariant(.none)
             } label: {
                 Label {
                     Text("Apps")
@@ -223,6 +227,8 @@ private struct ForgeRootView: View {
                 })
                 .opacity(overlayShown ? 0 : 1)
                 .allowsHitTesting(!overlayShown)
+                // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
+                .symbolVariant(.none)
             } label: {
                 Label {
                     Text("Sources")
@@ -235,6 +241,8 @@ private struct ForgeRootView: View {
                 AppsView(isGames: true)
                     .opacity(overlayShown ? 0 : 1)
                     .allowsHitTesting(!overlayShown)
+                    // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
+                    .symbolVariant(.none)
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
@@ -248,6 +256,8 @@ private struct ForgeRootView: View {
                     FavoritesView(isRootTab: true)
                         .opacity(overlayShown ? 0 : 1)
                         .allowsHitTesting(!overlayShown)
+                        // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
+                        .symbolVariant(.none)
                 } label: {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
@@ -262,6 +272,8 @@ private struct ForgeRootView: View {
                 AppsView(isSearchTab: true)
                     .opacity(overlayShown ? 0 : 1)
                     .allowsHitTesting(!overlayShown)
+                    // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
+                    .symbolVariant(.none)
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Search", ar: "بحث", ku: "گەڕان"))
