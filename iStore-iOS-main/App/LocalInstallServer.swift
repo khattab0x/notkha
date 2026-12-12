@@ -196,6 +196,7 @@ final class LocalInstallServer: @unchecked Sendable {
     }
 
     var onIPADelivered: (() -> Void)?
+    var onIPAProgress: (@Sendable (Double) -> Void)?
 
     private func sendAll(_ fd: Int32, _ data: Data) {
         var sent = 0
@@ -235,10 +236,14 @@ final class LocalInstallServer: @unchecked Sendable {
             try? handle.close()
             return
         }
+        var sentBytes: UInt64 = 0
+        onIPAProgress?(0)
         while true {
             let chunk = handle.readData(ofLength: 1024 * 1024)
             if chunk.isEmpty { break }
             sendAll(fd, chunk)
+            sentBytes += UInt64(chunk.count)
+            onIPAProgress?(Double(sentBytes) / Double(max(fileSize, 1)))
         }
         try? handle.close()
         onIPADelivered?()
