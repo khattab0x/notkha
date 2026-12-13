@@ -160,7 +160,7 @@ struct SettingsView: View {
                         } label: {
                             menuRow(title: tr("Appearance", "المظهر", "ڕووکار")) {
                                 PaintBrushGlyph(color: rowBlue)
-                                    .frame(width: 22, height: 22)
+                                    .frame(width: 27, height: 27)
                             }
                         }
                         rowDivider
@@ -174,7 +174,7 @@ struct SettingsView: View {
                             openKsignLink(ksignYouTubeURL)
                         } label: {
                             menuRow(title: tr("YouTube", "يوتيوب", "یوتیوب")) {
-                                SocialIcon(data: SocialIcon.youtube, color: rowBlue)
+                                SocialIcon(data: SocialIcon.youtube, color: rowBlue, size: 20)
                             }
                         }
                         rowDivider
@@ -182,7 +182,7 @@ struct SettingsView: View {
                             openKsignLink(ksignInstagramURL)
                         } label: {
                             menuRow(title: tr("Instagram", "انستغرام", "ئینستاگرام")) {
-                                SocialIcon(data: SocialIcon.instagram, color: rowBlue)
+                                SocialIcon(data: SocialIcon.instagram, color: rowBlue, size: 20)
                             }
                         }
                         rowDivider
@@ -190,7 +190,7 @@ struct SettingsView: View {
                             openKsignLink(ksignTikTokURL)
                         } label: {
                             menuRow(title: tr("TikTok", "تيك توك", "تیکتۆک")) {
-                                SocialIcon(data: SocialIcon.tiktok, color: rowBlue)
+                                SocialIcon(data: SocialIcon.tiktok, color: rowBlue, size: 17)
                             }
                         }
                         rowDivider
@@ -198,7 +198,7 @@ struct SettingsView: View {
                             openKsignLink(ksignTelegramURL)
                         } label: {
                             menuRow(title: tr("Telegram", "تيليجرام", "تێلێگرام")) {
-                                SocialIcon(data: SocialIcon.telegram, color: rowBlue)
+                                SocialIcon(data: SocialIcon.telegram, color: rowBlue, size: 16.5)
                             }
                         }
                     }
@@ -210,7 +210,7 @@ struct SettingsView: View {
                     installMethodRow
                         .flatRowSurface(radius: 32)
                         .padding(.horizontal, 20)
-                        .padding(.top, 34)
+                        .padding(.top, 35)
 
                     // Reset
                     NavigationLink {
@@ -221,13 +221,11 @@ struct SettingsView: View {
                     .buttonStyle(FlatRowButtonStyle())
                     .flatRowSurface(radius: 32)
                     .padding(.horizontal, 20)
-                    .padding(.top, 34)
+                    .padding(.top, 35)
                     footnote(tr(
                         "Resets app sources, certificates, signed apps and favorites.",
                         "إعادة تعيين مصادر التطبيقات، والشهادات، والتطبيقات الموقّعة، والمفضلة."
                     ))
-
-                    ksignSocialFooter
 
                     if let statusMessage {
                         Text(statusMessage)
@@ -270,11 +268,12 @@ struct SettingsView: View {
                     .foregroundColor(rowBlue)
                     .frame(width: 26)
                 Text(tr("Install Type", "نوع التثبيت", "جۆری دامەزراندن"))
-                    .font(T.sans(18, .semibold))
+                    .font(T.sans(16, .semibold))
                     .foregroundColor(T.ink)
                 Spacer(minLength: 8)
                 HStack(spacing: 6) {
                     Image(systemName: installMethod == "device" ? "iphone" : "desktopcomputer")
+                        .font(.system(size: 20, weight: .medium))
                     Text(installMethod == "device"
                          ? tr("From Device", "تنزيل من الجهاز", "لە ئامێرەوە")
                          : tr("From Server", "تثبيت من السيرفر", "لە سێرڤەرەوە"))
@@ -283,63 +282,23 @@ struct SettingsView: View {
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 12, weight: .bold))
                 }
-                .font(T.sans(15, .medium))
+                .font(T.sans(16.5, .medium))
                 .foregroundColor(T.ink3)
             }
             .padding(.horizontal, 20)
-            .frame(height: 54)
+            .frame(height: 53.6)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .tint(.primary)
     }
 
-    // MARK: Ksign social footer
+    // MARK: Social links
 
     private let ksignInstagramURL = "https://www.instagram.com/k304?bqrl=Z2tidGxmbnVpdDFm&utm_source=qr"
     private let ksignTelegramURL = "https://t.me/ksign3"
     private let ksignYouTubeURL = "https://youtube.com/@lxe1k?si=BgoVbkumJVh9R_lh"
     private let ksignTikTokURL = "https://www.tiktok.com/@notkhattab"
-
-    private var ksignSocialFooter: some View {
-        VStack(spacing: 11) {
-            Text(verbatim: "Ksign")
-                .font(T.sans(20, .bold))
-                .foregroundColor(T.ink)
-
-            HStack(spacing: 21) {
-                Button {
-                    openKsignLink(ksignTelegramURL)
-                } label: {
-                    ZStack {
-                        Circle().fill(T.ink)
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 11.5, weight: .bold))
-                            .foregroundColor(Color(uiColor: .systemBackground))
-                            .offset(x: -0.5, y: 0.5)
-                    }
-                    .frame(width: 21, height: 21)
-                    .contentShape(Circle())
-                }
-                .buttonStyle(GlassTactileButtonStyle())
-                .accessibilityLabel("Telegram")
-
-                Button {
-                    openKsignLink(ksignInstagramURL)
-                } label: {
-                    KsignInstagramGlyph(color: T.ink, cutout: Color(uiColor: .systemBackground))
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(GlassTactileButtonStyle())
-                .accessibilityLabel("Instagram")
-            }
-            .environment(\.layoutDirection, .leftToRight)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 40)
-        .padding(.bottom, 8)
-    }
 
     private func openKsignLink(_ urlString: String) {
         let haptic = UIImpactFeedbackGenerator(style: .light)
@@ -356,7 +315,7 @@ struct SettingsView: View {
     private var header: some View {
         ZStack {
             Text(tr("Settings", "الإعدادات", "ڕێکخستنەکان"))
-                .font(T.sans(19, .bold))
+                .font(T.sans(16.5, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
             DirectionalGlassBackButton(action: {
@@ -412,13 +371,14 @@ struct SettingsView: View {
 
     private func footnote(_ text: String) -> some View {
         Text(text)
-            .font(T.sans(15, .medium))
+            .font(T.sans(13, .medium))
+            .lineSpacing(4.5)
             .foregroundColor(T.ink3)
             .multilineTextAlignment(isArabic ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: isArabic ? .trailing : .leading)
             .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, 40)
-            .padding(.top, 6)
+            .padding(.top, 10)
     }
 
     // MARK: Rows
@@ -444,7 +404,7 @@ struct SettingsView: View {
             icon()
                 .frame(width: 26)
             Text(title)
-                .font(T.sans(18, .semibold))
+                .font(T.sans(16, .semibold))
                 .foregroundColor(T.ink)
             Spacer(minLength: 8)
             if let value {
@@ -457,7 +417,7 @@ struct SettingsView: View {
                 .foregroundColor(T.ink3)
         }
         .padding(.horizontal, 20)
-        .frame(height: 54)
+        .frame(height: 53.6)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
     }
@@ -467,6 +427,7 @@ struct SettingsView: View {
 private struct SocialIcon: View {
     let data: String
     let color: Color
+    let size: CGFloat
 
     var body: some View {
         if let raw = Data(base64Encoded: data), let image = UIImage(data: raw) {
@@ -475,7 +436,7 @@ private struct SocialIcon: View {
                 .resizable()
                 .scaledToFit()
                 .foregroundColor(color)
-                .frame(width: 23, height: 23)
+                .frame(width: size, height: size)
         }
     }
 
@@ -527,32 +488,6 @@ private struct PaintBrushGlyph: View {
             let k = min(geo.size.width, geo.size.height) / 24
             PaintBrushShape()
                 .stroke(color, style: StrokeStyle(lineWidth: 1.7 * k, lineCap: .round, lineJoin: .round))
-        }
-    }
-}
-
-/// Instagram-style camera glyph drawn with shapes (no image asset needed).
-private struct KsignInstagramGlyph: View {
-    let color: Color
-    let cutout: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            ZStack {
-                RoundedRectangle(cornerRadius: w * 0.28, style: .continuous)
-                    .fill(color)
-                RoundedRectangle(cornerRadius: w * 0.2, style: .continuous)
-                    .fill(cutout)
-                    .padding(w * 0.075)
-                Circle()
-                    .stroke(color, lineWidth: w * 0.085)
-                    .frame(width: w * 0.46, height: w * 0.46)
-                RoundedRectangle(cornerRadius: w * 0.04, style: .continuous)
-                    .fill(color)
-                    .frame(width: w * 0.14, height: w * 0.14)
-                    .offset(x: w * 0.29, y: -w * 0.29)
-            }
         }
     }
 }
