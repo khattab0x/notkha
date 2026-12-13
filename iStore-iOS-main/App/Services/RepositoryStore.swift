@@ -282,12 +282,22 @@ final class RepositoryStore: ObservableObject {
 
     // MARK: Default sources
 
+    /// Deleted sources: also removed from devices that already saved them.
+    private static let removedSourceURLs: Set<String> = [
+        "https://repository.apptesters.org",
+        "https://bit.ly/quantumsource-min",
+        "https://appstore.sidelix.vip/repos/esign.php",
+        "https://taurine.app/altstore/taurinestore.json",
+        "https://theodyssey.dev/altstore/odysseysource.json",
+        "https://provenance-emu.com/apps.json",
+        "https://flyinghead.github.io/flycast-builds/altstore.json",
+        "https://altstore.oatmealdome.me",
+        "https://9ani.app/api/altstore"
+    ]
+
     private func seedDefaultRepositories() {
         let defaults: [(String, String)] = [
-            ("https://repository.apptesters.org", "AppTesters"),
-            ("https://raw.githubusercontent.com/AbdTench/SwiftSource/refs/heads/main/My%20Source", "Cinemana"),
-            ("https://bit.ly/quantumsource-min", "Quantum Source"),
-            ("https://appstore.sidelix.vip/repos/esign.php", "Sidelix App Store")
+            ("https://raw.githubusercontent.com/AbdTench/SwiftSource/refs/heads/main/My%20Source", "Cinemana")
         ]
         let migrationKey = "sources.two-only.migrated"
         if !UserDefaults.standard.bool(forKey: migrationKey) {
@@ -306,7 +316,8 @@ final class RepositoryStore: ObservableObject {
         repositories.removeAll { repo in
             repo.name == "FastSign" ||
             repo.name == "Alan's Gigantic Repo" ||
-            repo.url.absoluteString == "https://fastsign.dev/repo.json"
+            repo.url.absoluteString == "https://fastsign.dev/repo.json" ||
+            Self.removedSourceURLs.contains(repo.url.absoluteString)
         }
         changed = repositories.count != sourceCountBeforeCleanup
         for (rawURL, name) in defaults {
