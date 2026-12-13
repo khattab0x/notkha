@@ -701,6 +701,12 @@ struct AppearanceSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutDirection) private var baseDirection
 
+    /// Screen positions used to tell whether the page has scrolled under the header.
+    @State private var headerBottom: CGFloat = 0
+    @State private var contentTop: CGFloat = 0
+
+    private var isScrolled: Bool { contentTop < headerBottom - 2 }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -719,10 +725,17 @@ struct AppearanceSettingsView: View {
                 }
                 .padding(.top, 10)
                 .padding(.bottom, 40)
+                .background {
+                    GeometryReader { geo in
+                        Color.clear.preference(key: AppearanceContentTopKey.self,
+                                               value: geo.frame(in: .global).minY)
+                    }
+                }
                 .environment(\.layoutDirection, baseDirection)
             }
             // Native iOS scroll bar, on the left in Arabic / Kurdish.
             .scrollIndicators(.visible)
+            .onPreferenceChange(AppearanceContentTopKey.self) { contentTop = $0 }
             .environment(\.layoutDirection, isRTL ? .rightToLeft : baseDirection)
             .scrollContentBackground(.hidden)
             .safeAreaInset(edge: .top, spacing: 0) { pinnedHeader }
@@ -744,9 +757,24 @@ struct AppearanceSettingsView: View {
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 20)
         .padding(.bottom, 10)
-        .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(T.rule2).frame(height: AppStroke.hairline)
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { headerBottom = geo.frame(in: .global).maxY }
+                    .onChange(of: geo.frame(in: .global).maxY) { headerBottom = $0 }
+            }
+        }
+        // Soft glass, shown only while the page is scrolled.
+        .background {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color(uiColor: .systemBackground).opacity(0.55))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(T.rule2).frame(height: AppStroke.hairline)
+                }
+                .ignoresSafeArea(edges: .top)
+                .opacity(isScrolled ? 1 : 0)
+                .animation(.easeInOut(duration: 0.2), value: isScrolled)
         }
         .environment(\.layoutDirection, baseDirection)
     }
@@ -1672,4 +1700,9 @@ struct FavoritesView: View {
         .disabled(isDisabled)
         .opacity(app.downloadURL == nil ? 0.52 : 1)
     }
+}
+
+private struct AppearanceContentTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
 }
