@@ -72,18 +72,9 @@ struct AppsView: View {
     /// also show apps from other sources whose `category` text matches.
     private static let categorySources: [String: [String]] = [
         "iq": [iqSourceURL],
-        "jailbreak": [
-            jailbreakSourceURL,
-            "https://taurine.app/altstore/taurinestore.json",
-            "https://theodyssey.dev/altstore/odysseysource.json"
-        ],
+        "jailbreak": [jailbreakSourceURL],
         "communication": [],
-        "entertainment": [
-            "https://provenance-emu.com/apps.json",
-            "https://flyinghead.github.io/flycast-builds/altstore.json",
-            "https://altstore.oatmealdome.me",
-            "https://9ani.app/api/altstore"
-        ],
+        "entertainment": [],
         "design": [],
         "modded": [],
         "ai": []
