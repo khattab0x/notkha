@@ -706,26 +706,30 @@ struct AppsView: View {
         // Long press lifts the whole row, like the system context menu.
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22, style: .continuous))
         .contextMenu {
-            Menu {
-                ForEach(1...5, id: \.self) { count in
-                    Button {
-                        ForgeInteractionFeedback.playLightHaptic()
-                        startCopies(app, count: count)
-                    } label: {
-                        Label(isArabic ? "نسخة \(count)" : "Copy \(count)",
-                              systemImage: "\(count).circle")
+            // Repeat / Customize only in "Install from Server" mode. An empty
+            // menu means a long press does nothing.
+            if installMethod != "device" {
+                Menu {
+                    ForEach(1...5, id: \.self) { count in
+                        Button {
+                            ForgeInteractionFeedback.playLightHaptic()
+                            startCopies(app, count: count)
+                        } label: {
+                            NeutralMenuLabel(title: isArabic ? "نسخة \(count)" : "Copy \(count)",
+                                             icon: "\(count).circle")
+                        }
                     }
+                } label: {
+                    NeutralMenuLabel(title: isArabic ? "تكرار التطبيق" : "Repeat App",
+                          icon: "plus.square.on.square")
                 }
-            } label: {
-                Label(isArabic ? "تكرار التطبيق" : "Repeat App",
-                      systemImage: "plus.square.on.square")
-            }
-            Button {
-                ForgeInteractionFeedback.playLightHaptic()
-                customizeApp = app
-            } label: {
-                Label(isArabic ? "تخصيص التطبيق" : "Customize App",
-                      systemImage: "slider.horizontal.3")
+                Button {
+                    ForgeInteractionFeedback.playLightHaptic()
+                    customizeApp = app
+                } label: {
+                    NeutralMenuLabel(title: isArabic ? "تخصيص التطبيق" : "Customize App",
+                          icon: "slider.horizontal.3")
+                }
             }
         }
     }
@@ -817,6 +821,24 @@ struct AppsView: View {
     }
 }
 
+/// Menu row whose icon stays white / black instead of taking the accent colour.
+struct NeutralMenuLabel: View {
+    let title: String
+    let icon: String
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            if let image = UIImage(systemName: icon)?
+                .withTintColor(scheme == .dark ? .white : .black, renderingMode: .alwaysOriginal) {
+                Image(uiImage: image)
+            }
+        }
+    }
+}
+
 // MARK: - Customize App sheet (long-press menu)
 
 /// Bottom sheet opened from the long-press menu: edit the name and Bundle ID of
@@ -835,7 +857,8 @@ struct AppCustomizeSheet: View {
     @State private var pickedImage: UIImage?
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
-    private let accent = Color(red: 0.25, green: 0.55, blue: 1.0)
+    /// Neutral fill for the sheet's buttons (no colours).
+    private var accent: Color { T.isDark ? Color(white: 0.30) : Color(white: 0.25) }
 
     private var sheetFill: Color {
         T.isDark ? Color(red: 0.075, green: 0.075, blue: 0.085) : Color(red: 0.95, green: 0.95, blue: 0.97)
@@ -926,7 +949,7 @@ struct AppCustomizeSheet: View {
             Text(isArabic ? "تعديل الاسم" : "Edit name")
                 .font(T.sans(11.5, .medium))
                 .foregroundColor(T.ink3)
-            fieldBox(icon: "pencil", iconColor: accent) {
+            fieldBox(icon: "pencil", iconColor: T.ink3) {
                 TextField(app.name, text: $name)
                     .autocorrectionDisabled()
             }
@@ -934,7 +957,7 @@ struct AppCustomizeSheet: View {
                 .font(T.sans(11.5, .medium))
                 .foregroundColor(T.ink3)
                 .padding(.top, 3)
-            fieldBox(icon: "number", iconColor: accent) {
+            fieldBox(icon: "number", iconColor: T.ink3) {
                 TextField(app.bundleIdentifier.isEmpty ? "com.example.app" : app.bundleIdentifier,
                           text: $bundleID)
                     .textInputAutocapitalization(.never)
