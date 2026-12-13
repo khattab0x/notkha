@@ -59,6 +59,8 @@ struct ContentView: View {
     // Library screen
     @EnvironmentObject private var router: LibraryRouter
     @StateObject private var importProgress = ImportProgressModel()
+    /// True while an IPA sent from the iOS share sheet is being imported.
+    @State private var isSharedImport = false
     @State private var searchText = ""
     @State private var isEditing = false
     /// Keys of rows ticked in Edit mode: "imp:<path>" or "sig:<uuid>".
@@ -92,7 +94,17 @@ struct ContentView: View {
                     .padding(.bottom, tabBarClearance)
                     .transition(slideEnabled ? .move(edge: .trailing) : .opacity)
             }
+            // Shared file: show the percentage ring at the top of any tab.
+            // The Signing screen already has its own ring.
+            if isSharedImport && !router.isPresented {
+                ImportProgressRing(fraction: importRingFraction, accent: libraryRed, size: 52)
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
+            .animation(.easeInOut(duration: 0.25), value: isSharedImport)
+            .onOpenURL { url in importSharedIPA(url) }
             .animation(slideEnabled ? ForgePageSlide.animation : .easeInOut(duration: 0.2), value: router.isPresented)
             .onChange(of: install.installStatus, perform: { status in
                 if status.hasPrefix("Install failed") {
@@ -1819,6 +1831,29 @@ struct ContentView: View {
             try? FileManager.default.removeItem(at: downloaded)
         } catch {
             TopBannerCenter.shared.show(importLinkMessage(for: error))
+        }
+    }
+
+    // MARK: - Import from the share sheet
+
+    /// Imports an IPA opened from another app without leaving the current screen.
+    private func importSharedIPA(_ url: URL) {
+        guard url.isFileURL, url.pathExtension.lowercased() == "ipa" else { return }
+        Task { @MainActor in
+            // One import at a time: wait for the running one to finish.
+            while isDownloadingImport {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            isDownloadingImport = true
+            isSharedImport = true
+            importProgress.fileName = url.lastPathComponent
+            importProgress.fraction = 0.01
+            await importIPA(url)
+            isSharedImport = false
+            // iOS leaves a copy in Documents/Inbox; it isn't needed any more.
+            if url.deletingLastPathComponent().lastPathComponent == "Inbox" {
+                try? FileManager.default.removeItem(at: url)
+            }
         }
     }
 
