@@ -173,6 +173,18 @@ struct AppsView: View {
         if query.isEmpty {
             // Search tab stays empty until something is typed.
             result = isSearchTab ? [] : allApps
+        } else if isSearchTab {
+            // Direct name matches first, then everything else.
+            var first: [RepoApp] = []
+            var rest: [RepoApp] = []
+            for app in allApps {
+                if AppSearchMatcher.nameMatches(app.name, query: query) {
+                    first.append(app)
+                } else if AppSearchMatcher.otherMatches(app, query: query) {
+                    rest.append(app)
+                }
+            }
+            result = first + rest
         } else {
             result = allApps.filter { app in
                 app.name.localizedCaseInsensitiveContains(query) ||
@@ -199,8 +211,11 @@ struct AppsView: View {
         return NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    // Room for the pinned bar (bar height + bottom gap).
-                    Color.clear.frame(height: 44 + 12)
+                    // Room for the pinned bar, only before typing. Results
+                    // start right under the status bar.
+                    if query.isEmpty {
+                        Color.clear.frame(height: 40 + 12)
+                    }
                     LazyVStack(spacing: 0) {
                         ForEach(displayedApps.indices, id: \.self) { index in
                             appRow(displayedApps[index])
@@ -211,7 +226,7 @@ struct AppsView: View {
                 }
                 .padding(.bottom, 40)
             }
-            .overlay(alignment: .top) { searchTopBar }
+            .overlay(alignment: .top) { if query.isEmpty { searchTopBar } }
             .overlay {
                 if query.isEmpty {
                     searchPlaceholder(
@@ -295,9 +310,9 @@ struct AppsView: View {
                 Image("KsignLogo")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 37, height: 37)
+                    .frame(width: 33, height: 33)
                     .clipShape(Circle())
-                    .frame(width: 44, height: 44)
+                    .frame(width: 40, height: 40)
                     .contentShape(Circle())
             }
             .buttonStyle(GlassTactileButtonStyle())
@@ -307,11 +322,11 @@ struct AppsView: View {
             Spacer(minLength: 8)
 
             Text(isArabic ? "بحث" : "Search")
-                .font(T.sans(28, .heavy))
+                .font(T.sans(25, .heavy))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(width: 90, height: 44)
+                .frame(width: 62, height: 40)
                 .contentShape(Capsule())
                 .fLiquidGlassPill(in: Capsule())
         }
@@ -323,12 +338,12 @@ struct AppsView: View {
     }
 
     private func searchPlaceholder(icon: String, text: String) -> some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             Image(systemName: icon)
-                .font(.system(size: 46, weight: .regular))
+                .font(.system(size: 40, weight: .regular))
                 .foregroundColor(T.ink3)
             Text(text)
-                .font(T.sans(17, .medium))
+                .font(T.sans(14, .medium))
                 .foregroundColor(T.ink3)
                 .multilineTextAlignment(.center)
         }
@@ -662,11 +677,11 @@ struct AppsView: View {
                 selectedApp = app
             } label: {
                 HStack(spacing: 10) {
-                    CachedAppIcon(url: app.iconURL, size: Self.rowIconSize, cornerRadius: 13)
+                    CachedAppIcon(url: app.iconURL, size: iconSize, cornerRadius: isSearchTab ? 12 : 13)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.name)
-                            .font(T.sans(20, .bold))
+                            .font(T.sans(isSearchTab ? 17 : 20, .bold))
                             .foregroundColor(T.ink)
                             .lineLimit(1)
                         // Category and version under the name, like the
@@ -677,7 +692,7 @@ struct AppsView: View {
                             .joined(separator: " • ")
                         if !subtitle.isEmpty {
                             Text(subtitle)
-                                .font(T.sans(16, .medium))
+                                .font(T.sans(isSearchTab ? 14 : 16, .medium))
                                 .foregroundColor(T.ink3)
                                 .lineLimit(1)
                         }
@@ -690,17 +705,19 @@ struct AppsView: View {
 
             getButton(app)
         }
-        .padding(.horizontal, 2)
-        .padding(.vertical, 15.5)
+        .padding(.horizontal, isSearchTab ? 0 : 2)
+        .padding(.vertical, isSearchTab ? 16.5 : 15.5)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .bottom) {
             // Hairline under the row (hidden, like the reference screenshot).
-            if Self.showRowDivider {
-                Rectangle()
-                    .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
-                    .frame(height: 1)
-                    .padding(.leading, 2 + Self.rowIconSize + 10)
-                    .padding(.trailing, 2)
+            if isSearchTab || Self.showRowDivider {
+                rowDivider
+            }
+        }
+        // Search results also have a line above the first row.
+        .overlay(alignment: .top) {
+            if isSearchTab && app.id == displayedApps.first?.id {
+                rowDivider
             }
         }
         // Long press lifts the whole row, like the system context menu.
@@ -732,6 +749,17 @@ struct AppsView: View {
                 }
             }
         }
+    }
+
+    private var iconSize: CGFloat { isSearchTab ? 50 : Self.rowIconSize }
+
+    /// Thin line that stops before the icon.
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+            .frame(height: 1)
+            .padding(.leading, isSearchTab ? iconSize + 10 : 2 + iconSize + 10)
+            .padding(.trailing, isSearchTab ? 0 : 2)
     }
 
     /// Creates `count` separately signed copies one after another. A custom
@@ -803,11 +831,11 @@ struct AppsView: View {
      : (isArabic ? "تثبيت" : "GET"))
     .minimumScaleFactor(0.7)
     .lineLimit(1)
-                        .font(T.sans(isArabic ? 15 : 12, .bold))
+                        .font(T.sans(isArabic ? (isSearchTab ? 14 : 15) : 12, .bold))
                 }
             }
             .foregroundColor(getButtonColor)
-            .frame(width: 75, height: 30)
+            .frame(width: isSearchTab ? 67 : 75, height: isSearchTab ? 27 : 30)
             .background(
                 isLoading ? Color.clear
                     : (T.isDark ? Color(red: 0.08, green: 0.08, blue: 0.09) : Color.black.opacity(0.06)),
@@ -818,6 +846,82 @@ struct AppsView: View {
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.52 : 1)
+    }
+}
+
+/// Search that understands Arabic: ignores hamza / ta marbuta / harakat and
+/// spaces, and can find an English name typed with Arabic letters.
+private enum AppSearchMatcher {
+    static func nameMatches(_ name: String, query: String) -> Bool {
+        let q = normalize(query)
+        guard !q.isEmpty else { return false }
+        if normalize(name).contains(q) { return true }
+
+        // Sound match, e.g. "سي فو" finds "Sifu".
+        guard query.unicodeScalars.contains(where: { (0x0600...0x06FF).contains($0.value) }) else { return false }
+        let sound = skeleton(query)
+        guard sound.count >= 2 else { return false }
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let candidates = ([name] + words).map { skeleton($0) }
+        // Two letters must match exactly, otherwise there are too many results.
+        return candidates.contains { sound.count == 2 ? $0 == sound : $0.hasPrefix(sound) }
+    }
+
+    static func otherMatches(_ app: RepoApp, query: String) -> Bool {
+        let q = normalize(query)
+        guard !q.isEmpty else { return false }
+        return [app.developerName, app.category, app.localizedDescription]
+            .compactMap { $0 }
+            .contains { normalize($0).contains(q) }
+    }
+
+    private static let letterForms: [Character: Character] = [
+        "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي",
+        "ئ": "ي", "ؤ": "و", "ی": "ي", "ک": "ك",
+        "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
+        "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9"
+    ]
+
+    private static func normalize(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.lowercased().unicodeScalars {
+            switch scalar.value {
+            case 0x0640, 0x064B...0x0652, 0x0670: continue // tatweel and harakat
+            default: scalars.append(scalar)
+            }
+        }
+        return String(String(scalars).compactMap { character -> Character? in
+            character.isWhitespace ? nil : (letterForms[character] ?? character)
+        })
+    }
+
+    /// Consonant sounds shared by both alphabets; vowels are dropped.
+    private static let sounds: [Character: String] = [
+        "ب": "b", "پ": "b", "ت": "t", "ث": "t", "ط": "t", "ج": "j", "چ": "j",
+        "غ": "j", "گ": "j", "ح": "h", "ه": "h", "خ": "k", "ك": "k", "ق": "k",
+        "د": "d", "ذ": "d", "ض": "d", "ر": "r", "ز": "z", "ظ": "z", "س": "s",
+        "ش": "s", "ص": "s", "ف": "f", "ڤ": "f", "ل": "l", "م": "m", "ن": "n",
+        "b": "b", "p": "b", "t": "t", "j": "j", "g": "j", "h": "h", "k": "k",
+        "c": "k", "q": "k", "x": "ks", "d": "d", "r": "r", "z": "z", "s": "s",
+        "f": "f", "v": "f", "l": "l", "m": "m", "n": "n"
+    ]
+
+    private static func skeleton(_ text: String) -> String {
+        var value = normalize(text)
+        for (pair, sound) in [("sh", "s"), ("ph", "f"), ("th", "t"), ("ck", "k")] {
+            value = value.replacingOccurrences(of: pair, with: sound)
+        }
+        var result = ""
+        for character in value {
+            if character.isNumber {
+                result.append(character)
+                continue
+            }
+            for sound in sounds[character] ?? "" where result.last != sound {
+                result.append(sound)
+            }
+        }
+        return result
     }
 }
 
