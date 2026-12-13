@@ -481,9 +481,9 @@ struct AppsView: View {
             showNotifications = true
         } label: {
             Image(systemName: "bell")
-                .font(.system(size: 27, weight: .semibold))
+                .font(.system(size: 28, weight: .medium))
                 .foregroundColor(iconColor)
-                .frame(width: 52, height: 44)
+                .frame(width: 53, height: 44)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -509,9 +509,9 @@ struct AppsView: View {
             showLibrary = true
         } label: {
             Image(systemName: "arrow.down.circle")
-                .font(.system(size: 27, weight: .semibold))
+                .font(.system(size: 28, weight: .medium))
                 .foregroundColor(iconColor)
-                .frame(width: 48, height: 44)
+                .frame(width: 50, height: 44)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -541,18 +541,17 @@ struct AppsView: View {
             }
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 27, weight: .semibold))
+                .font(.system(size: 28, weight: .medium))
                 .foregroundColor(iconColor)
-                .frame(width: 48, height: 44)
+                .frame(width: 50, height: 44)
                 .contentShape(Capsule())
         }
 
-        let pill = HStack(spacing: 0) {
+        let pill = HStack(spacing: 3) {
             download
             filter
         }
-        .padding(.horizontal, 3.5)
-        .frame(height: 44)
+        .frame(width: 103, height: 44)
         .fLiquidGlassPill(in: Capsule())
 
         return HStack(spacing: 12) {
