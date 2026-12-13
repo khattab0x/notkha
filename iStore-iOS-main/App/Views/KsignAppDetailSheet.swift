@@ -424,9 +424,8 @@ struct KsignAppDetailSheet: View {
                     HStack(spacing: 10) {
                         InstallStopRing(progress: store.ringProgress,
                                         color: Color(hex: accentHex), size: 31)
-                        // Server mode shows the ring only: no text, no seconds.
-                        if showsStatus && installMethod == "device" {
-                            Text(store.activeDownloadID == app.id ? downloadStatus : "")
+                        if showsStatus {
+                            Text(installStatusText)
                                 .font(T.sans(isArabic ? 14 : 13, .bold))
                                 .foregroundColor(secondaryText)
                                 .lineLimit(1)
@@ -452,10 +451,25 @@ struct KsignAppDetailSheet: View {
         .contextMenu { installMenu }
     }
 
-    /// Time left while downloading; no text while signing.
+    /// Text beside the ring. Device mode: download time only. Server mode:
+    /// "Installing…", then the time left until the iOS install prompt.
+    private var installStatusText: String {
+        if installMethod == "device" {
+            return store.activeDownloadID == app.id ? downloadStatus : ""
+        }
+        // The countdown holds at 1 while waiting for iOS: show the text instead.
+        if store.activeDownloadID != app.id && (store.remainingSeconds ?? 0) <= 1 {
+            return localized("Installing…", "جاري التثبيت...")
+        }
+        return downloadStatus
+    }
+
+    /// Time left while downloading.
     private var downloadStatus: String {
         guard let seconds = store.remainingSeconds else {
-            return installMethod == "device" ? localized("Downloading…", "جاري التنزيل...") : ""
+            return installMethod == "device"
+                ? localized("Downloading…", "جاري التنزيل...")
+                : localized("Installing…", "جاري التثبيت...")
         }
         if seconds <= 0 { return "" }
         if seconds < 60 { return localized("\(seconds) sec", "\(seconds) ثانية") }
