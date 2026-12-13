@@ -490,7 +490,7 @@ struct ContentView: View {
         return ZStack {
             row
             Text(localized("Signing", "التوقيع"))
-                .font(T.sans(isArabic ? 20 : 19, .bold))
+                .font(T.sans(isArabic ? 17 : 16, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .allowsHitTesting(false)
@@ -658,14 +658,11 @@ struct ContentView: View {
 
     private var emptyLibraryState: some View {
         VStack(spacing: 10) {
-            AnimatedEmptyBox()
+            AnimatedEmptyBox(scale: 1.0 / 4.0)
                 .padding(.bottom, 8)
-            Text(localized("No Apps", "لا توجد تطبيقات"))
-                .font(T.sans(22, .bold))
-                .foregroundColor(T.ink)
             Text(localized("Start by importing your first IPA file.",
-                           "ابدأ عن طريق استيراد ملف IPA الأول."))
-                .font(T.sans(19, .medium))
+                           "ابدأ عن طريق استيراد ملف IPA الأول الخاص بك."))
+                .font(T.sans(16, .medium))
                 .foregroundColor(T.ink3)
                 .multilineTextAlignment(.center)
             Menu {
