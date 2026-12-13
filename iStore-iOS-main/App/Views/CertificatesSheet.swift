@@ -76,6 +76,10 @@ struct CertificatesSheet: View {
         profileStore.profiles.filter { !linkedProfileIDs.contains($0.id) }
     }
 
+    private var hasNoCertificates: Bool {
+        store.certificates.isEmpty && standaloneProfiles.isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -83,9 +87,7 @@ struct CertificatesSheet: View {
                     topButtonsRow
                     titleView
 
-                    if store.certificates.isEmpty && standaloneProfiles.isEmpty {
-                        emptyState
-                    } else {
+                    if !hasNoCertificates {
                         VStack(spacing: 12) {
                             ForEach(store.certificates) { cert in
                                 certificateCard(cert)
@@ -103,6 +105,12 @@ struct CertificatesSheet: View {
             }
             .scrollIndicators(.hidden)
             .scrollContentBackground(.hidden)
+            // Centered on the whole screen, not under the title.
+            .overlay {
+                if hasNoCertificates {
+                    emptyState
+                }
+            }
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
             .alert(
@@ -118,16 +126,16 @@ struct CertificatesSheet: View {
             }
         }
         .alert(
-            localized("Certificate Password", "كلمة مرور الشهادة"),
+            localized("Certificate Password", "كلمة سر الشهادة"),
             isPresented: $showPasswordPrompt
         ) {
-            SecureField(localized("Password", "كلمة المرور"), text: $passwordInput)
+            SecureField(localized("Enter password", "أدخل كلمة السر"), text: $passwordInput)
             Button(localized("Cancel", "إلغاء"), role: .cancel) { clearPending() }
-            Button(localized("Save", "حفظ")) { finishImport() }
+            Button(localized("Confirm", "تأكيد")) { finishImport() }
         } message: {
             Text(localized(
-                "Enter the password linked to your certificate. Leave it empty if there is none.",
-                "أدخل كلمة المرور المرتبطة بالشهادة. اتركها فارغة إذا لم تكن هناك كلمة مرور."
+                "Please enter the certificate password (leave it empty if there is none):",
+                "يرجى إدخال كلمة سر الشهادة (اتركها فارغة إذا لم تكن هناك كلمة سر):"
             ))
         }
         .sheet(isPresented: $showPicker) {
@@ -197,27 +205,39 @@ struct CertificatesSheet: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: T.gap) {
-            Image(systemName: "key.fill")
-                .font(.system(size: 20))
-                .foregroundColor(T.ink3)
-            Text(localized("No saved certificates", "لا توجد شهادات محفوظة"))
-                .font(T.sans(15))
+        VStack(spacing: 0) {
+            Image(systemName: "questionmark.folder.fill")
+                .font(.system(size: 40))
+                .foregroundColor(Color(uiColor: .systemGray))
+                .accessibilityHidden(true)
+
+            Text(localized("No Certificate", "لا توجد شهادة"))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundColor(T.ink)
-            MonoText(text: localized("Tap + and pick your .p12 and .mobileprovision files.",
-                                     "اضغط + واختر ملف .p12 وملف الحماية .mobileprovision."),
-                     size: 10, color: T.ink3)
+                .padding(.top, 20)
+
+            Text(localized("Get started signing by importing your first certificate.",
+                           "ابدأ التوقيع عبر استيراد شهادتك الأولى."))
+                .font(.system(size: 17))
+                .foregroundColor(Color(uiColor: .systemGray))
+                .padding(.top, 6)
+
+            Button {
+                showPicker = true
+            } label: {
+                Text(localized("Import", "استيراد"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.blue)
+                    .padding(.horizontal, 11)
+                    .frame(minWidth: 63, minHeight: 28)
+                    .fLiquidGlassPill(in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(GlassTactileButtonStyle())
+            .padding(.top, 26)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
+        .multilineTextAlignment(.center)
         .padding(.horizontal, T.pad)
-        .fGlass(cornerRadius: 16)
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(T.rule, lineWidth: AppStroke.hairline)
-        }
-        .padding(.horizontal, T.pad)
-        .padding(.top, 24)
     }
 
     // MARK: - Cards
