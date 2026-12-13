@@ -190,6 +190,8 @@ final class CleanupManager: @unchecked Sendable {
 
                 // Delete .ipa files everywhere
                 if ext == "ipa" {
+                    // Shared files wait here until the import deletes them.
+                    if item.deletingLastPathComponent().lastPathComponent == "Inbox" { return }
                     deleteFileIfExists(item)
                     return
                 }
