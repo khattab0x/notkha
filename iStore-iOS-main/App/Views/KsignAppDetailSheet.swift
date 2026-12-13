@@ -480,27 +480,28 @@ struct KsignAppDetailSheet: View {
     @ViewBuilder
     private var installMenu: some View {
         let isBusy = isDownloading || store.activeInstallID != nil
-        if app.downloadURL != nil && !isBusy {
+        // Repeat / Customize only in "Install from Server" mode.
+        if installMethod != "device" && app.downloadURL != nil && !isBusy {
             Menu {
                 ForEach(1...5, id: \.self) { count in
                     Button {
                         ForgeInteractionFeedback.playLightHaptic()
                         startCopies(count)
                     } label: {
-                        Label(isArabic ? "نسخة \(count)" : "Copy \(count)",
-                              systemImage: "\(count).circle")
+                        NeutralMenuLabel(title: isArabic ? "نسخة \(count)" : "Copy \(count)",
+                                         icon: "\(count).circle")
                     }
                 }
             } label: {
-                Label(isArabic ? "تكرار التطبيق" : "Repeat App",
-                      systemImage: "plus.square.on.square")
+                NeutralMenuLabel(title: isArabic ? "تكرار التطبيق" : "Repeat App",
+                      icon: "plus.square.on.square")
             }
             Button {
                 ForgeInteractionFeedback.playLightHaptic()
                 showCustomizeSheet = true
             } label: {
-                Label(isArabic ? "تخصيص التطبيق" : "Customize App",
-                      systemImage: "slider.horizontal.3")
+                NeutralMenuLabel(title: isArabic ? "تخصيص التطبيق" : "Customize App",
+                      icon: "slider.horizontal.3")
             }
         }
     }
