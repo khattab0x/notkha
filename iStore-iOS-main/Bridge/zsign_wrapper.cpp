@@ -230,15 +230,29 @@ extern "C" int forgesign_sign_ipa(const char* ipaPath,
             metadataOK = FSWritePlistString(infoPlist, "CFBundleShortVersionString", strShortVersion);
         }
         if (metadataOK && !strIconPath.empty()) {
-            const string customIconName = "FinallyCustomIcon.png";
-            const string customIconPath = appFolder + "/" + customIconName;
-            metadataOK = ZFile::CopyFile(strIconPath.c_str(), customIconPath.c_str());
+            // Same artwork under every size suffix iOS may look for.
+            const char* suffixes[] = { ".png", "@2x.png", "@3x.png", "@2x~ipad.png" };
+            for (const char* suffix : suffixes) {
+                const string target = appFolder + "/FinallyCustomIcon" + suffix;
+                metadataOK = metadataOK && ZFile::CopyFile(strIconPath.c_str(), target.c_str());
+            }
             if (metadataOK) {
                 jvalue iconPlist;
                 metadataOK = iconPlist.read_plist_from_file(infoPlist.c_str());
                 if (metadataOK) {
-                    iconPlist["CFBundleIconFiles"][0] = jvalue(customIconName);
-                    iconPlist["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconFiles"][0] = jvalue("FinallyCustomIcon");
+                    jvalue iconFiles;
+                    iconFiles.push_back("FinallyCustomIcon");
+                    const char* iconKeys[] = { "CFBundleIcons", "CFBundleIcons~ipad" };
+                    for (const char* key : iconKeys) {
+                        jvalue& primary = iconPlist[key]["CFBundlePrimaryIcon"];
+                        primary["CFBundleIconFiles"] = iconFiles;
+                        // CFBundleIconName points into Assets.car and wins over
+                        // the PNG files, so the old icon would stay.
+                        primary.erase("CFBundleIconName");
+                    }
+                    iconPlist["CFBundleIconFiles"] = iconFiles;
+                    iconPlist.erase("CFBundleIconName");
+                    iconPlist.erase("CFBundleIconFile");
                     metadataOK = iconPlist.style_write_plist_to_file(infoPlist.c_str());
                 }
             }
