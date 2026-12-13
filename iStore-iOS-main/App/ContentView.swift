@@ -382,8 +382,10 @@ struct ContentView: View {
     }
 
     /// Size of the round / capsule glass controls in the Signing top bar.
-    private let barControlSize: CGFloat = 40
-    private let barSideMargin: CGFloat = 18
+    private let barControlSize: CGFloat = 44
+    /// Height of the search capsule (kept at 40 while the top buttons are 44).
+    private let searchBarHeight: CGFloat = 40
+    private let barSideMargin: CGFloat = 20
 
     /// [import] on one side, Edit + Back on the other (mirrored in English).
     /// The import button is a round glass button with the circled-lines icon;
@@ -396,7 +398,7 @@ struct ContentView: View {
             importMenuButtons
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 26, weight: .semibold))
+                .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(glyph)
                 .frame(width: size, height: size)
                 .fLiquidGlassPill(in: Circle())
@@ -432,9 +434,9 @@ struct ContentView: View {
                     .contentShape(Circle())
             } else {
                 Text(localized("Edit", "تعديل"))
-                    .font(T.sans(isArabic ? 17 : 15, .bold))
+                    .font(T.sans(isArabic ? 16 : 14.5, .bold))
                     .foregroundColor(glyph)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .frame(minWidth: 68)
                     .frame(height: size)
                     .fLiquidGlassPill(in: Capsule())
@@ -463,7 +465,7 @@ struct ContentView: View {
             router.isPresented = false
         } label: {
             Image(systemName: isArabic ? "chevron.right" : "chevron.left")
-                .font(.system(size: 19, weight: .bold))
+                .font(.system(size: 21, weight: .bold))
                 .foregroundColor(glyph)
                 .frame(width: size, height: size)
                 .fLiquidGlassPill(in: Circle())
@@ -490,7 +492,7 @@ struct ContentView: View {
         return ZStack {
             row
             Text(localized("Signing", "التوقيع"))
-                .font(T.sans(isArabic ? 17 : 16, .bold))
+                .font(T.sans(isArabic ? 16 : 15, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .allowsHitTesting(false)
@@ -507,9 +509,9 @@ struct ContentView: View {
             searchFocused = false
         } label: {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 17, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 32, height: 32)
+                .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -517,12 +519,12 @@ struct ContentView: View {
         let field = ZStack(alignment: isArabic ? .trailing : .leading) {
             if searchText.isEmpty {
                 Text(localized("Search", "بحث"))
-                    .font(T.sans(18, .bold))
+                    .font(T.sans(16.4, .bold))
                     .foregroundColor(T.isDark ? .white.opacity(0.48) : .black.opacity(0.35))
                     .allowsHitTesting(false)
             }
             TextField("", text: $searchText)
-                .font(T.sans(18, .bold))
+                .font(T.sans(16.4, .bold))
                 .foregroundColor(T.ink)
                 .multilineTextAlignment(isArabic ? .trailing : .leading)
                 .textInputAutocapitalization(.never)
@@ -532,7 +534,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity)
 
-        return HStack(spacing: 8) {
+        return HStack(spacing: 4) {
             if isArabic {
                 field
                 icon
@@ -542,8 +544,8 @@ struct ContentView: View {
             }
         }
         .environment(\.layoutDirection, .leftToRight)
-        .padding(.horizontal, 16)
-        .frame(height: barControlSize)
+        .padding(.horizontal, 10)
+        .frame(height: searchBarHeight)
         .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.93)))
         .overlay(
             Capsule().stroke(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1)
@@ -658,11 +660,11 @@ struct ContentView: View {
 
     private var emptyLibraryState: some View {
         VStack(spacing: 10) {
-            AnimatedEmptyBox(scale: 1.0 / 4.0)
-                .padding(.bottom, 8)
+            AnimatedEmptyBox(scale: 0.37)
+                .padding(.bottom, 19)
             Text(localized("Start by importing your first IPA file.",
                            "ابدأ عن طريق استيراد ملف IPA الأول الخاص بك."))
-                .font(T.sans(16, .medium))
+                .font(T.sans(14.7, .medium))
                 .foregroundColor(T.ink3)
                 .multilineTextAlignment(.center)
             Menu {
@@ -675,7 +677,7 @@ struct ContentView: View {
                     .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.90)))
                     .contentShape(Capsule())
             }
-            .padding(.top, 21)
+            .padding(.top, 7)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
