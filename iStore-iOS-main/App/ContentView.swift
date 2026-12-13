@@ -61,6 +61,15 @@ struct ContentView: View {
     @StateObject private var importProgress = ImportProgressModel()
     /// True while an IPA sent from the iOS share sheet is being imported.
     @State private var isSharedImport = false
+    @State private var sharedImportFailed = false
+
+    /// Imported IPAs live here: the launch cleanup doesn't scan this folder.
+    private static let importsDir: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Imported", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
     @State private var searchText = ""
     @State private var isEditing = false
     /// Keys of rows ticked in Edit mode: "imp:<path>" or "sig:<uuid>".
@@ -105,6 +114,11 @@ struct ContentView: View {
         }
             .animation(.easeInOut(duration: 0.25), value: isSharedImport)
             .onOpenURL { url in importSharedIPA(url) }
+            .task { await restoreImports() }
+            .alert(localized("The IPA could not be imported.", "تعذر استيراد ملف IPA."),
+                   isPresented: $sharedImportFailed) {
+                Button(localized("OK", "حسنًا"), role: .cancel) {}
+            }
             .animation(slideEnabled ? ForgePageSlide.animation : .easeInOut(duration: 0.2), value: router.isPresented)
             .onChange(of: install.installStatus, perform: { status in
                 if status.hasPrefix("Install failed") {
@@ -122,6 +136,7 @@ struct ContentView: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .istoreImportedAppsReset)) { _ in
+                importedAppURLs.forEach { try? FileManager.default.removeItem(at: $0) }
                 importedAppURLs = []
                 importedMeta = [:]
                 ipaURL = nil
@@ -921,7 +936,7 @@ struct ContentView: View {
             selectedIconURL = nil
         }
         // Only delete copies that live in iStore's own staging folder.
-        if url.path.hasPrefix(signer.workDir.path) {
+        if url.path.hasPrefix(signer.workDir.path) || url.path.hasPrefix(Self.importsDir.path) {
             try? FileManager.default.removeItem(at: url)
         }
         if importedAppURLs.isEmpty && history.records.isEmpty { isEditing = false }
@@ -1850,9 +1865,32 @@ struct ContentView: View {
             importProgress.fraction = 0.01
             await importIPA(url)
             isSharedImport = false
+            sharedImportFailed = !importedAppURLs.contains { $0.lastPathComponent == url.lastPathComponent }
             // iOS leaves a copy in Documents/Inbox; it isn't needed any more.
             if url.deletingLastPathComponent().lastPathComponent == "Inbox" {
                 try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+
+    /// Puts the previously imported apps back in the list after a relaunch.
+    @MainActor
+    private func restoreImports() async {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: Self.importsDir.path)) ?? []
+        let temporaryDirectory = signer.workDir
+        for name in names.sorted() where !name.hasPrefix(".") {
+            let url = Self.importsDir.appendingPathComponent(name)
+            if !importedAppURLs.contains(where: { $0.path == url.path }) {
+                importedAppURLs.append(url)
+            }
+            let result = await Task.detached(priority: .utility) {
+                IPAPreflightService.inspect(ipa: url, temporaryDirectory: temporaryDirectory)
+            }.value
+            if case .success(let inspection) = result {
+                importedMeta[url.path] = ImportedAppMeta(name: inspection.appName,
+                                                         iconURL: inspection.iconURL,
+                                                         version: inspection.shortVersion,
+                                                         bundleId: inspection.bundleIdentifier)
             }
         }
     }
@@ -1888,18 +1926,21 @@ struct ContentView: View {
         }
         defer { ticker.cancel() }
 
-        let destination = signer.workDir.appendingPathComponent(stagedName ?? source.lastPathComponent)
+        let destination = Self.importsDir.appendingPathComponent(stagedName ?? source.lastPathComponent)
         let copyTask = Task.detached(priority: .userInitiated) { () -> Bool in
             let scoped = source.startAccessingSecurityScopedResource()
             defer { if scoped { source.stopAccessingSecurityScopedResource() } }
             if source.standardizedFileURL == destination.standardizedFileURL { return true }
             try? FileManager.default.removeItem(at: destination)
-            do {
-                try FileManager.default.copyItem(at: source, to: destination)
-                return true
-            } catch {
-                return false
+            // Coordinated read: a shared file may still be in another app
+            // or in iCloud, and this makes iOS fetch it first.
+            var copied = false
+            var coordinationError: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: source, options: [],
+                                           error: &coordinationError) { readable in
+                copied = (try? FileManager.default.copyItem(at: readable, to: destination)) != nil
             }
+            return copied
         }
         guard await copyTask.value else {
             TopBannerCenter.shared.show(localized("The IPA could not be imported.",
