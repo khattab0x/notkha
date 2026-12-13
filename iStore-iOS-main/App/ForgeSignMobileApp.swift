@@ -220,6 +220,7 @@ private struct ForgeRootView: View {
                     .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
+                    .modifier(SolidTabBarBackdrop(color: theme.bg))
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
@@ -233,6 +234,7 @@ private struct ForgeRootView: View {
                     .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
+                    .modifier(SolidTabBarBackdrop(color: theme.bg))
             } label: {
                 Label {
                     Text("Apps")
@@ -251,6 +253,7 @@ private struct ForgeRootView: View {
                 .allowsHitTesting(!overlayShown)
                 // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                 .symbolVariant(.none)
+                .modifier(SolidTabBarBackdrop(color: theme.bg))
             } label: {
                 Label {
                     Text("Sources")
@@ -264,6 +267,7 @@ private struct ForgeRootView: View {
                     .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
+                    .modifier(SolidTabBarBackdrop(color: theme.bg))
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
@@ -279,6 +283,7 @@ private struct ForgeRootView: View {
                         .allowsHitTesting(!overlayShown)
                         // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                         .symbolVariant(.none)
+                        .modifier(SolidTabBarBackdrop(color: theme.bg))
                 } label: {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
@@ -295,6 +300,7 @@ private struct ForgeRootView: View {
                     .allowsHitTesting(!overlayShown)
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
+                    .modifier(SolidTabBarBackdrop(color: theme.bg))
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Search", ar: "بحث", ku: "گەڕان"))
@@ -454,6 +460,25 @@ private struct TabPageHold: ViewModifier {
                 }
             }
             .allowsHitTesting(!blocked)
+    }
+}
+
+/// Solid page colour behind the tab bar, so the bar looks the same on every
+/// page as it does over Settings > Appearance (content stops above it).
+private struct SolidTabBarBackdrop: ViewModifier {
+    let color: Color
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            // A zero-height view at the safe-area edge; its background fills
+            // only the area underneath, where the tab bar floats.
+            Color.clear
+                .frame(height: 0)
+                .background {
+                    color.ignoresSafeArea(.container, edges: .bottom)
+                }
+                .allowsHitTesting(false)
+        }
     }
 }
 
