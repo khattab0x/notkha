@@ -159,6 +159,8 @@ struct ContentView: View {
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
     private var libraryRed: Color { Color(hex: accentHex) }
+    /// Fixed neutral tint for the import pop-ups (menu + URL alert): no accent colour.
+    private var neutralTint: Color { T.isDark ? .white : .black }
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -199,27 +201,29 @@ struct ContentView: View {
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
-            .alert(localized("Import from URL", "استيراد من رابط"), isPresented: $showURLScreen) {
-                TextField("https://github.com/user/repo", text: $importURLText)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button(localized("Cancel", "إلغاء"), role: .cancel) {
-                    importURLText = ""
-                }
-                Button(localized("OK", "موافق")) {
-                    if IPALinkResolver.normalize(importURLText) != nil {
-                        importFromURL()
-                        importURLText = ""
-                    } else {
-                        TopBannerCenter.shared.show(localized("Enter a valid URL.", "أدخل رابطًا صحيحًا."))
+            .background {
+                // The alert lives on its own zero-size host so the neutral tint
+                // only affects the alert buttons (no accent colour on them).
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .alert(localized("Import from URL", "استيراد من رابط"), isPresented: $showURLScreen) {
+                        TextField("URL", text: $importURLText)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button(localized("Cancel", "إلغاء"), role: .cancel) {
+                            importURLText = ""
+                        }
+                        Button(localized("OK", "موافق")) {
+                            if IPALinkResolver.normalize(importURLText) != nil {
+                                importFromURL()
+                                importURLText = ""
+                            } else {
+                                TopBannerCenter.shared.show(localized("Enter a valid URL.", "أدخل رابطًا صحيحًا."))
+                            }
+                        }
                     }
-                }
-            } message: {
-                Text(localized(
-                    "Paste a direct IPA link or a GitHub project / release link.",
-                    "الصق رابط IPA مباشر أو رابط مشروع / إصدار من GitHub."
-                ))
+                    .tint(neutralTint)
             }
             .confirmationDialog(
                 localized("Choose an IPA", "اختر ملف IPA"),
@@ -370,6 +374,7 @@ struct ContentView: View {
             Label(localized("Import from Files", "استيراد من الملفات"), systemImage: "folder")
         }
         Button {
+            importURLText = ""   // always open empty so "URL" shows as a placeholder only
             showURLScreen = true
         } label: {
             Label(localized("IPA Link", "رابط IPA"), systemImage: "link")
@@ -404,6 +409,7 @@ struct ContentView: View {
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
+        .tint(neutralTint)
         .accessibilityLabel(localized("Import", "استيراد"))
 
         let hasSelection = !selectedKeys.isEmpty
@@ -677,6 +683,7 @@ struct ContentView: View {
                     .background(Capsule().fill(T.isDark ? Color(white: 0.12) : Color(white: 0.90)))
                     .contentShape(Capsule())
             }
+            .tint(neutralTint)
             .padding(.top, 7)
         }
         .frame(maxWidth: .infinity)
