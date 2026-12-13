@@ -454,6 +454,10 @@ struct KsignAppDetailSheet: View {
     /// Text beside the ring. Device mode: download time only. Server mode:
     /// "Installing…", then the time left until the iOS install prompt.
     private var installStatusText: String {
+        // Ring is full: the app has been handed to iOS.
+        if store.activeInstallID == app.id && store.ringProgress >= 1 && installMethod != "device" {
+            return localized("Installed", "تم التثبيت")
+        }
         if installMethod == "device" {
             return store.activeDownloadID == app.id ? downloadStatus : ""
         }
@@ -467,14 +471,15 @@ struct KsignAppDetailSheet: View {
     /// Time left while downloading.
     private var downloadStatus: String {
         guard let seconds = store.remainingSeconds else {
-            return installMethod == "device"
+            return installMethod == "device" || store.activeDownloadID == app.id
                 ? localized("Downloading…", "جاري التنزيل...")
                 : localized("Installing…", "جاري التثبيت...")
         }
         if seconds <= 0 { return "" }
         if seconds < 60 { return localized("\(seconds) sec", "\(seconds) ثانية") }
-        let minutes = (seconds + 59) / 60
-        return localized("\(minutes) min", "\(minutes) دقيقة")
+        let minutes = seconds / 60
+        let rest = seconds % 60
+        return localized("\(minutes) min \(rest) sec", "\(minutes) دقائق و\(rest) ثانية")
     }
 
     @ViewBuilder
