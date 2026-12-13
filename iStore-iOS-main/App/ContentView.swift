@@ -621,29 +621,34 @@ struct ContentView: View {
         } else {
             librarySectionHeader(localized("Signing History", "سجل التوقيع"),
                                  count: imported.count + signed.count)
-            if !signed.isEmpty {
-                ForEach(signed) { record in
-                    SwipeToDeleteRow(
-                        deleteTitle: localized("Delete", "حذف"),
-                        isEnabled: !isEditing,
-                        onDelete: { history.delete(record) }
-                    ) {
-                        signedRow(record)
-                    }
-                }
+            historyList(signed: signed, imported: imported)
+        }
+    }
+
+    /// A real `List`, so swipe-to-delete is the native iOS one. It doesn't scroll
+    /// by itself: its height fits the rows and the page scrolls as before.
+    private func historyList(signed: [SigningRecord], imported: [URL]) -> some View {
+        let rowHeight: CGFloat = 84
+        let title = localized("Delete", "حذف")
+        return List {
+            ForEach(signed) { record in
+                signedRow(record)
+                    .modifier(HistoryListRow(height: rowHeight, deleteTitle: title,
+                                             isEnabled: !isEditing,
+                                             onDelete: { history.delete(record) }))
             }
-            if !imported.isEmpty {
-                ForEach(imported, id: \.path) { url in
-                    SwipeToDeleteRow(
-                        deleteTitle: localized("Delete", "حذف"),
-                        isEnabled: !isEditing,
-                        onDelete: { removeImported(url) }
-                    ) {
-                        importedRow(url)
-                    }
-                }
+            ForEach(imported, id: \.path) { url in
+                importedRow(url)
+                    .modifier(HistoryListRow(height: rowHeight, deleteTitle: title,
+                                             isEnabled: !isEditing,
+                                             onDelete: { removeImported(url) }))
             }
         }
+        .listStyle(.plain)
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, rowHeight)
+        .frame(height: rowHeight * CGFloat(signed.count + imported.count))
     }
 
     private func librarySectionHeader(_ title: String, count: Int) -> some View {
@@ -2422,132 +2427,32 @@ enum SwipeGuard {
     }
 }
 
-/// Wraps a list row: drag it to the right to reveal a round "Delete" button
-/// on the left. Drag it back to the left (or tap the row) and it returns to
-/// its normal place without deleting anything.
-struct SwipeToDeleteRow<Content: View>: View {
+/// Signing history row: swipe it to the right to show "Delete" on the left.
+/// A full swipe deletes, as in the system apps.
+private struct HistoryListRow: ViewModifier {
+    let height: CGFloat
     let deleteTitle: String
     let isEnabled: Bool
     let onDelete: () -> Void
-    let content: Content
 
     @Environment(\.layoutDirection) private var layoutDirection
-    @Environment(\.forgeTheme) private var T
 
-    @State private var offset: CGFloat = 0
-    @State private var isOpen: Bool = false
-    /// 0 = not decided yet, 1 = horizontal drag, 2 = vertical drag (ignored).
-    @State private var dragAxis: Int = 0
-
-    init(deleteTitle: String,
-         isEnabled: Bool = true,
-         onDelete: @escaping () -> Void,
-         @ViewBuilder content: () -> Content) {
-        self.deleteTitle = deleteTitle
-        self.isEnabled = isEnabled
-        self.onDelete = onDelete
-        self.content = content()
-    }
-
-    private var openWidth: CGFloat { 104 }
-
-    var body: some View {
-        let deleteOpacity: Double = Double(min(1, max(0, offset / 50)))
-        let cardOpacity: Double = Double(min(1, max(0, offset / 40)))
-
-        return ZStack(alignment: .leading) {
-            deleteButton
-                .padding(.leading, 10)
-                .opacity(deleteOpacity)
-                .allowsHitTesting(isOpen)
-
-            content
-                .environment(\.layoutDirection, layoutDirection)
-                .background(
-                    Color.clear
-                        .fGlass(cornerRadius: 30)
-                        .opacity(cardOpacity)
-                )
-                .overlay(tapToCloseLayer)
-                .offset(x: offset)
-                .simultaneousGesture(dragGesture)
-        }
-        // Delete stays on the physical left in every language.
-        .environment(\.layoutDirection, .leftToRight)
-    }
-
-    @ViewBuilder
-    private var tapToCloseLayer: some View {
-        if isOpen {
-            // While open, a tap anywhere on the row just closes it.
-            Color.black.opacity(0.001)
-                .contentShape(Rectangle())
-                .onTapGesture { close() }
-        }
-    }
-
-    private var deleteButton: some View {
-        Button {
-            ForgeInteractionFeedback.playLightHaptic()
-            close()
-            onDelete()
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: "trash")
-                    .font(.system(size: 21, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 80, height: 46)
-                    .fGlassCapsule()
-                Text(deleteTitle)
-                    .font(T.sans(15, .medium))
-                    .foregroundColor(T.ink3)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(deleteTitle)
-    }
-
-    private func close() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-            isOpen = false
-            offset = 0
-        }
-    }
-
-    private var dragGesture: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { value in
-                guard isEnabled else { return }
-                if dragAxis == 0 {
-                    dragAxis = abs(value.translation.width) > abs(value.translation.height) ? 1 : 2
-                }
-                guard dragAxis == 1 else { return }
-                SwipeGuard.isDragging = true
-                let base: CGFloat = isOpen ? openWidth : 0
-                let raw: CGFloat = base + value.translation.width
-                if raw > openWidth {
-                    // Rubber-band past the open position.
-                    offset = openWidth + (raw - openWidth) * 0.25
-                } else {
-                    offset = max(0, raw)
-                }
-            }
-            .onEnded { value in
-                let wasHorizontal = (dragAxis == 1)
-                dragAxis = 0
-                if wasHorizontal {
-                    SwipeGuard.isDragging = false
-                    SwipeGuard.lastDragEnd = Date()
-                }
-                guard isEnabled, wasHorizontal else { return }
-                let base: CGFloat = isOpen ? openWidth : 0
-                let predicted: CGFloat = base + value.predictedEndTranslation.width
-                let passedHalf: Bool = predicted > openWidth * 0.5
-                let movedEnough: Bool = offset > openWidth * 0.25
-                let shouldOpen: Bool = passedHalf && movedEnough
-                withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.9)) {
-                    isOpen = shouldOpen
-                    offset = shouldOpen ? openWidth : 0
+    func body(content: Content) -> some View {
+        content
+            .frame(height: height)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            // The physical left edge in every language.
+            .swipeActions(edge: layoutDirection == .rightToLeft ? .trailing : .leading,
+                          allowsFullSwipe: true) {
+                if isEnabled {
+                    Button(role: .destructive) {
+                        ForgeInteractionFeedback.playLightHaptic()
+                        onDelete()
+                    } label: {
+                        Label(deleteTitle, systemImage: "trash")
+                    }
+                    .tint(Color(uiColor: .systemGray3))
                 }
             }
     }
