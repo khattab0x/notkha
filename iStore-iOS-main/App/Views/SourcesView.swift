@@ -1156,7 +1156,8 @@ struct RepoDetailSheet: View {
             .foregroundColor(blue)
             .frame(width: 75, height: 30)
             .background(
-                T.isDark ? Color(red: 0.08, green: 0.08, blue: 0.09) : Color.black.opacity(0.06),
+                isLoading ? Color.clear
+                    : (T.isDark ? Color(red: 0.08, green: 0.08, blue: 0.09) : Color.black.opacity(0.06)),
                 in: Capsule()
             )
             .contentShape(Capsule())
