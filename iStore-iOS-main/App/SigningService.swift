@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UniformTypeIdentifiers
 
 /// Bridges the zsign C++ engine into Swift and manages file staging.
@@ -39,6 +40,31 @@ final class SigningService: ObservableObject {
         }
     }
 
+    /// Turns the chosen picture into a square 180 px PNG. Returns nil for the
+    /// app's own extracted icon ("fs_icon_…"), so that one is left untouched.
+    nonisolated private static func preparedIcon(_ url: URL?, in folder: URL) -> URL? {
+        guard let url, !url.lastPathComponent.hasPrefix("fs_icon_"),
+              let image = UIImage(contentsOfFile: url.path),
+              image.size.width > 0, image.size.height > 0 else { return nil }
+        let side: CGFloat = 180
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let scale = side / min(image.size.width, image.size.height)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let data = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { _ in
+            image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2,
+                                  width: size.width, height: size.height))
+        }
+        let output = folder.appendingPathComponent("prepared-icon-\(UUID().uuidString.prefix(8)).png")
+        do {
+            try data.write(to: output, options: .atomic)
+            return output
+        } catch {
+            return nil
+        }
+    }
+
     /// Runs the zsign signing engine. Blocking — call from a background task.
     /// Returns success, a message, the signed bundle identifier, and version.
     nonisolated static func sign(ipa: URL, p12: URL, password: String, profile: URL,
@@ -58,7 +84,7 @@ final class SigningService: ObservableObject {
             bundleId.isEmpty ? nil : bundleId,
             displayName.isEmpty ? nil : displayName,
             shortVersion.isEmpty ? nil : shortVersion,
-            icon?.path,
+            preparedIcon(icon, in: tempDir)?.path,
             output.path,
             tempDir.path,
             removeExtensions ? 1 : 0,
