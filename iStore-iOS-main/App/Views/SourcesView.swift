@@ -704,6 +704,8 @@ struct RepoDetailSheet: View {
     }
 
     @State private var selectedApp: RepoApp?
+    /// App whose "Customize App" sheet is open (long-press menu).
+    @State private var customizeApp: RepoApp?
     @State private var searchText = ""
     @State private var sortMode: SortMode = .standard
     @FocusState private var searchFocused: Bool
@@ -797,6 +799,11 @@ struct RepoDetailSheet: View {
             .fullScreenCover(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
+            .sheet(item: $customizeApp) { app in
+                AppCustomizeSheet(app: app) { name, bundleID, iconURL in
+                    startCopies(app, count: 1, customName: name, customBundleID: bundleID, customIconURL: iconURL)
+                }
+            }
         }
         .floatingGlassBackButton(action: { dismiss() })
         .fullScreenCover(isPresented: $showNotifications) {
@@ -835,9 +842,9 @@ struct RepoDetailSheet: View {
             showNotifications = true
         } label: {
             Image(systemName: "bell")
-                .font(.system(size: 27, weight: .semibold))
+                .font(.system(size: 28, weight: .medium))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 52, height: 43)
+                .frame(width: 53, height: 44)
                 .contentShape(Capsule())
         }
         .buttonStyle(GlassTactileButtonStyle())
@@ -1027,15 +1034,12 @@ struct RepoDetailSheet: View {
 
     // MARK: Row
 
+    /// "Category • Version"; a missing part is simply left out.
     private func rowSubtitle(_ app: RepoApp) -> String {
-        let firstLine = (app.localizedDescription ?? "")
-            .split(whereSeparator: \.isNewline)
-            .first
-            .map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
-        let category = (app.category ?? "").trimmingCharacters(in: .whitespaces)
-        let detail = !category.isEmpty ? category : (!firstLine.isEmpty ? firstLine : (app.developerName ?? ""))
-        let version = app.version ?? ""
-        return [detail, version].filter { !$0.isEmpty }.joined(separator: " \u{2022} ")
+        [app.category, app.version]
+            .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " \u{2022} ")
     }
 
     private func appRow(_ app: RepoApp) -> some View {
@@ -1051,10 +1055,12 @@ struct RepoDetailSheet: View {
                             .font(T.sans(20, .bold))
                             .foregroundColor(T.ink)
                             .lineLimit(1)
-                        Text(rowSubtitle(app))
-                            .font(T.sans(16, .medium))
-                            .foregroundColor(T.ink3)
-                            .lineLimit(1)
+                        if !rowSubtitle(app).isEmpty {
+                            Text(rowSubtitle(app))
+                                .font(T.sans(16, .medium))
+                                .foregroundColor(T.ink3)
+                                .lineLimit(1)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1067,6 +1073,54 @@ struct RepoDetailSheet: View {
         .padding(.horizontal, 2)
         .padding(.vertical, 15.5)
         .frame(maxWidth: .infinity)
+        // Long press: Repeat App / Customize App (same as the Apps tab).
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contextMenu {
+            if installMethod != "device" && app.downloadURL != nil && store.activeInstallID == nil {
+                Menu {
+                    ForEach(1...5, id: \.self) { count in
+                        Button {
+                            ForgeInteractionFeedback.playLightHaptic()
+                            startCopies(app, count: count)
+                        } label: {
+                            NeutralMenuLabel(title: isArabic ? "نسخة \(count)" : "Copy \(count)",
+                                             icon: "\(count).circle")
+                        }
+                    }
+                } label: {
+                    NeutralMenuLabel(title: isArabic ? "تكرار التطبيق" : "Repeat App",
+                                     icon: "plus.square.on.square")
+                }
+                Button {
+                    ForgeInteractionFeedback.playLightHaptic()
+                    customizeApp = app
+                } label: {
+                    NeutralMenuLabel(title: isArabic ? "تخصيص التطبيق" : "Customize App",
+                                     icon: "slider.horizontal.3")
+                }
+            }
+        }
+    }
+
+    /// Creates `count` separately signed copies one after another. A custom
+    /// name / bundle ID / icon comes from the Customize sheet.
+    private func startCopies(_ app: RepoApp, count: Int, customName: String? = nil,
+                             customBundleID: String? = nil, customIconURL: URL? = nil) {
+        guard app.downloadURL != nil, store.activeInstallID == nil else { return }
+        Task { @MainActor in
+            store.installError = nil
+            for _ in 0..<max(count, 1) {
+                await store.download(app, asAdditionalCopy: true, customName: customName,
+                                     customBundleID: customBundleID, customIconURL: customIconURL)
+                guard store.activeInstallID != nil, store.downloadError == nil,
+                      store.installError == nil else { break }
+                // Wait for signing + installing before the next copy.
+                while store.activeInstallID != nil && !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                }
+                if store.installError != nil || store.downloadError != nil { break }
+            }
+        }
     }
 
     @AppStorage("app.installMethod") private var installMethod = "server"
@@ -1088,7 +1142,7 @@ struct RepoDetailSheet: View {
         } label: {
             Group {
                 if isLoading {
-                    InstallLoadingAnimation(color: blue)
+                    InstallStopRing(progress: store.ringProgress, color: blue)
                 } else {
                     Text(installMethod == "device"
      ? (isArabic ? "تنزيل" : "DOWNLOAD")
