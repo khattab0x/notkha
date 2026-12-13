@@ -698,22 +698,57 @@ struct AppearanceSettingsView: View {
         AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
     }
 
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.layoutDirection) private var baseDirection
+
     var body: some View {
-        ForgeScreen(title: tr("Appearance", "المظهر", "ڕووکار")) {
-            VStack(spacing: 0) {
-                sectionTitle(tr("Sources", "المصادر", "سەرچاوەکان"), topPadding: 0)
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    sectionTitle(tr("Sources", "المصادر", "سەرچاوەکان"), topPadding: 0)
 
-                sourcesCard
-                    .flatRowSurface(radius: 32)
-                    .padding(.horizontal, T.pad)
+                    sourcesCard
+                        .flatRowSurface(radius: 32)
+                        .padding(.horizontal, T.pad)
 
-                sectionTitle(tr("App Color", "لون التطبيق", "ڕەنگی بەرنامە"), topPadding: 26)
+                    sectionTitle(tr("App Color", "لون التطبيق", "ڕەنگی بەرنامە"), topPadding: 26)
 
-                colorCard
-                    .flatRowSurface(radius: 32)
-                    .padding(.horizontal, T.pad)
+                    colorCard
+                        .flatRowSurface(radius: 32)
+                        .padding(.horizontal, T.pad)
+                }
+                .padding(.top, 10)
+                .padding(.bottom, 40)
+                .environment(\.layoutDirection, baseDirection)
             }
+            // Native iOS scroll bar, on the left in Arabic / Kurdish.
+            .scrollIndicators(.visible)
+            .environment(\.layoutDirection, isRTL ? .rightToLeft : baseDirection)
+            .scrollContentBackground(.hidden)
+            .safeAreaInset(edge: .top, spacing: 0) { pinnedHeader }
+            .background { ForgeBackdrop() }
+            .toolbar(.hidden, for: .navigationBar)
         }
+    }
+
+    /// Stays at the top while the page scrolls under it.
+    private var pinnedHeader: some View {
+        ZStack {
+            Text(tr("Appearance", "المظهر", "ڕووکار"))
+                .font(T.sans(16.5, .bold))
+                .foregroundColor(T.ink)
+                .lineLimit(1)
+            DirectionalGlassBackButton(action: { dismiss() })
+        }
+        .frame(height: 44)
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 10)
+        .background(.ultraThinMaterial, ignoresSafeAreaEdges: .top)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(T.rule2).frame(height: AppStroke.hairline)
+        }
+        .environment(\.layoutDirection, baseDirection)
     }
 
     // MARK: Sources preview card (Standard / Large description)
