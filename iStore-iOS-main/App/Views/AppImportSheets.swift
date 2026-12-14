@@ -164,9 +164,9 @@ private struct EditorBackButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: AppLanguage.usesArabicScript(languageCode) ? "chevron.right" : "chevron.left")
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 39, height: 39)
+                .frame(width: 44, height: 44)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
@@ -193,7 +193,7 @@ private struct EditorTopBar<Trailing: View>: View {
     var body: some View {
         ZStack {
             Text(title)
-                .font(T.sans(17, .bold))
+                .font(T.sans(18, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .padding(.horizontal, 120)
@@ -203,9 +203,51 @@ private struct EditorTopBar<Trailing: View>: View {
                 trailing
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 8)
+        .padding(.horizontal, 20)
         .padding(.bottom, 10)
+    }
+}
+
+/// A much lighter blur than the system materials, so scrolled text keeps its
+/// shape behind the bar. `amount` runs from 0 (none) to 1 (full blur).
+private struct SoftBlur: UIViewRepresentable {
+    let amount: CGFloat
+
+    func makeUIView(context: Context) -> SoftBlurView {
+        let view = SoftBlurView(effect: nil)
+        view.amount = amount
+        NotificationCenter.default.addObserver(view,
+                                               selector: #selector(SoftBlurView.apply),
+                                               name: UIApplication.willEnterForegroundNotification,
+                                               object: nil)
+        return view
+    }
+
+    func updateUIView(_ view: SoftBlurView, context: Context) {}
+}
+
+private final class SoftBlurView: UIVisualEffectView {
+    var amount: CGFloat = 0.2
+    private var animator: UIViewPropertyAnimator?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        apply()
+    }
+
+    /// Holds a blur animation part-way; iOS drops it in the background, so
+    /// it is rebuilt on return.
+    @objc func apply() {
+        animator?.stopAnimation(true)
+        animator = nil
+        effect = nil
+        guard window != nil else { return }
+        let next = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak self] in
+            self?.effect = UIBlurEffect(style: .regular)
+        }
+        next.pausesOnCompletion = true
+        next.fractionComplete = amount
+        animator = next
     }
 }
 
@@ -221,12 +263,12 @@ private struct EditorPill: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(T.sans(AppLanguage.usesArabicScript(languageCode) ? 16 : 15, .semibold))
+                .font(T.sans(AppLanguage.usesArabicScript(languageCode) ? 18 : 16, .semibold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .lineLimit(1)
-                .padding(.horizontal, 14)
-                .frame(minWidth: 104)
-                .frame(height: 39)
+                .padding(.horizontal, 16)
+                .frame(minWidth: 116)
+                .frame(height: 44)
                 .fLiquidGlassPill(in: Capsule())
                 .contentShape(Capsule())
         }
@@ -669,9 +711,9 @@ struct AppEditorSheet: View {
             }
             .background {
                 // Frosted bar, pinned with the buttons; content blurs as it scrolls under.
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Color(uiColor: .systemBackground).opacity(0.2))
+                SoftBlur(amount: 0.18)
+                    // Dims what passes underneath; lower = text shows more clearly.
+                    .overlay((T.isDark ? Color(white: 0.08) : T.bg).opacity(0.76))
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(T.rule).frame(height: 0.5)
                     }
@@ -827,9 +869,9 @@ struct AppEditorSheet: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                 Text(tr("Add", "إضافة"))
-                    .font(T.sans(isArabic ? 15 : 14, .bold))
+                    .font(T.sans(isArabic ? 17 : 16, .bold))
             }
             .foregroundColor(editorBlue)
             .contentShape(Rectangle())
