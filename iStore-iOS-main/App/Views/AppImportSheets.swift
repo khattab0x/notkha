@@ -160,26 +160,6 @@ private struct EditorScrollOffsetKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
-/// Round 44pt back button used in the editor top bar (same size as the other round buttons in the app).
-private struct EditorBackButton: View {
-    let action: () -> Void
-    @Environment(\.forgeTheme) private var T
-    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: AppLanguage.usesArabicScript(languageCode) ? "chevron.right" : "chevron.left")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 44, height: 44)
-                .fLiquidGlassPill(in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(GlassTactileButtonStyle())
-        .accessibilityLabel(AppLanguage.pick(languageCode, en: "Back", ar: "رجوع", ku: "گەڕانەوە"))
-    }
-}
-
 /// Round back button on the leading edge, centred title, optional pill on the
 /// trailing edge (Reset on the main page, Save on the field pages).
 private struct EditorTopBar<Trailing: View>: View {
@@ -198,18 +178,19 @@ private struct EditorTopBar<Trailing: View>: View {
     var body: some View {
         ZStack {
             Text(title)
-                .font(T.sans(18, .bold))
+                .font(T.sans(16.5, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .padding(.horizontal, 120)
             HStack(spacing: 0) {
-                EditorBackButton(action: onBack)
+                GlassBackButton(action: onBack)
                 Spacer(minLength: 0)
                 trailing
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
+        // Same metrics as the Appearance page header.
+        .frame(height: 44)
+        .padding(.horizontal, 20)
         .padding(.bottom, 10)
     }
 }
@@ -688,8 +669,9 @@ struct AppEditorSheet: View {
             .background {
                 Rectangle()
                     .fill(.ultraThinMaterial)
+                    .overlay(Color(uiColor: .systemBackground).opacity(0.55))
                     .overlay(alignment: .bottom) {
-                        Rectangle().fill(T.rule).frame(height: 0.5)
+                        Rectangle().fill(T.rule2).frame(height: AppStroke.hairline)
                     }
                     .ignoresSafeArea(edges: .top)
                     .opacity(isScrolled ? 1 : 0)
