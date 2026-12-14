@@ -155,9 +155,24 @@ private struct EditorPlainBackdrop: View {
     }
 }
 
-private struct EditorScrollOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+/// Round 44pt back button used in the editor top bar (same size as the other round buttons in the app).
+private struct EditorBackButton: View {
+    let action: () -> Void
+    @Environment(\.forgeTheme) private var T
+    @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: AppLanguage.usesArabicScript(languageCode) ? "chevron.right" : "chevron.left")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(T.isDark ? .white : .black)
+                .frame(width: 44, height: 44)
+                .fLiquidGlassPill(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(GlassTactileButtonStyle())
+        .accessibilityLabel(AppLanguage.pick(languageCode, en: "Back", ar: "رجوع", ku: "گەڕانەوە"))
+    }
 }
 
 /// Round back button on the leading edge, centred title, optional pill on the
@@ -178,19 +193,18 @@ private struct EditorTopBar<Trailing: View>: View {
     var body: some View {
         ZStack {
             Text(title)
-                .font(T.sans(16.5, .bold))
+                .font(T.sans(18, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .padding(.horizontal, 120)
             HStack(spacing: 0) {
-                GlassBackButton(action: onBack)
+                EditorBackButton(action: onBack)
                 Spacer(minLength: 0)
                 trailing
             }
         }
-        // Same metrics as the Appearance page header.
-        .frame(height: 44)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
         .padding(.bottom, 10)
     }
 }
@@ -355,7 +369,6 @@ struct AppEditorSheet: View {
     @State private var removeAds = false
     @State private var fixLogin = false
     @State private var fixAppIssues = false
-    @State private var isScrolled = false
     @State private var cloneBase: (name: String, bundle: String)?
     @State private var showCertPicker = false
     @State private var pendingP12: URL?
@@ -646,19 +659,6 @@ struct AppEditorSheet: View {
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 20)
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(key: EditorScrollOffsetKey.self,
-                                           value: proxy.frame(in: .named("editorScroll")).minY)
-                }
-            )
-        }
-        .coordinateSpace(name: "editorScroll")
-        .onPreferenceChange(EditorScrollOffsetKey.self) { offset in
-            let scrolled = offset < -2
-            if scrolled != isScrolled {
-                withAnimation(.easeInOut(duration: 0.18)) { isScrolled = scrolled }
-            }
         }
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -667,14 +667,14 @@ struct AppEditorSheet: View {
                 EditorPill(title: tr("Reset", "إعادة تعيين"), action: resetEditor)
             }
             .background {
+                // Frosted bar, pinned with the buttons; content blurs as it scrolls under.
                 Rectangle()
                     .fill(.ultraThinMaterial)
                     .overlay(Color(uiColor: .systemBackground).opacity(0.55))
                     .overlay(alignment: .bottom) {
-                        Rectangle().fill(T.rule2).frame(height: AppStroke.hairline)
+                        Rectangle().fill(T.rule).frame(height: 0.5)
                     }
                     .ignoresSafeArea(edges: .top)
-                    .opacity(isScrolled ? 1 : 0)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
