@@ -363,6 +363,7 @@ struct AppEditorSheet: View {
     @State private var showIconDocumentPicker = false
     @State private var showDylibFileImporter = false
     @State private var showDylibError = false
+    @State private var inspectedDylib: DylibSelection?
     @State private var showShareSheet = false
     @State private var showShareError = false
     @State private var showCertificates = false
@@ -569,6 +570,11 @@ struct AppEditorSheet: View {
                 showDylibFileImporter = false
             })
             .ignoresSafeArea()
+        }
+        .sheet(item: $inspectedDylib) { selection in
+            DylibInfoSheet(url: selection.url,
+                           installPath: installPath(for: selection.url),
+                           arabic: isArabic)
         }
         .sheet(isPresented: $showShareSheet) {
             if let shareURL {
@@ -943,26 +949,16 @@ struct AppEditorSheet: View {
     private var toolsCard: some View {
         VStack(spacing: 0) {
             cardHeader(tr("Modification Tools", "أدوات التعديل"), icon: "wand.and.stars", tint: Color(red: 0.2, green: 0.6, blue: 0.95))
-            HStack(spacing: 12) {
-                titleStack(tr("Add Dylib or DEB", "إضافة دايلب أو DEB"),
-                           tr("Inject dylib & deb files and external tools into the app",
-                              "حقن ملفات dylib و deb وأدوات خارجية في التطبيق"))
-                addButton { showDylibFileImporter = true }
-            }
-            .padding(.vertical, 5)
-            if !dylibURLs.isEmpty {
-                divider
+            if dylibURLs.isEmpty {
+                HStack(spacing: 12) {
+                    titleStack(tr("Add Dylib or DEB", "إضافة دايلب أو DEB"),
+                               tr("Inject dylib & deb files and external tools into the app",
+                                  "حقن ملفات dylib و deb وأدوات خارجية في التطبيق"))
+                    addButton { showDylibFileImporter = true }
+                }
+                .padding(.vertical, 5)
+            } else {
                 tweaksList
-                divider
-                injectionRow(icon: "doc.badge.gearshape",
-                             label: tr("Injection Path", "مسار الحقن"),
-                             selection: $injectionPath,
-                             options: ["@executable_path", "@rpath"])
-                divider
-                injectionRow(icon: "folder.badge.gearshape",
-                             label: tr("Injection Folder", "مجلد الحقن"),
-                             selection: $injectionFolder,
-                             options: ["/", "/Frameworks/"])
             }
             divider
             radioRow(tr("Unlock App Features", "فتح مميزات التطبيق"),
@@ -990,35 +986,63 @@ struct AppEditorSheet: View {
         .editorCard()
     }
 
+    private func installPath(for url: URL) -> String {
+        injectionPath + injectionFolder + url.lastPathComponent
+    }
+
     private var tweaksList: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(dylibURLs.enumerated()), id: \.offset) { index, url in
-                if index > 0 { divider }
-                HStack(spacing: 12) {
-                    Image(systemName: "shippingbox.fill")
-                        .font(.system(size: 18))
-                        .foregroundColor(injectionAccent)
-                        .frame(width: 24)
-                    Text(url.lastPathComponent)
-                        .font(T.sans(17, .medium))
-                        .foregroundColor(T.ink)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 8)
-                    Button {
-                        onRemoveDylib(url)
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .font(.system(size: 22))
-                            .foregroundColor(T.ink3)
-                            .contentShape(Rectangle())
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "puzzlepiece.extension.fill")
+                    .font(.system(size: 16))
+                    .foregroundColor(editorBlue)
+                Text(tr("Added tools and plugins", "الأدوات والملحقات المضافة"))
+                    .font(T.sans(isArabic ? 15 : 14, .bold))
+                    .foregroundColor(T.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(verbatim: "\(dylibURLs.count)")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: 17, minHeight: 16)
+                    .background(Capsule().fill(editorBlue))
+                Spacer(minLength: 8)
+                Button {
+                    showDylibFileImporter = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                        Text(tr("Add", "إضافة"))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Remove", "إزالة"))
+                    .font(T.sans(isArabic ? 15 : 14, .bold))
+                    .foregroundColor(editorBlue)
+                    .contentShape(Rectangle())
                 }
-                .frame(height: 49)
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 4)
+
+            ForEach(dylibURLs, id: \.path) { url in
+                DylibCard(url: url,
+                          installPath: installPath(for: url),
+                          arabic: isArabic,
+                          onInfo: { inspectedDylib = DylibSelection(url: url) },
+                          onDelete: { onRemoveDylib(url) })
+                    .contextMenu {
+                        // Long press: injection settings (apply to every dylib).
+                        Picker(tr("Injection Path", "مسار الحقن"), selection: $injectionPath) {
+                            ForEach(["@executable_path", "@rpath"], id: \.self) { Text(verbatim: $0).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        Picker(tr("Injection Folder", "مجلد الحقن"), selection: $injectionFolder) {
+                            ForEach(["/", "/Frameworks/"], id: \.self) { Text(verbatim: $0).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                    }
             }
         }
+        .padding(.bottom, 8)
     }
 
     // MARK: Signing card
@@ -1520,4 +1544,304 @@ struct PlainRow: View {
         }
         .buttonStyle(GlassTactileButtonStyle())
     }
+}
+
+// MARK: - Dylib cards
+
+
+/// Details read straight from a staged dylib's Mach-O header.
+struct DylibInfo: Sendable {
+    var size: Int64 = 0
+    var architectures: [String] = []
+    var installName: String?
+    var dependencies: [String] = []
+
+    var architectureText: String {
+        architectures.isEmpty ? "—" : architectures.joined(separator: ", ")
+    }
+
+    func sizeText(arabic: Bool) -> String {
+        size.formatted(.byteCount(style: .file)
+            .locale(Locale(identifier: arabic ? "ar_AE" : "en_US")))
+    }
+
+    static func read(_ url: URL) -> DylibInfo {
+        var info = DylibInfo()
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return info }
+        info.size = Int64(data.count)
+        let bytes = [UInt8](data)
+
+        func u32(_ offset: Int, bigEndian: Bool = false) -> UInt32? {
+            guard offset >= 0, offset + 4 <= bytes.count else { return nil }
+            let value = (0..<4).reduce(UInt32(0)) { $0 | UInt32(bytes[offset + $1]) << (8 * $1) }
+            return bigEndian ? value.byteSwapped : value
+        }
+
+        func string(_ start: Int, _ end: Int) -> String? {
+            guard start >= 0, start < end, end <= bytes.count else { return nil }
+            return String(decoding: bytes[start..<end].prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+
+        // Fat files list one slice per architecture; thin files are one slice.
+        var slices = [0]
+        if u32(0, bigEndian: true) == 0xcafebabe, let count = u32(4, bigEndian: true), count < 20 {
+            slices = (0..<Int(count)).compactMap { u32(8 + $0 * 20 + 8, bigEndian: true).map(Int.init) }
+        }
+
+        for base in slices {
+            guard let magic = u32(base), magic == 0xfeedfacf || magic == 0xfeedface,
+                  let cpu = u32(base + 4), let subtype = u32(base + 8),
+                  let commandCount = u32(base + 16) else { continue }
+            let arch: String
+            switch cpu {
+            case 0x0100000c: arch = subtype & 0x00ffffff == 2 ? "arm64e" : "arm64"
+            case 0x0000000c: arch = "armv7"
+            case 0x01000007: arch = "x86_64"
+            default: arch = "unknown"
+            }
+            if !info.architectures.contains(arch) { info.architectures.append(arch) }
+
+            var offset = base + (magic == 0xfeedfacf ? 32 : 28)
+            for _ in 0..<min(commandCount, 4096) {
+                guard let command = u32(offset), let length = u32(offset + 4), length >= 8 else { break }
+                // LC_ID_DYLIB, then load / weak / reexport / upward dependencies.
+                let isID = command == 0xd
+                let isDependency = [0xc, 0x80000018, 0x8000001f, 0x80000023].contains(command)
+                if isID || isDependency,
+                   let nameOffset = u32(offset + 8),
+                   let name = string(offset + Int(nameOffset), offset + Int(length)) {
+                    if isID {
+                        info.installName = name
+                    } else {
+                        let short = (name as NSString).lastPathComponent
+                        if !info.dependencies.contains(short) { info.dependencies.append(short) }
+                    }
+                }
+                offset += Int(length)
+            }
+        }
+        return info
+    }
+}
+
+private let dylibBlue = Color(red: 0.25, green: 0.55, blue: 0.97)
+
+private struct DylibBadge: View {
+    var body: some View {
+        Text(verbatim: "DYLIB")
+            .font(.system(size: 9, weight: .heavy))
+            .foregroundColor(dylibBlue)
+            .padding(.horizontal, 6)
+            .frame(height: 14)
+            .background(Capsule().fill(dylibBlue.opacity(0.16)))
+            .overlay(Capsule().strokeBorder(dylibBlue.opacity(0.3), lineWidth: 1))
+    }
+}
+
+/// One added dylib inside the Modification Tools card.
+struct DylibCard: View {
+    let url: URL
+    let installPath: String
+    let arabic: Bool
+    let onInfo: () -> Void
+    let onDelete: () -> Void
+
+    @Environment(\.forgeTheme) private var T
+    @State private var info = DylibInfo()
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: "puzzlepiece.extension.fill")
+                .font(.system(size: 19))
+                .foregroundColor(dylibBlue)
+                .frame(width: 38, height: 38)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(dylibBlue.opacity(0.15)))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(dylibBlue.opacity(0.28), lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(url.deletingPathExtension().lastPathComponent)
+                        .font(.system(size: 14.5, weight: .bold))
+                        .foregroundColor(T.ink)
+                        .lineLimit(1)
+                    DylibBadge()
+                }
+                Text(verbatim: "\(info.sizeText(arabic: arabic))  •  \(info.architectureText)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(T.ink3)
+                Text(verbatim: installPath)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(T.ink3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button(action: onInfo) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(dylibBlue)
+                    .frame(width: 26, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(arabic ? "معلومات الملحق" : "Plugin info")
+
+            Button(action: onDelete) {
+                Image(systemName: "trash")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(.red.opacity(0.85))
+                    .frame(width: 24, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(arabic ? "إزالة" : "Remove")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .frame(minHeight: 61)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+            .fill(T.isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.04)))
+        .task(id: url) { info = DylibInfo.read(url) }
+    }
+}
+
+/// The "Plugin Info" sheet.
+struct DylibInfoSheet: View {
+    let url: URL
+    let installPath: String
+    let arabic: Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var info = DylibInfo()
+
+    private func tr(_ en: String, _ ar: String) -> String { arabic ? ar : en }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 15) {
+                    headerCard
+                    detailsCard
+                    listCard(title: tr("Embedded dylibs to inject", "ملفات الدايلب المضمنة للحقن"),
+                             icon: "puzzlepiece.extension",
+                             tint: .purple,
+                             items: [url.lastPathComponent],
+                             monospaced: true)
+                    if !info.dependencies.isEmpty {
+                        listCard(title: tr("Required dependencies", "التبعيات المطلوبة"),
+                                 icon: "externaldrive.connected.to.line.below",
+                                 tint: dylibBlue,
+                                 items: info.dependencies,
+                                 monospaced: false)
+                    }
+                }
+                .padding(15)
+            }
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            .navigationTitle(tr("Plugin Info", "معلومات الملحق"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Close", "إغلاق")) { dismiss() }
+                }
+            }
+        }
+        .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+        .task { info = DylibInfo.read(url) }
+    }
+
+    private var headerCard: some View {
+        VStack(spacing: 9) {
+            Image(systemName: "puzzlepiece.extension.fill")
+                .font(.system(size: 32))
+                .foregroundColor(dylibBlue)
+                .frame(width: 65, height: 65)
+                .background(Circle().fill(dylibBlue.opacity(0.17)))
+            Text(url.deletingPathExtension().lastPathComponent)
+                .font(.system(size: 18, weight: .heavy))
+                .multilineTextAlignment(.center)
+            DylibBadge()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+        .modifier(SheetCard())
+    }
+
+    private var detailsCard: some View {
+        VStack(spacing: 0) {
+            row("doc", tr("File name", "اسم الملف"), url.lastPathComponent)
+            line
+            row("scalemass", tr("File size", "حجم الملف"), info.sizeText(arabic: arabic))
+            line
+            row("shippingbox", tr("Bundle identifier", "معرف الحزمة"), info.installName ?? installPath)
+            line
+            row("cpu", tr("Architecture", "المعمارية"), info.architectureText)
+            line
+            row("link", tr("Install path", "مسار التثبيت"), installPath)
+        }
+        .modifier(SheetCard())
+    }
+
+    private var line: some View {
+        Divider().padding(.leading, 38)
+    }
+
+    private func row(_ icon: String, _ label: String, _ value: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(dylibBlue)
+                .frame(width: 18)
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(.secondary)
+                .layoutPriority(1)
+            Spacer(minLength: 8)
+            Text(verbatim: value)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, 13)
+        .frame(height: 36)
+    }
+
+    private func listCard(title: String, icon: String, tint: Color,
+                          items: [String], monospaced: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(tint)
+                Text(title)
+                    .font(.system(size: 13, weight: .bold))
+            }
+            ForEach(items, id: \.self) { item in
+                HStack(spacing: 9) {
+                    Circle().fill(tint).frame(width: 6, height: 6)
+                    Text(verbatim: item)
+                        .font(.system(size: 12, weight: .semibold, design: monospaced ? .monospaced : .default))
+                        .foregroundColor(monospaced ? .primary : .secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(13)
+        .modifier(SheetCard())
+    }
+}
+
+private struct SheetCard: ViewModifier {
+    func body(content: Content) -> some View {
+        content.background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color(uiColor: .secondarySystemGroupedBackground)))
+    }
+}
+
+/// `sheet(item:)` needs an Identifiable value.
+struct DylibSelection: Identifiable {
+    let url: URL
+    var id: String { url.path }
 }
