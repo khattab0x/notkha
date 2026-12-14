@@ -164,9 +164,9 @@ private struct EditorBackButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: AppLanguage.usesArabicScript(languageCode) ? "chevron.right" : "chevron.left")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 18, weight: .bold))
                 .foregroundColor(T.isDark ? .white : .black)
-                .frame(width: 44, height: 44)
+                .frame(width: 39, height: 39)
                 .fLiquidGlassPill(in: Circle())
                 .contentShape(Circle())
         }
@@ -193,7 +193,7 @@ private struct EditorTopBar<Trailing: View>: View {
     var body: some View {
         ZStack {
             Text(title)
-                .font(T.sans(18, .bold))
+                .font(T.sans(17, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .padding(.horizontal, 120)
@@ -203,8 +203,8 @@ private struct EditorTopBar<Trailing: View>: View {
                 trailing
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
         .padding(.bottom, 10)
     }
 }
@@ -221,11 +221,12 @@ private struct EditorPill: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(T.sans(AppLanguage.usesArabicScript(languageCode) ? 18 : 16, .semibold))
+                .font(T.sans(AppLanguage.usesArabicScript(languageCode) ? 16 : 15, .semibold))
                 .foregroundColor(T.isDark ? .white : .black)
                 .lineLimit(1)
-                .padding(.horizontal, 22)
-                .frame(height: 44)
+                .padding(.horizontal, 14)
+                .frame(minWidth: 104)
+                .frame(height: 39)
                 .fLiquidGlassPill(in: Capsule())
                 .contentShape(Capsule())
         }
@@ -670,7 +671,7 @@ struct AppEditorSheet: View {
                 // Frosted bar, pinned with the buttons; content blurs as it scrolls under.
                 Rectangle()
                     .fill(.ultraThinMaterial)
-                    .overlay(Color(uiColor: .systemBackground).opacity(0.55))
+                    .overlay(Color(uiColor: .systemBackground).opacity(0.2))
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(T.rule).frame(height: 0.5)
                     }
@@ -826,9 +827,9 @@ struct AppEditorSheet: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                 Text(tr("Add", "إضافة"))
-                    .font(T.sans(isArabic ? 17 : 16, .bold))
+                    .font(T.sans(isArabic ? 15 : 14, .bold))
             }
             .foregroundColor(editorBlue)
             .contentShape(Rectangle())
