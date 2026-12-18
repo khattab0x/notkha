@@ -51,7 +51,8 @@ struct KsignAppDetailSheet: View {
     @State private var isDownloading = false
     @State private var showCustomizeSheet = false
     @State private var showCompactBar = false
-    @State private var viewerStartIndex: ScreenshotViewerItem?
+    @State private var viewerItem: DeviceShotViewerItem?
+    @State private var showIPad = false
     // Description translation (nil = original text).
     @State private var translatedLang: String?
     @State private var translations: [String: String] = [:]
@@ -84,7 +85,7 @@ struct KsignAppDetailSheet: View {
                         header
                         divider.padding(.top, 15)
                         statsRow
-                        if !app.screenshotURLs.isEmpty {
+                        if !app.screenshotURLs.isEmpty || !app.ipadScreenshotURLs.isEmpty {
                             divider
                             previewSection
                         }
@@ -652,60 +653,95 @@ struct KsignAppDetailSheet: View {
 
     // MARK: Preview (screenshots)
 
+    private let phoneShotHeight: CGFloat = 399
+    private let padShotHeight: CGFloat = 340
+
     private var previewSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let phone = app.screenshotURLs
+        let pad = app.ipadScreenshotURLs
+        let both = !phone.isEmpty && !pad.isEmpty
+
+        return VStack(alignment: .leading, spacing: 14) {
             Text(localized("Preview", "معاينة"))
                 .font(T.sans(22, .bold))
                 .foregroundColor(primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, sidePad + 1)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
-                    ForEach(Array(app.screenshotURLs.enumerated()), id: \.offset) { index, url in
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFit()
-                            case .failure:
-                                Color.gray.opacity(0.18)
-                                    .frame(width: 200, height: 356)
-                                    .overlay {
-                                        Image(systemName: "photo").foregroundColor(T.ink3)
-                                    }
-                            default:
-                                ProgressView()
-                                    .tint(T.ink3)
-                                    .frame(width: 200, height: 356)
-                                    .background(Color.gray.opacity(0.12))
-                            }
-                        }
-                        // Landscape shots fit the screen width, portrait shots are 356 tall.
-                        .frame(maxWidth: previewCardMaxWidth, maxHeight: 356)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(T.rule, lineWidth: AppStroke.hairline)
-                        }
-                        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .onTapGesture {
-                            viewerStartIndex = ScreenshotViewerItem(index: index)
-                        }
+            if !phone.isEmpty {
+                screenshotStrip(phone, height: phoneShotHeight)
+                if both {
+                    // iPhone + iPad: collapsed shows both icons, expanded splits them.
+                    deviceRow(
+                        icons: showIPad ? ["iphone"] : ["iphone", "ipad"],
+                        title: showIPad ? "iPhone" : localized("iPhone & iPad", "iPhone و iPad"),
+                        chevron: showIPad ? "chevron.up" : "chevron.down"
+                    ) {
+                        ForgeInteractionFeedback.playLightHaptic()
+                        withAnimation(.easeInOut(duration: 0.25)) { showIPad.toggle() }
                     }
+                    if showIPad {
+                        screenshotStrip(pad, height: padShotHeight)
+                            .padding(.top, -2)
+                            .transition(.opacity)
+                        deviceRow(icons: ["ipad"], title: "iPad", chevron: nil, action: nil)
+                            .transition(.opacity)
+                    }
+                } else {
+                    deviceRow(icons: ["iphone"], title: "iPhone", chevron: nil, action: nil)
                 }
-                .padding(.horizontal, sidePad + 4)
+            } else {
+                // Only iPad screenshots in the source.
+                screenshotStrip(pad, height: padShotHeight)
+                deviceRow(icons: ["ipad"], title: "iPad", chevron: nil, action: nil)
             }
-            // Matches the viewer: first screenshot on the left,
-            // swipe from right to left to see the next one.
-            .environment(\.layoutDirection, .leftToRight)
-
-            deviceRow
         }
         .padding(.top, 21)
         .padding(.bottom, 21)
-        .fullScreenCover(item: $viewerStartIndex) { item in
-            ScreenshotViewer(urls: app.screenshotURLs, startIndex: item.index)
+        .fullScreenCover(item: $viewerItem) { item in
+            ScreenshotViewer(urls: item.urls, startIndex: item.index)
         }
+    }
+
+    private func screenshotStrip(_ urls: [URL], height: CGFloat) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 12) {
+                ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFit()
+                        case .failure:
+                            Color.gray.opacity(0.18)
+                                .frame(width: height * 9 / 16, height: height)
+                                .overlay {
+                                    Image(systemName: "photo").foregroundColor(T.ink3)
+                                }
+                        default:
+                            ProgressView()
+                                .tint(T.ink3)
+                                .frame(width: height * 9 / 16, height: height)
+                                .background(Color.gray.opacity(0.12))
+                        }
+                    }
+                    // Landscape shots fit the screen width, tall shots use the full height.
+                    .frame(maxWidth: previewCardMaxWidth, maxHeight: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(T.rule, lineWidth: AppStroke.hairline)
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .onTapGesture {
+                        viewerItem = DeviceShotViewerItem(urls: urls, index: index)
+                    }
+                }
+            }
+            .padding(.horizontal, sidePad + 4)
+        }
+        // Matches the viewer: first screenshot on the left,
+        // swipe from right to left to see the next one.
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     /// Single screenshot card width: the screen minus the side margins.
@@ -713,22 +749,34 @@ struct KsignAppDetailSheet: View {
         UIScreen.main.bounds.width - 37
     }
 
-    /// "iPhone & iPad" line under the previews.
-    private var deviceRow: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "iphone")
-                .font(.system(size: 15, weight: .regular))
-            Image(systemName: "ipad")
-                .font(.system(size: 15, weight: .regular))
-            Text(localized("iPhone & iPad", "iPhone و iPad"))
+    /// Device line under a group of screenshots ("iPhone", "iPad" or both).
+    /// With an `action` the whole row toggles and shows the chevron.
+    @ViewBuilder
+    private func deviceRow(icons: [String], title: String, chevron: String?, action: (() -> Void)?) -> some View {
+        let content = HStack(spacing: 8) {
+            ForEach(icons, id: \.self) { name in
+                Image(systemName: name)
+                    .font(.system(size: 15, weight: .regular))
+            }
+            Text(title)
                 .font(T.sans(14, .semibold))
             Spacer(minLength: 0)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 14, weight: .semibold))
+            if let chevron {
+                Image(systemName: chevron)
+                    .font(.system(size: 14, weight: .semibold))
+            }
         }
         .foregroundColor(secondaryText)
         .frame(height: 20)
         .padding(.horizontal, sidePad + 4)
+        .contentShape(Rectangle())
+
+        if let action {
+            Button(action: action) { content }
+                .buttonStyle(.plain)
+        } else {
+            content
+        }
     }
 
     // MARK: Description
@@ -874,6 +922,13 @@ struct KsignAppDetailSheet: View {
         .padding(.top, 15)
         .padding(.bottom, 10)
     }
+}
+
+/// Screenshot viewer target: which list of screenshots and which one was tapped.
+struct DeviceShotViewerItem: Identifiable {
+    let id = UUID()
+    let urls: [URL]
+    let index: Int
 }
 
 // MARK: - Translation
