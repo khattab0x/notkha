@@ -138,21 +138,14 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
                 if !result.contains(scheme) { result.append(scheme) }
             }
 
-        // `screenshots` comes in three shapes: ["url"], [{"url": ...}] or
-        // {"iphone": [...], "ipad": [...]} (each entry a string or an object).
-        let primaryScreenshots = ((try? c.decodeIfPresent([String].self, forKey: .screenshotURLs)) ?? [])
-            .compactMap(URL.init(string:))
-        var phoneShots: [URL] = []
-        var padShots: [URL] = ((try? c.decodeIfPresent([String].self, forKey: .ipadScreenshotURLs)) ?? [])
-            .compactMap(URL.init(string:))
-        if let list = try? c.decodeIfPresent([ScreenshotEntry].self, forKey: .screenshots) {
-            phoneShots = list.compactMap(\.url)
-        } else if let groups = try? c.decodeIfPresent(ScreenshotGroups.self, forKey: .screenshots) {
-            phoneShots = groups.iphone?.compactMap(\.url) ?? []
-            padShots += groups.ipad?.compactMap(\.url) ?? []
-        }
-        screenshotURLs = primaryScreenshots + phoneShots
-        ipadScreenshotURLs = padShots
+        // Screenshot fields are messy in the wild: ["url"], [{"imageURL": ...}],
+        // {"iphone": [...], "ipad": [...]}, or even a string such as "['url', 'url']".
+        // Pull every image link out, whatever the shape.
+        let primaryShots = (try? c.decodeIfPresent(LooseJSON.self, forKey: .screenshotURLs))?.deviceSplit
+        let listedShots = (try? c.decodeIfPresent(LooseJSON.self, forKey: .screenshots))?.deviceSplit
+        let savedPadShots = (try? c.decodeIfPresent(LooseJSON.self, forKey: .ipadScreenshotURLs))?.urls ?? []
+        screenshotURLs = LooseJSON.unique((primaryShots?.phone ?? []) + (listedShots?.phone ?? []))
+        ipadScreenshotURLs = LooseJSON.unique(savedPadShots + (primaryShots?.pad ?? []) + (listedShots?.pad ?? []))
 
         let flatVersion = try? c.decodeIfPresent(String.self, forKey: .version)
         let flatURL = LenientDecode.url(c, .downloadURL)
@@ -194,34 +187,69 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// One screenshot entry: a plain URL string, or an object whose link is under
-/// `imageURL` (official AltStore), `url`, `image` or `src`.
-private struct ScreenshotEntry: Decodable {
-    let url: URL?
-    private enum Keys: String, CodingKey { case imageURL, url, image, src }
+/// Any JSON value, decoded without failing. Used for screenshot fields whose
+/// shape differs from source to source.
+private enum LooseJSON: Decodable {
+    case string(String)
+    case array([LooseJSON])
+    case object([String: LooseJSON])
+    case other
+
     init(from decoder: Decoder) throws {
-        if let single = try? decoder.singleValueContainer(),
-           let text = try? single.decode(String.self) {
-            url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
-            return
+        let c = try decoder.singleValueContainer()
+        if let text = try? c.decode(String.self) {
+            self = .string(text)
+        } else if let items = try? c.decode([LooseJSON].self) {
+            self = .array(items)
+        } else if let fields = try? c.decode([String: LooseJSON].self) {
+            self = .object(fields)
+        } else {
+            self = .other
         }
-        let c = try decoder.container(keyedBy: Keys.self)
-        var found: URL?
-        for key in [Keys.imageURL, .url, .image, .src] {
-            if let text = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil,
-               let candidate = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                found = candidate
-                break
+    }
+
+    /// Every http(s) link inside this value, in order.
+    var urls: [URL] {
+        switch self {
+        case .string(let text):
+            return Self.extractURLs(text)
+        case .array(let items):
+            return items.flatMap(\.urls)
+        case .object(let fields):
+            // A single screenshot object: use its image link key.
+            for key in ["imageURL", "imageUrl", "url", "image", "src"] {
+                if let found = fields[key]?.urls, !found.isEmpty { return found }
+            }
+            return []
+        case .other:
+            return []
+        }
+    }
+
+    /// Splits `{"iphone": [...], "ipad": [...]}`; anything else is iPhone.
+    var deviceSplit: (phone: [URL], pad: [URL]) {
+        if case .object(let fields) = self {
+            let lowered = Dictionary(fields.map { ($0.key.lowercased(), $0.value) },
+                                     uniquingKeysWith: { first, _ in first })
+            if lowered["iphone"] != nil || lowered["ipad"] != nil {
+                return (lowered["iphone"]?.urls ?? [], lowered["ipad"]?.urls ?? [])
             }
         }
-        url = found
+        return (urls, [])
     }
-}
 
-/// `screenshots` grouped by device.
-private struct ScreenshotGroups: Decodable {
-    let iphone: [ScreenshotEntry]?
-    let ipad: [ScreenshotEntry]?
+    static func unique(_ urls: [URL]) -> [URL] {
+        var seen = Set<URL>()
+        return urls.filter { seen.insert($0).inserted }
+    }
+
+    private static func extractURLs(_ text: String) -> [URL] {
+        guard let regex = try? NSRegularExpression(pattern: #"https?://[^\s'"<>\\\]\[,]+"#) else { return [] }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.matches(in: text, range: range).compactMap { match in
+            Range(match.range, in: text).flatMap { URL(string: String(text[$0])) }
+        }
+    }
 }
 
 /// URLs and numbers in real-world feeds are inconsistent (bad URL strings,
