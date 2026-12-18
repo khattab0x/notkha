@@ -71,11 +71,25 @@ struct KsignAppDetailSheet: View {
     /// (keeps the header just below the floating back/share buttons).
     private var noBannerTopSpace: CGFloat {
         // device top inset + back/share bar (12 + 39) + gap
-        let inset = UIApplication.shared.connectedScenes
+        return safeTop + 84
+    }
+
+    /// Device top safe-area inset (status bar / Dynamic Island).
+    private var safeTop: CGFloat {
+        UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first?.windows.first(where: { $0.isKeyWindow })?.safeAreaInsets.top ?? 47
-        return inset + 84
     }
+
+    /// Fixed height of the buttons row inside the top bar.
+    private let topBarRowHeight: CGFloat = 44
+    /// Space under the buttons row, before the bar's bottom edge.
+    private let topBarBottomPad: CGFloat = 10
+    /// Screen Y of the bar's bottom edge: the boundary content stops at.
+    private var barBottom: CGFloat { safeTop + topBarRowHeight + topBarBottomPad }
+    /// true  = content is cut off at the bar's bottom edge once scrolled (hard boundary).
+    /// false = content shows blurred through the bar (like a native nav bar).
+    private let clipContentUnderBar = true
 
     var body: some View {
         NavigationStack {
@@ -118,6 +132,18 @@ struct KsignAppDetailSheet: View {
                 .scrollIndicators(.visible)
                 .environment(\.layoutDirection, isArabic ? .rightToLeft : baseDirection)
                 .ignoresSafeArea(edges: .top)
+                .mask {
+                    // Hard boundary: once scrolled, nothing is drawn above the bar's bottom edge.
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(Color.black)
+                            .opacity(clipContentUnderBar && isScrolled ? 0 : 1)
+                            .frame(height: barBottom)
+                        Rectangle().fill(Color.black)
+                    }
+                    .ignoresSafeArea()
+                    .animation(.easeInOut(duration: 0.2), value: isScrolled)
+                }
 
                 topBar
             }
@@ -268,7 +294,8 @@ struct KsignAppDetailSheet: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, 10)
+        .frame(height: topBarRowHeight)
+        .padding(.bottom, topBarBottomPad)
         .background { headerGlass }
         .animation(.easeInOut(duration: 0.18), value: showCompactBar)
     }
@@ -387,7 +414,7 @@ struct KsignAppDetailSheet: View {
                             // Watches the button: once it scrolls under the top bar,
                             // the compact bar (Install + icon) takes over.
                             GeometryReader { proxy in
-                                let hidden = proxy.frame(in: .named("ksignScroll")).minY < 54
+                                let hidden = proxy.frame(in: .named("ksignScroll")).minY < barBottom
                                 Color.clear
                                     .onChange(of: hidden) { newValue in
                                         showCompactBar = newValue
