@@ -52,6 +52,8 @@ struct KsignAppDetailSheet: View {
     @State private var isDownloading = false
     @State private var showCustomizeSheet = false
     @State private var showCompactBar = false
+    /// True once the page has scrolled under the top bar (drives the glass + line).
+    @State private var isScrolled = false
     @State private var viewerItem: DeviceShotViewerItem?
     @State private var showIPad = false
     // Description translation (nil = original text).
@@ -98,9 +100,19 @@ struct KsignAppDetailSheet: View {
                         infoSection
                     }
                     .padding(.bottom, 70)
+                    .background {
+                        GeometryReader { geo in
+                            Color.clear.preference(key: KsignScrollTopKey.self,
+                                                   value: geo.frame(in: .named("ksignScroll")).minY)
+                        }
+                    }
                     .environment(\.layoutDirection, baseDirection)
                 }
                 .coordinateSpace(name: "ksignScroll")
+                .onPreferenceChange(KsignScrollTopKey.self) { top in
+                    let scrolled = top < -10
+                    if scrolled != isScrolled { isScrolled = scrolled }
+                }
                 // Native iOS scroll bar (same as Settings > Appearance),
                 // on the left in Arabic / Kurdish.
                 .scrollIndicators(.visible)
@@ -256,7 +268,23 @@ struct KsignAppDetailSheet: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .padding(.bottom, 10)
+        .background { headerGlass }
         .animation(.easeInOut(duration: 0.18), value: showCompactBar)
+    }
+
+    /// Same soft glass + hairline as the pinned header in Settings > Appearance.
+    /// Shown only while the page is scrolled.
+    private var headerGlass: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .overlay(Color(uiColor: .systemBackground).opacity(0.55))
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(T.rule2).frame(height: AppStroke.hairline)
+            }
+            .ignoresSafeArea(edges: .top)
+            .opacity(isScrolled || showCompactBar ? 1 : 0)
+            .animation(.easeInOut(duration: 0.2), value: isScrolled)
     }
 
     /// Share and back, floating over the banner.
@@ -321,18 +349,7 @@ struct KsignAppDetailSheet: View {
         .environment(\.layoutDirection, .leftToRight)
         .padding(.horizontal, 20)
         .padding(.top, 0)
-        .padding(.bottom, 10)
         .frame(maxWidth: .infinity)
-        .background {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .ignoresSafeArea(edges: .top)
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(T.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.10))
-                .frame(height: 0.5)
-        }
     }
 
     private var compactInstallButton: some View {
@@ -981,4 +998,11 @@ enum DescriptionTranslator {
         guard !result.isEmpty else { throw URLError(.cannotParseResponse) }
         return result
     }
+}
+
+/// Screen position of the top of the page content, used to know when it has
+/// scrolled under the top bar.
+private struct KsignScrollTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
