@@ -128,10 +128,9 @@ struct CachedAppIcon: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
-                Image(systemName: "app.fill")
-                    .font(.system(size: size * 0.34, weight: .medium))
-                    .foregroundColor(T.accent2)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // No icon (missing URL or failed download): show the standard
+                // iOS "blank app icon" grid placeholder.
+                AppIconGridPlaceholder()
             }
         }
         .frame(width: size, height: size)
@@ -176,5 +175,55 @@ struct CachedAppIcon: View {
 
         AppIconMemoryCache.shared.insert(decoded, for: url)
         image = decoded
+    }
+}
+
+
+/// The standard iOS blank-app-icon placeholder: a light gray gradient tile
+/// with the icon design grid (square grid, two circles and two diagonals).
+/// It fills whatever size it is given, so the caller's corner radius applies.
+struct AppIconGridPlaceholder: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                LinearGradient(
+                    colors: [Color(white: 0.97), Color(white: 0.80)],
+                    startPoint: .top, endPoint: .bottom)
+
+                Canvas { context, size in
+                    let w = size.width, h = size.height
+                    let line = Color(white: 0.58).opacity(0.75)
+                    let lineWidth = max(min(w, h) * 0.014, 0.5)
+                    var path = Path()
+
+                    // Square grid: 3 vertical + 3 horizontal lines.
+                    for f in [0.25, 0.5, 0.75] as [CGFloat] {
+                        path.move(to: CGPoint(x: w * f, y: 0))
+                        path.addLine(to: CGPoint(x: w * f, y: h))
+                        path.move(to: CGPoint(x: 0, y: h * f))
+                        path.addLine(to: CGPoint(x: w, y: h * f))
+                    }
+                    // Two diagonals.
+                    path.move(to: .zero)
+                    path.addLine(to: CGPoint(x: w, y: h))
+                    path.move(to: CGPoint(x: w, y: 0))
+                    path.addLine(to: CGPoint(x: 0, y: h))
+
+                    // Outer and inner circles.
+                    let center = CGPoint(x: w / 2, y: h / 2)
+                    for f in [0.36, 0.24] as [CGFloat] {
+                        let r = min(w, h) * f
+                        path.addEllipse(in: CGRect(x: center.x - r, y: center.y - r,
+                                                   width: r * 2, height: r * 2))
+                    }
+
+                    context.stroke(path, with: .color(line), lineWidth: lineWidth)
+                }
+                .frame(width: w, height: h)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
