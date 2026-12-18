@@ -221,6 +221,7 @@ private struct ForgeRootView: View {
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
                     .modifier(SolidTabBarBackdrop(color: theme.bg))
+                    .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
@@ -235,6 +236,7 @@ private struct ForgeRootView: View {
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
                     .modifier(SolidTabBarBackdrop(color: theme.bg))
+                    .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
             } label: {
                 Label {
                     Text("Apps")
@@ -254,6 +256,7 @@ private struct ForgeRootView: View {
                 // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                 .symbolVariant(.none)
                 .modifier(SolidTabBarBackdrop(color: theme.bg))
+                .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
             } label: {
                 Label {
                     Text("Sources")
@@ -268,6 +271,7 @@ private struct ForgeRootView: View {
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
                     .modifier(SolidTabBarBackdrop(color: theme.bg))
+                    .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
@@ -284,6 +288,7 @@ private struct ForgeRootView: View {
                         // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                         .symbolVariant(.none)
                         .modifier(SolidTabBarBackdrop(color: theme.bg))
+                        .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
                 } label: {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
@@ -301,6 +306,7 @@ private struct ForgeRootView: View {
                     // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
                     .symbolVariant(.none)
                     .modifier(SolidTabBarBackdrop(color: theme.bg))
+                    .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
             } label: {
                 Label {
                     Text(AppLanguage.pick(languageCode, en: "Search", ar: "بحث", ku: "گەڕان"))
@@ -315,6 +321,7 @@ private struct ForgeRootView: View {
         TabView(selection: tabSelection) {
             TodayView()
                 .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
+                .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ"))
@@ -326,6 +333,7 @@ private struct ForgeRootView: View {
 
             AppsView()
                 .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
+                .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
                 .tabItem {
                     Label {
                         Text("Apps")
@@ -342,6 +350,7 @@ private struct ForgeRootView: View {
             })
                 .opacity(overlayShown ? 0 : 1)
                 .allowsHitTesting(!overlayShown)
+                .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
                 .tabItem {
                     Label {
                         Text("Sources")
@@ -353,6 +362,7 @@ private struct ForgeRootView: View {
 
             AppsView(isGames: true)
                 .modifier(TabPageHold(hidden: pagesHidden, blocked: overlayShown, cover: theme.bg))
+                .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
                 .tabItem {
                     Label {
                         Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
@@ -366,6 +376,7 @@ private struct ForgeRootView: View {
                 FavoritesView(isRootTab: true)
                     .opacity(overlayShown ? 0 : 1)
                     .allowsHitTesting(!overlayShown)
+                    .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
                     .tabItem {
                         Label {
                             Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
@@ -378,6 +389,27 @@ private struct ForgeRootView: View {
         }
     }
 
+    @ViewBuilder
+    private var libraryTabBar: some View {
+        if #available(iOS 26.0, *) {
+            LibraryTabBar(selection: tab,
+                          hasFavorites: hasFavorites,
+                          accent: Color(hex: accentHex),
+                          languageCode: languageCode) { id in
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                if tab == id {
+                    // Same tab: just close the Library.
+                    libraryRouter.isPresented = false
+                } else {
+                    // Changing tab already closes the Library (see `tabs`).
+                    tabSelection.wrappedValue = id
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .transition(.identity)
+        }
+    }
+
     var body: some View {
         ZStack {
             tabs
@@ -385,15 +417,10 @@ private struct ForgeRootView: View {
             // the Library when the top "grid" button is tapped.
             ContentView()
                 .environment(\.pageSlideEnabled, slidesPages)
-            // Settings behaves like the Library: it fills the screen but
-            // leaves room for the tab bar, which stays visible and tappable.
-            if libraryRouter.isSettingsPresented {
-                SettingsView(showsCloseButton: true, onClose: {
-                    libraryRouter.isSettingsPresented = false
-                })
-                .background { theme.bg.ignoresSafeArea(edges: .top) }
-                .padding(.bottom, 56)
-                .transition(slidesPages ? .move(edge: .trailing) : .opacity)
+            // While the Library (Signing) is open it fills the screen, so the
+            // tab bar is drawn above it and the list shows through the glass.
+            if libraryRouter.isPresented {
+                libraryTabBar
             }
         }
         .animation(slidesPages ? ForgePageSlide.animation : .easeInOut(duration: 0.2), value: overlayShown)
@@ -460,6 +487,151 @@ private struct TabPageHold: ViewModifier {
                 }
             }
             .allowsHitTesting(!blocked)
+    }
+}
+
+/// Glass tab bar drawn over the Library (Signing) screen on iOS 26+. It looks
+/// like the system one (tabs in a capsule + round Search button) but lives in
+/// the same view tree as the Library, so the list scrolls under its glass.
+@available(iOS 26.0, *)
+private struct LibraryTabBar: View {
+    let selection: Int
+    let hasFavorites: Bool
+    let accent: Color
+    let languageCode: String
+    let onSelect: (Int) -> Void
+
+    private enum Glyph {
+        case system(String)
+        case asset(String)
+        case image(UIImage)
+    }
+
+    private struct Entry: Identifiable {
+        let id: Int
+        let title: Text
+        let glyph: Glyph
+    }
+
+    private var entries: [Entry] {
+        var list = [
+            Entry(id: 6,
+                  title: Text(AppLanguage.pick(languageCode, en: "Today", ar: "اليوم", ku: "ئەمڕۆ")),
+                  glyph: .system("text.rectangle.page.fill")),
+            Entry(id: 0, title: Text("Apps"), glyph: .asset("TabApps")),
+            Entry(id: 5, title: Text("Sources"), glyph: .system("cart.fill")),
+            Entry(id: 7,
+                  title: Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان")),
+                  glyph: .image(ArcadeTabIcon.image))
+        ]
+        if hasFavorites {
+            list.append(Entry(id: 2,
+                              title: Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم")),
+                              glyph: .system("heart.fill")))
+        }
+        return list
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 0) {
+                ForEach(entries) { entry in
+                    tabButton(entry)
+                }
+            }
+            .padding(4)
+            .glassEffect(.regular, in: Capsule())
+
+            searchButton
+        }
+        .padding(.horizontal, 28)
+        .offset(y: 10)
+    }
+
+    private func tabButton(_ entry: Entry) -> some View {
+        let selected = entry.id == selection
+        return Button {
+            onSelect(entry.id)
+        } label: {
+            VStack(spacing: 3) {
+                glyphView(entry.glyph)
+                    .frame(height: 24)
+                entry.title
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(selected ? accent : Color.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 47)
+            .background {
+                if selected {
+                    Capsule().fill(Color.primary.opacity(0.12))
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(entry.title)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private var searchButton: some View {
+        Button {
+            onSelect(8)
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(selection == 8 ? accent : Color.primary)
+                .frame(width: 55, height: 55)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .accessibilityLabel(Text(AppLanguage.pick(languageCode, en: "Search", ar: "بحث", ku: "گەڕان")))
+    }
+
+    @ViewBuilder
+    private func glyphView(_ glyph: Glyph) -> some View {
+        switch glyph {
+        case .system(let name):
+            Image(systemName: name)
+                .font(.system(size: 21, weight: .semibold))
+        case .asset(let name):
+            Image(name)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 24, height: 24)
+        case .image(let image):
+            Image(uiImage: image)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 24, height: 24)
+        }
+    }
+}
+
+/// Shows Settings (and its Appearance / Language / ... pages) INSIDE the tab
+/// page, so the tab bar floats above it and the page scrolls underneath the
+/// transparent glass bar, exactly like the other tabs.
+private struct SettingsOverlayHost: ViewModifier {
+    @EnvironmentObject private var libraryRouter: LibraryRouter
+    let slides: Bool
+    let bg: Color
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if libraryRouter.isSettingsPresented {
+                    SettingsView(showsCloseButton: true, onClose: {
+                        libraryRouter.isSettingsPresented = false
+                    })
+                    .background { bg.ignoresSafeArea(edges: .top) }
+                    .transition(slides ? .move(edge: .trailing) : .opacity)
+                }
+            }
     }
 }
 
