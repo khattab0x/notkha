@@ -33,13 +33,28 @@ struct SourcesView: View {
 
     @State private var searchText = ""
     @State private var selectedRepo: Repository?
+    /// Drives the "Add Source" alert (name kept from the old sheet).
     @State private var showAddSheet = false
+    @State private var addSourceURL = ""
     @State private var showSettings = false
     @State private var showLibrary = false
     @FocusState private var searchFocused: Bool
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
     private var isArabic: Bool { AppLanguage.usesArabicScript(languageCode) }
+
+    /// Adds the link typed in the alert; shows a banner if it is not valid.
+    private func addSourceFromAlert() {
+        let text = addSourceURL
+        addSourceURL = ""
+        switch store.add(urlString: text) {
+        case .success(let repo):
+            Task { await store.refresh(repo) }
+        case .failure(let failure):
+            TopBannerCenter.shared.show(failure.errorDescription
+                ?? tr("Invalid source link.", "رابط المصدر غير صالح.", "بەستەری سەرچاوە دروست نییە."))
+        }
+    }
 
     private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
         AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
@@ -105,8 +120,24 @@ struct SourcesView: View {
             .sheet(item: $selectedRepo) { repo in
                 RepoDetailSheet(repo: repo)
             }
-            .sheet(isPresented: $showAddSheet) {
-                AddSourceSheet()
+            .background {
+                // Own zero-size host so the neutral tint only affects the alert buttons.
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .alert(tr("Add Source", "إضافة مصدر", "زیادکردنی سەرچاوە"),
+                           isPresented: $showAddSheet) {
+                        TextField(tr("Source URL", "رابط المصدر", "بەستەری سەرچاوە"), text: $addSourceURL)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button(tr("Cancel", "إلغاء", "پاشگەزبوونەوە"), role: .cancel) {
+                            addSourceURL = ""
+                        }
+                        Button(tr("Add", "إضافة", "زیادکردن")) {
+                            addSourceFromAlert()
+                        }
+                    }
+                    .tint(T.isDark ? Color.white : Color.black)
             }
             .topActionSheets(showSettings: $showSettings, showLibrary: $showLibrary)
         }
@@ -689,7 +720,9 @@ struct RepoDetailSheet: View {
 
     /// Set to true to bring back the big source title and the search bar at
     /// the top of the source screen (hidden, like the Apps tab).
-    private static let showTitleAndSearch = false
+    private static let showTitleAndSearch = true
+    /// The "N apps" header above the list stays hidden, like the reference.
+    private static let showSectionHeaders = false
     /// App icon size in the list rows (same as the Apps tab).
     private static let rowIconSize: CGFloat = 56
 
@@ -962,13 +995,13 @@ struct RepoDetailSheet: View {
     private var appsList: some View {
         switch sortMode {
         case .standard:
-            if Self.showTitleAndSearch { sectionHeader(countTitle) }
+            if Self.showSectionHeaders { sectionHeader(countTitle) }
             LazyVStack(spacing: 0) {
                 ForEach(filteredApps) { appRow($0) }
             }
             .padding(.horizontal, T.pad)
         case .name:
-            if Self.showTitleAndSearch { sectionHeader(countTitle) }
+            if Self.showSectionHeaders { sectionHeader(countTitle) }
             LazyVStack(spacing: 0) {
                 ForEach(sortedByName) { appRow($0) }
             }
