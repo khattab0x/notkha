@@ -1669,11 +1669,7 @@ struct StandardRepoAppDetailSheet: View {
             case .success(let image):
                 image.resizable().aspectRatio(contentMode: .fill)
             default:
-                Image(systemName: "app.fill")
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundColor(T.accent2)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.white)
+                AppIconGridPlaceholder()
             }
         }
         .frame(width: 98, height: 98)
