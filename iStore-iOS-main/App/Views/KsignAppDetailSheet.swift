@@ -1003,6 +1003,6 @@ enum DescriptionTranslator {
 /// Screen position of the top of the page content, used to know when it has
 /// scrolled under the top bar.
 private struct KsignScrollTopKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
+    static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
