@@ -45,6 +45,7 @@ struct KsignAppDetailSheet: View {
     @Environment(\.forgeTheme) private var T
     @Environment(\.dismiss) private var dismiss
     @AppStorage("app.language") private var languageCode = AppLanguage.english.rawValue
+    @Environment(\.layoutDirection) private var baseDirection
     @AppStorage("favorites.ids") private var favoritesRaw = ""
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
@@ -99,12 +100,14 @@ struct KsignAppDetailSheet: View {
                     }
                     .padding(.bottom, 70)
                     .background(DetailScrollFinder(controller: scrollBar))
+                    .environment(\.layoutDirection, baseDirection)
                 }
                 .coordinateSpace(name: "ksignScroll")
-                .scrollIndicators(.hidden)
+                // Native iOS scroll bar (same as Settings > Appearance),
+                // on the left in Arabic / Kurdish.
+                .scrollIndicators(.visible)
+                .environment(\.layoutDirection, isArabic ? .rightToLeft : baseDirection)
                 .ignoresSafeArea(edges: .top)
-
-                DetailScrollBar(controller: scrollBar)
 
                 topBar
             }
