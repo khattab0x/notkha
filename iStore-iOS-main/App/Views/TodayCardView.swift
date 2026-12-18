@@ -36,6 +36,18 @@ struct TodayCardView: View {
     private static let cardAspect: CGFloat = 1098.0 / 1076.0
 
     var body: some View {
+        // A Button (not a tap gesture) so the card shrinks while the finger is
+        // held on it and springs back to full size when the finger lifts.
+        Button {
+            ForgeInteractionFeedback.playLightHaptic()
+            onOpen()
+        } label: {
+            cardBody
+        }
+        .buttonStyle(TodayCardPressStyle())
+    }
+
+    private var cardBody: some View {
         Color.clear
             .aspectRatio(Self.cardAspect, contentMode: .fit)
             .frame(maxWidth: .infinity)
@@ -57,10 +69,6 @@ struct TodayCardView: View {
         .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .task(id: card.bannerURL) { await loadBanner() }
-        .onTapGesture {
-            ForgeInteractionFeedback.playLightHaptic()
-            onOpen()
-        }
     }
 
     private func updateScale(_ width: CGFloat) {
@@ -301,5 +309,17 @@ struct TodayCardView: View {
         .buttonStyle(GlassTactileButtonStyle())
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.52 : 1)
+    }
+}
+
+/// Press effect of a Today card (like the App Store): it shrinks a little while
+/// the finger is on it and returns to its normal size as soon as it lifts.
+private struct TodayCardPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.965 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.85), value: configuration.isPressed)
     }
 }
