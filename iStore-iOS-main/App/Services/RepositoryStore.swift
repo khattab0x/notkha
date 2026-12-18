@@ -194,18 +194,27 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// One screenshot entry: a plain URL string or an object with a `url` field.
+/// One screenshot entry: a plain URL string, or an object whose link is under
+/// `imageURL` (official AltStore), `url`, `image` or `src`.
 private struct ScreenshotEntry: Decodable {
     let url: URL?
-    private enum Keys: String, CodingKey { case url }
+    private enum Keys: String, CodingKey { case imageURL, url, image, src }
     init(from decoder: Decoder) throws {
         if let single = try? decoder.singleValueContainer(),
            let text = try? single.decode(String.self) {
-            url = URL(string: text)
+            url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
             return
         }
         let c = try decoder.container(keyedBy: Keys.self)
-        url = (try? c.decodeIfPresent(String.self, forKey: .url)).flatMap { URL(string: $0) }
+        var found: URL?
+        for key in [Keys.imageURL, .url, .image, .src] {
+            if let text = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil,
+               let candidate = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                found = candidate
+                break
+            }
+        }
+        url = found
     }
 }
 
