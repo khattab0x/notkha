@@ -90,6 +90,11 @@ struct ContentView: View {
     /// Space kept free at the bottom so the root tab bar stays visible and
     /// tappable under the Library (floating tab bar + home-indicator gap).
     private let tabBarClearance: CGFloat = 56
+    /// iOS 26+: the Library fills the whole screen and the root view draws the
+    /// glass tab bar on top of it, so the list scrolls underneath the bar.
+    private var libraryUnderTabBar: Bool {
+        if #available(iOS 26.0, *) { return true } else { return false }
+    }
 
     var body: some View {
         ZStack {
@@ -99,8 +104,8 @@ struct ContentView: View {
                 .accessibilityHidden(true)
             if router.isPresented {
                 libraryScreen
-                    .background { T.bg.ignoresSafeArea(edges: .top) }
-                    .padding(.bottom, tabBarClearance)
+                    .background { T.bg.ignoresSafeArea(edges: libraryUnderTabBar ? .all : .top) }
+                    .padding(.bottom, libraryUnderTabBar ? 0 : tabBarClearance)
                     .transition(slideEnabled ? .move(edge: .trailing) : .opacity)
             }
             // Shared file: show the percentage ring at the top of any tab.
@@ -199,6 +204,11 @@ struct ContentView: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.immediately)
             .scrollContentBackground(.hidden)
+            // Lets the last row scroll up above the tab bar while the rest of
+            // the list still passes underneath it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: libraryUnderTabBar ? 96 : 0)
+            }
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
             .background {
