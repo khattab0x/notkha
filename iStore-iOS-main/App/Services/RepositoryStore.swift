@@ -95,6 +95,8 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
     let bannerURL: URL?
     let urlSchemes: [String]
     let screenshotURLs: [URL]
+    /// iPad screenshots, when the source lists them separately (AltStore v2 `screenshots.ipad`).
+    let ipadScreenshotURLs: [URL]
     let version: String?
     let downloadURL: URL?
     let size: Int64?
@@ -110,7 +112,7 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case name, bundleIdentifier, developerName, localizedDescription, category
-        case iconURL, urlSchemes, urlScheme, screenshotURLs, screenshots, version, downloadURL, size, versions, versionDate
+        case iconURL, urlSchemes, urlScheme, screenshotURLs, ipadScreenshotURLs, screenshots, version, downloadURL, size, versions, versionDate
         case bannerURL, headerURL, headerImageURL
     }
 
@@ -136,9 +138,21 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
                 if !result.contains(scheme) { result.append(scheme) }
             }
 
-        let primaryScreenshots = (try? c.decodeIfPresent([String].self, forKey: .screenshotURLs)) ?? []
-        let fallbackScreenshots = (try? c.decodeIfPresent([String].self, forKey: .screenshots)) ?? []
-        screenshotURLs = (primaryScreenshots + fallbackScreenshots).compactMap(URL.init(string:))
+        // `screenshots` comes in three shapes: ["url"], [{"url": ...}] or
+        // {"iphone": [...], "ipad": [...]} (each entry a string or an object).
+        let primaryScreenshots = ((try? c.decodeIfPresent([String].self, forKey: .screenshotURLs)) ?? [])
+            .compactMap(URL.init(string:))
+        var phoneShots: [URL] = []
+        var padShots: [URL] = ((try? c.decodeIfPresent([String].self, forKey: .ipadScreenshotURLs)) ?? [])
+            .compactMap(URL.init(string:))
+        if let list = try? c.decodeIfPresent([ScreenshotEntry].self, forKey: .screenshots) {
+            phoneShots = list.compactMap(\.url)
+        } else if let groups = try? c.decodeIfPresent(ScreenshotGroups.self, forKey: .screenshots) {
+            phoneShots = groups.iphone?.compactMap(\.url) ?? []
+            padShots += groups.ipad?.compactMap(\.url) ?? []
+        }
+        screenshotURLs = primaryScreenshots + phoneShots
+        ipadScreenshotURLs = padShots
 
         let flatVersion = try? c.decodeIfPresent(String.self, forKey: .version)
         let flatURL = LenientDecode.url(c, .downloadURL)
@@ -171,12 +185,34 @@ struct RepoApp: Codable, Identifiable, Equatable, Sendable {
         try c.encodeIfPresent(bannerURL?.absoluteString, forKey: .bannerURL)
         try c.encode(urlSchemes, forKey: .urlSchemes)
         try c.encode(screenshotURLs.map(\.absoluteString), forKey: .screenshotURLs)
+        try c.encode(ipadScreenshotURLs.map(\.absoluteString), forKey: .ipadScreenshotURLs)
         try c.encodeIfPresent(version, forKey: .version)
         try c.encodeIfPresent(downloadURL?.absoluteString, forKey: .downloadURL)
         try c.encodeIfPresent(size, forKey: .size)
         try c.encodeIfPresent(versionDate, forKey: .versionDate)
         try c.encode(versions, forKey: .versions)
     }
+}
+
+/// One screenshot entry: a plain URL string or an object with a `url` field.
+private struct ScreenshotEntry: Decodable {
+    let url: URL?
+    private enum Keys: String, CodingKey { case url }
+    init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(),
+           let text = try? single.decode(String.self) {
+            url = URL(string: text)
+            return
+        }
+        let c = try decoder.container(keyedBy: Keys.self)
+        url = (try? c.decodeIfPresent(String.self, forKey: .url)).flatMap { URL(string: $0) }
+    }
+}
+
+/// `screenshots` grouped by device.
+private struct ScreenshotGroups: Decodable {
+    let iphone: [ScreenshotEntry]?
+    let ipad: [ScreenshotEntry]?
 }
 
 /// URLs and numbers in real-world feeds are inconsistent (bad URL strings,
