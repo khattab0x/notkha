@@ -48,6 +48,7 @@ struct KsignAppDetailSheet: View {
     @AppStorage("favorites.ids") private var favoritesRaw = ""
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
+    @StateObject private var scrollBar = DetailScrollController()
     @State private var isDownloading = false
     @State private var showCustomizeSheet = false
     @State private var showCompactBar = false
@@ -97,10 +98,13 @@ struct KsignAppDetailSheet: View {
                         infoSection
                     }
                     .padding(.bottom, 70)
+                    .background(DetailScrollFinder(controller: scrollBar))
                 }
                 .coordinateSpace(name: "ksignScroll")
                 .scrollIndicators(.hidden)
                 .ignoresSafeArea(edges: .top)
+
+                DetailScrollBar(controller: scrollBar)
 
                 topBar
             }
