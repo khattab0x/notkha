@@ -352,7 +352,7 @@ struct KsignAppDetailSheet: View {
             case .success(let image):
                 image.resizable().scaledToFill()
             default:
-                Color.gray.opacity(0.3)
+                AppIconGridPlaceholder()
             }
         }
         .frame(width: 36, height: 36)
@@ -436,11 +436,7 @@ struct KsignAppDetailSheet: View {
             case .success(let image):
                 image.resizable().scaledToFill()
             default:
-                Image(systemName: "app.fill")
-                    .font(.system(size: 32, weight: .medium))
-                    .foregroundColor(T.accent2)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.white)
+                AppIconGridPlaceholder()
             }
         }
         .frame(width: 114, height: 114)
