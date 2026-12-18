@@ -1245,6 +1245,9 @@ private struct AppsFastScroller: View {
     @State private var dragIgnored = false
     @State private var lastIndex = -1
     @State private var haptics = UISelectionFeedbackGenerator()
+    /// Native-like behaviour: the bar shows while the list moves and fades out shortly after it stops.
+    @State private var isActive = false
+    @State private var hideTask: Task<Void, Never>?
 
     private let topInset: CGFloat = 105      // just below the bell / filter capsules
     private let bottomInset: CGFloat = 90    // just above the floating tab bar
@@ -1253,22 +1256,35 @@ private struct AppsFastScroller: View {
     private let grabMargin: CGFloat = 24     // extra touch room above / below the thumb
     private let dragSpeed: CGFloat = 0.5     // 1 = list follows the finger 1:1, 0.5 = half as fast
 
+    /// Shows the bar and (re)starts the short idle timer after which it fades out.
+    private func wake() {
+        isActive = true
+        hideTask?.cancel()
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled else { return }
+            isActive = false
+        }
+    }
+
     var body: some View {
         GeometryReader { geo in
             let trackHeight = max(geo.size.height - topInset - bottomInset, thumbHeight + 1)
             let travel = trackHeight - thumbHeight
             let thumbY = topInset + scroll.progress * travel
             let isDragging = dragStartProgress != nil
-            let showBar = isDragging || scroll.scrolledDistance > 24
+            let showBar = isDragging || (isActive && scroll.scrolledDistance > 1)
 
             ZStack(alignment: .topLeading) {
                 if itemCount >= 8 {
+                    // Same look as the native iOS scroll bar (Settings > Appearance / app details):
+                    // thin rounded thumb, soft system gray, fades in/out. Size is unchanged.
                     Capsule()
-                        .fill((T.isDark ? Color.white : Color.black).opacity(isDragging ? 0.85 : 0.6))
-                        .frame(width: isDragging ? 7 : 3, height: thumbHeight)
+                        .fill((T.isDark ? Color.white : Color.black).opacity(isDragging ? 0.55 : 0.38))
+                        .frame(width: isDragging ? 6 : 3, height: thumbHeight)
                         .offset(x: 3, y: thumbY)
                         .opacity(showBar ? 1 : 0)
-                        .animation(.easeOut(duration: 0.25), value: showBar)
+                        .animation(.easeOut(duration: showBar ? 0.15 : 0.35), value: showBar)
                         .animation(.easeOut(duration: 0.15), value: isDragging)
                         .allowsHitTesting(false)
 
@@ -1281,7 +1297,7 @@ private struct AppsFastScroller: View {
                                 .onChanged { value in
                                     if dragStartProgress == nil && !dragIgnored {
                                         let grab = value.startLocation.y - thumbY
-                                        if showBar && grab >= -grabMargin && grab <= thumbHeight + grabMargin {
+                                        if scroll.scrolledDistance > 24 && grab >= -grabMargin && grab <= thumbHeight + grabMargin {
                                             dragStartProgress = scroll.progress
                                             dragStartY = value.startLocation.y
                                             lastIndex = -1
@@ -1312,6 +1328,7 @@ private struct AppsFastScroller: View {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .coordinateSpace(name: "fastScroller")
         }
+        .onChange(of: scroll.scrolledDistance) { _ in wake() }
         .ignoresSafeArea()
         // The bar stays on the physical left in every language.
         .environment(\.layoutDirection, .leftToRight)
