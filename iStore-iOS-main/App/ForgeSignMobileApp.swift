@@ -463,22 +463,13 @@ private struct TabPageHold: ViewModifier {
     }
 }
 
-/// Solid page colour behind the tab bar, so the bar looks the same on every
-/// page as it does over Settings > Appearance (content stops above it).
+/// Kept as a pass-through so the tab bar stays transparent: page content now
+/// scrolls underneath the glass tab bar and shows through behind its buttons.
 private struct SolidTabBarBackdrop: ViewModifier {
     let color: Color
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottom) {
-            // A zero-height view at the safe-area edge; its background fills
-            // only the area underneath, where the tab bar floats.
-            Color.clear
-                .frame(height: 0)
-                .background {
-                    color.ignoresSafeArea(.container, edges: .bottom)
-                }
-                .allowsHitTesting(false)
-        }
+        content
     }
 }
 
