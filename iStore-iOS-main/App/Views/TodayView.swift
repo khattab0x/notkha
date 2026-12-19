@@ -66,8 +66,8 @@ struct TodayView: View {
 
     private var cardsList: some View {
         LazyVStack(spacing: 24) {
-            ForEach(store.cards) { card in
-                TodayCardView(card: card) { selectedApp = card.app }
+            ForEach(store.cards) { (card: TodayCard) in
+                TodayCardView(card: card, onOpen: { selectedApp = card.app })
             }
         }
         .padding(.horizontal, 16)
