@@ -57,8 +57,8 @@ struct TodayFeed: Decodable, Sendable {
     }
 }
 
-/// Loads the app library. Order: remote `apps.json` (live updates, no rebuild),
-/// then the last cached copy, then the copy bundled inside the app.
+/// Loads the Today cards ONLY from the remote `apps.json` on GitHub.
+/// The cached copy and the bundled copy are never shown.
 @MainActor
 final class TodayStore: ObservableObject {
     static let remoteFeedURL = URL(string: "https://raw.githubusercontent.com/khattab0x/TodayStore/main/apps.json")
@@ -67,6 +67,7 @@ final class TodayStore: ObservableObject {
     @Published private(set) var isRefreshing = false
     private var didLoad = false
 
+    /// Only used internally (e.g. so a bell row can open its app). Never displayed on the Today page.
     private var cacheURL: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("today-apps.json")
@@ -79,12 +80,6 @@ final class TodayStore: ObservableObject {
     }
 
     func reload() {
-        if let data = try? Data(contentsOf: cacheURL), let feed = Self.decode(data) {
-            cards = feed.cards
-        } else if let url = Bundle.main.url(forResource: "apps", withExtension: "json"),
-                  let data = try? Data(contentsOf: url), let feed = Self.decode(data) {
-            cards = feed.cards
-        }
         Task { await fetchRemote() }
     }
 
