@@ -13,12 +13,14 @@ struct TodayCard: Identifiable, Decodable, Sendable {
     /// Two hex colors shown behind / instead of the banner image.
     let gradient: [String]
     let height: Double
+    /// Optional hex color (e.g. "8A4B6B") for the card frame and the badge.
+    let borderColor: String?
     let app: RepoApp
 
     var id: String { app.id }
 
     private enum CodingKeys: String, CodingKey {
-        case title, subtitle, badge, bannerURL, bannerAsset, gradient, height, app
+        case title, subtitle, badge, bannerURL, bannerAsset, gradient, height, borderColor, app
     }
 
     init(from decoder: Decoder) throws {
@@ -36,6 +38,7 @@ struct TodayCard: Identifiable, Decodable, Sendable {
         }
         gradient = (try? c.decodeIfPresent([String].self, forKey: .gradient)) ?? []
         height = (try? c.decodeIfPresent(Double.self, forKey: .height)) ?? 440
+        borderColor = try? c.decodeIfPresent(String.self, forKey: .borderColor)
     }
 }
 
