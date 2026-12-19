@@ -401,7 +401,7 @@ struct KsignAppDetailSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(categoryText)
-                    .font(T.sans(18, .medium))
+                    .font(T.sans(15, .medium))
                     .foregroundColor(secondaryText)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -752,32 +752,7 @@ struct KsignAppDetailSheet: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 12) {
                 ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFit()
-                        case .failure:
-                            Color.gray.opacity(0.18)
-                                .frame(width: height * 9 / 16, height: height)
-                                .overlay {
-                                    Image(systemName: "photo").foregroundColor(T.ink3)
-                                }
-                        default:
-                            ProgressView()
-                                .tint(T.ink3)
-                                .frame(width: height * 9 / 16, height: height)
-                                .background(Color.gray.opacity(0.12))
-                        }
-                    }
-                    // Landscape shots fit the screen width, tall shots use the full height.
-                    .frame(maxWidth: previewCardMaxWidth, maxHeight: height)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(T.rule, lineWidth: AppStroke.hairline)
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .onTapGesture {
+                    PreviewShotCard(url: url, height: height, maxWidth: previewCardMaxWidth) {
                         viewerItem = DeviceShotViewerItem(urls: urls, index: index)
                     }
                 }
@@ -1031,4 +1006,70 @@ enum DescriptionTranslator {
 private struct KsignScrollTopKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// One screenshot card in the Preview strip. The card takes the exact shape of
+/// the image (landscape shots are screen-wide, tall shots use the full height),
+/// so there is never an empty black frame around it.
+private struct PreviewShotCard: View {
+    let url: URL
+    let height: CGFloat
+    let maxWidth: CGFloat
+    let onTap: () -> Void
+
+    @Environment(\.forgeTheme) private var T
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    private var cardSize: CGSize {
+        guard let image, image.size.width > 0, image.size.height > 0 else {
+            // Placeholder while loading / on failure.
+            return CGSize(width: height * 9 / 16, height: height)
+        }
+        let aspect = image.size.width / image.size.height
+        if aspect >= 1 {
+            var w = maxWidth
+            var h = w / aspect
+            if h > height { h = height; w = h * aspect }
+            return CGSize(width: w, height: h)
+        }
+        let h = height
+        let w = min(h * aspect, maxWidth)
+        return CGSize(width: w, height: w / aspect)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
+        ZStack {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else if failed {
+                Color.gray.opacity(0.18)
+                    .overlay { Image(systemName: "photo").foregroundColor(T.ink3) }
+            } else {
+                Color.gray.opacity(0.12)
+                    .overlay { ProgressView().tint(T.ink3) }
+            }
+        }
+        .frame(width: cardSize.width, height: cardSize.height)
+        .clipShape(shape)
+        .overlay { shape.stroke(T.rule, lineWidth: AppStroke.hairline) }
+        .contentShape(shape)
+        .onTapGesture(perform: onTap)
+        .task(id: url) {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                if let loaded = UIImage(data: data) {
+                    image = loaded
+                } else {
+                    failed = true
+                }
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
 }
