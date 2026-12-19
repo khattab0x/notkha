@@ -15,9 +15,9 @@ struct NotificationsFeedView: View {
 
     @State private var selectedApp: RepoApp?
 
-    private let iconSize: CGFloat = 46
-    private let iconGap: CGFloat = 13
-    private let sidePadding: CGFloat = 20
+    private let iconSize: CGFloat = 40
+    private let iconGap: CGFloat = 11
+    private let sidePadding: CGFloat = 18
 
     private var isRTL: Bool { AppLanguage.usesArabicScript(languageCode) }
 
@@ -68,6 +68,9 @@ struct NotificationsFeedView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
                 feed.pruneExpired()
             }
+            .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
+                feed.pruneExpired()
+            }
         }
     }
 
@@ -109,22 +112,22 @@ struct NotificationsFeedView: View {
     }
 
     private func row(_ item: FeedNotification) -> some View {
-        let icon = CachedAppIcon(url: item.iconURL, size: iconSize, cornerRadius: 11)
+        let icon = CachedAppIcon(url: item.iconURL, size: iconSize, cornerRadius: 10)
 
-        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 0) {
+        let texts = VStack(alignment: isRTL ? .trailing : .leading, spacing: 2) {
             Text(verbatim: title(for: item))
-                .font(T.sans(18, .bold))
+                .font(T.sans(16, .bold))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(verbatim: message(for: item))
-                .font(T.sans(15, .medium))
+                .font(T.sans(13.5, .regular))
                 .foregroundColor(T.ink3)
                 .lineLimit(2)
                 .multilineTextAlignment(isRTL ? .trailing : .leading)
         }
 
-        let trailingInfo = HStack(spacing: 12) {
+        let trailingInfo = HStack(spacing: 10) {
             if isRTL {
                 Image(systemName: "chevron.left")
                 Text(verbatim: relativeTime(item.date))
@@ -133,7 +136,7 @@ struct NotificationsFeedView: View {
                 Image(systemName: "chevron.right")
             }
         }
-        .font(T.sans(12, .semibold))
+        .font(T.sans(10.5, .semibold))
         .foregroundColor(T.ink3)
         .lineLimit(1)
         .fixedSize()
@@ -158,18 +161,11 @@ struct NotificationsFeedView: View {
                     }
                 }
                 .environment(\.layoutDirection, .leftToRight)
-                .padding(.vertical, 14)
-                .frame(minHeight: 92)
+                .padding(.vertical, 12)
+                .frame(minHeight: 81)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .contextMenu {
-                Button(role: .destructive) {
-                    feed.remove(item)
-                } label: {
-                    Label(tr("Delete", "حذف", "سڕینەوە"), systemImage: "trash")
-                }
-            }
         }
     }
 
