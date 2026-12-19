@@ -33,6 +33,17 @@ struct TodayCardView: View {
     private var tint: Color {
         accent ?? Color(hex: card.gradient.last ?? "24262C")
     }
+    /// Frame + badge color: `borderColor` from apps.json, otherwise the card color.
+    private var customFrameHex: String? {
+        let raw = (card.borderColor ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "#", with: "")
+        return raw.isEmpty ? nil : raw
+    }
+    private var frameColor: Color {
+        if let hex = customFrameHex { return Color(hex: hex) }
+        return tint
+    }
     /// Card shape comes from `height` in apps.json: the height in points of a
     /// card that is 361 pt wide (e.g. 434 → 1098 × 1319 px, 354 → 1098 × 1076 px).
     private var cardAspect: CGFloat {
@@ -55,8 +66,9 @@ struct TodayCardView: View {
             .overlay(alignment: .topLeading) { badge }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay {
+            // Frame and badge always share the same color (`frameColor`).
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(tint, lineWidth: 3)
+                .strokeBorder(frameColor, lineWidth: 3)
                 .allowsHitTesting(false)
         }
         .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
@@ -205,7 +217,7 @@ struct TodayCardView: View {
                         topTrailingRadius: 0,
                         style: .continuous
                     )
-                    .fill(tint)
+                    .fill(frameColor)
                     .environment(\.layoutDirection, .leftToRight)
                 }
         }
