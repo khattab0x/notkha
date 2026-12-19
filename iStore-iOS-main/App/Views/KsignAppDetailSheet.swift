@@ -784,6 +784,9 @@ struct KsignAppDetailSheet: View {
             }
             .padding(.horizontal, sidePad + 4)
         }
+        // The page forces vertical indicators visible; keep the strip's
+        // horizontal bar hidden.
+        .scrollIndicators(.hidden, axes: .horizontal)
         // Matches the viewer: first screenshot on the left,
         // swipe from right to left to see the next one.
         .environment(\.layoutDirection, .leftToRight)
