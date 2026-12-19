@@ -33,14 +33,16 @@ struct TodayCardView: View {
     private var tint: Color {
         accent ?? Color(hex: card.gradient.last ?? "24262C")
     }
-    /// Every card is the same near-square size as the reference
-    /// (1098 × 1076 → width : height ≈ 1.02 : 1), whatever `height`
-    /// says in apps.json.
-    private static let cardAspect: CGFloat = 1098.0 / 1076.0
+    /// Card shape comes from `height` in apps.json: the height in points of a
+    /// card that is 361 pt wide (e.g. 434 → 1098 × 1319 px, 354 → 1098 × 1076 px).
+    private var cardAspect: CGFloat {
+        let h = min(max(CGFloat(card.height), 250), 700)
+        return Self.refWidth / h
+    }
 
     var body: some View {
         Color.clear
-            .aspectRatio(Self.cardAspect, contentMode: .fit)
+            .aspectRatio(cardAspect, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .background {
                 GeometryReader { geo in
