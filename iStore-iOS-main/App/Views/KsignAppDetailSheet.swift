@@ -655,6 +655,9 @@ struct KsignAppDetailSheet: View {
         .padding(.horizontal, statsSidePad)
         .padding(.vertical, 21)
         }
+        // The page forces vertical indicators visible; keep this row's
+        // sideways scroll bar hidden (swipe only).
+        .scrollIndicators(.hidden, axes: .horizontal)
     }
 
     private var statDivider: some View {
