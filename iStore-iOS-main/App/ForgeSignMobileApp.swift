@@ -15,21 +15,9 @@ final class ForgeApplicationDelegate: NSObject, UIApplicationDelegate {
     }
 
     private func configureQuickActions(_ application: UIApplication) {
-        let telegram = UIApplicationShortcutItem(
-            type: "com.hggdet.istore.telegram",
-            localizedTitle: "Telegram",
-            localizedSubtitle: nil,
-            icon: UIApplicationShortcutIcon(templateImageName: "QuickActionTelegram"),
-            userInfo: nil
-        )
-        let tiktok = UIApplicationShortcutItem(
-            type: "com.hggdet.istore.tiktok",
-            localizedTitle: "TikTok",
-            localizedSubtitle: nil,
-            icon: UIApplicationShortcutIcon(templateImageName: "QuickActionTikTok"),
-            userInfo: nil
-        )
-        application.shortcutItems = [telegram, tiktok]
+        // No Home Screen quick actions. iOS remembers shortcut items from earlier
+        // versions, so they must be cleared explicitly (Telegram / TikTok removed).
+        application.shortcutItems = []
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
