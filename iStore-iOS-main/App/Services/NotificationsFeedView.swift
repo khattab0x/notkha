@@ -58,7 +58,7 @@ struct NotificationsFeedView: View {
             .scrollContentBackground(.hidden)
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(item: $selectedApp) { app in
+            .fullScreenCover(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
             .onAppear {
