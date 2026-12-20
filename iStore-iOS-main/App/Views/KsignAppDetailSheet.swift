@@ -596,12 +596,21 @@ struct KsignAppDetailSheet: View {
         }
     }
 
-    // MARK: Stats row (version | age | developer | size)
+    // MARK: Stats row (version | age | developer | size | category)
 
     private let statsSidePad: CGFloat = 26
 
-    // Four equal columns that fill the width of the screen.
+    /// Width of one stat column. Five columns are wider than the screen, so the row scrolls sideways.
+    private let statCellWidth: CGFloat = 86
+
+    /// Category name for the stats row. Empty when the app has no category.
+    private var categoryStatText: String {
+        app.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    // Five columns (version, age, developer, size, category) in a sideways-scrolling row.
     private var statsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 0) {
             statItem(
                 title: localized("Version", "الإصدار"),
@@ -634,9 +643,18 @@ struct KsignAppDetailSheet: View {
                 caption: sizeStat?.caption ?? localized("Megabytes", "ميجابايت"),
                 showStars: false
             )
+            statDivider
+            statItem(
+                title: localized("Category", "التصنيف"),
+                value: nil,
+                symbol: "square.grid.2x2",
+                caption: categoryStatText,
+                showStars: false
+            )
         }
         .padding(.horizontal, statsSidePad)
         .padding(.vertical, 21)
+        }
     }
 
     private var statDivider: some View {
@@ -688,7 +706,7 @@ struct KsignAppDetailSheet: View {
             }
             .frame(height: 19)
         }
-        .frame(maxWidth: .infinity)
+        .frame(width: statCellWidth)
     }
 
     private func trimmed(_ v: Double) -> String {
