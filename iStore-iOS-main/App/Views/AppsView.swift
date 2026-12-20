@@ -546,11 +546,11 @@ struct AppsView: View {
                 if isFiltered {
                     Capsule()
                         .fill(Color(red: 0.38, green: 0.87, blue: 0.47))
-                        .frame(width: 38, height: 38)
+                        .frame(width: 28, height: 28)
                         .transition(.scale.combined(with: .opacity))
                 }
                 Image(systemName: isFiltered ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle")
-                    .font(.system(size: isFiltered ? 20 : 28, weight: isFiltered ? .bold : .medium))
+                    .font(.system(size: isFiltered ? 14 : 28, weight: isFiltered ? .bold : .medium))
                     .foregroundColor(isFiltered ? Color.black.opacity(0.85) : iconColor)
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isFiltered)
