@@ -170,36 +170,16 @@ struct SettingsView: View {
                             menuRow(symbol: "globe", title: tr("Translation", "الترجمة", "وەرگێڕان"))
                         }
                         rowDivider
-                        Button {
-                            openKsignLink(ksignYouTubeURL)
+                        NavigationLink {
+                            FavoritesView().toolbar(.hidden, for: .navigationBar)
                         } label: {
-                            menuRow(title: tr("YouTube", "يوتيوب", "یوتیوب")) {
-                                SocialIcon(data: SocialIcon.youtube, color: rowBlue, size: 20)
-                            }
+                            menuRow(symbol: "heart.fill", title: tr("Favorites", "المفضلة", "دڵخوازەکان"))
                         }
                         rowDivider
-                        Button {
-                            openKsignLink(ksignInstagramURL)
+                        NavigationLink {
+                            supportScreen.toolbar(.hidden, for: .navigationBar)
                         } label: {
-                            menuRow(title: tr("Instagram", "انستغرام", "ئینستاگرام")) {
-                                SocialIcon(data: SocialIcon.instagram, color: rowBlue, size: 20)
-                            }
-                        }
-                        rowDivider
-                        Button {
-                            openKsignLink(ksignTikTokURL)
-                        } label: {
-                            menuRow(title: tr("TikTok", "تيك توك", "تیکتۆک")) {
-                                SocialIcon(data: SocialIcon.tiktok, color: rowBlue, size: 17)
-                            }
-                        }
-                        rowDivider
-                        Button {
-                            openKsignLink(ksignTelegramURL)
-                        } label: {
-                            menuRow(title: tr("Telegram", "تيليجرام", "تێلێگرام")) {
-                                SocialIcon(data: SocialIcon.telegram, color: rowBlue, size: 16.5)
-                            }
+                            menuRow(symbol: "headphones.circle.fill", title: tr("Support", "الدعم", "پشتگیری"))
                         }
                     }
                     .buttonStyle(FlatRowButtonStyle())
@@ -291,6 +271,35 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .tint(.primary)
+    }
+
+    // MARK: Support
+
+    private var supportScreen: some View {
+        SupportScreen(title: tr("Support", "الدعم", "پشتگیری")) {
+            VStack(spacing: 0) {
+                socialRow(tr("Telegram", "تيليجرام", "تێلێگرام"), SocialIcon.telegram, 16.5, ksignTelegramURL)
+                rowDivider
+                socialRow(tr("YouTube", "يوتيوب", "یوتیوب"), SocialIcon.youtube, 20, ksignYouTubeURL)
+                rowDivider
+                socialRow(tr("Instagram", "انستغرام", "ئینستاگرام"), SocialIcon.instagram, 20, ksignInstagramURL)
+                rowDivider
+                socialRow(tr("TikTok", "تيك توك", "تیکتۆک"), SocialIcon.tiktok, 17, ksignTikTokURL)
+            }
+            .buttonStyle(FlatRowButtonStyle())
+            .flatRowSurface(radius: 32)
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private func socialRow(_ title: String, _ icon: String, _ size: CGFloat, _ url: String) -> some View {
+        Button {
+            openKsignLink(url)
+        } label: {
+            menuRow(title: title) {
+                SocialIcon(data: icon, color: rowBlue, size: size)
+            }
+        }
     }
 
     // MARK: Social links
@@ -420,6 +429,37 @@ struct SettingsView: View {
         .frame(height: 53.6)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
+    }
+}
+
+/// "Support" page: centered title, round back button and the social accounts card.
+private struct SupportScreen<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: () -> Content
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.forgeTheme) private var T
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ZStack {
+                    Text(title)
+                        .font(T.sans(16.5, .bold))
+                        .foregroundColor(T.ink)
+                    DirectionalGlassBackButton(action: { dismiss() })
+                }
+                .frame(height: 44)
+                .environment(\.layoutDirection, .leftToRight)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 45)
+
+                content()
+            }
+            .padding(.bottom, 40)
+        }
+        .scrollIndicators(.hidden)
+        .scrollContentBackground(.hidden)
+        .background { ForgeBackdrop() }
     }
 }
 
@@ -1445,28 +1485,28 @@ struct FavoritesView: View {
     // MARK: Header
 
     private func header(hasItems: Bool) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                if !isRootTab {
-                    GlassBackButton(action: { dismiss() })
-                }
-                Spacer(minLength: 0)
-                if hasItems {
-                    if isEditing { editControls } else { moreMenu }
-                }
-            }
-            .padding(.horizontal, T.pad)
-            .padding(.top, 12)
-            .frame(minHeight: 56)
-
+        ZStack {
             Text(tr("Favorites", "المفضلة", "دڵخوازەکان"))
-                .font(T.sans(40, .bold))
+                .font(T.sans(16.5, .bold))
                 .foregroundColor(T.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, T.pad)
-                .padding(.top, 24)
-                .padding(.bottom, 16)
+            DirectionalGlassBackButton(action: { dismiss() })
+            // The "…" menu sits opposite the back button.
+            if hasItems {
+                HStack {
+                    if !isArabic { Spacer(minLength: 0) }
+                    Group {
+                        if isEditing { editControls } else { moreMenu }
+                    }
+                    .environment(\.layoutDirection, direction)
+                    if isArabic { Spacer(minLength: 0) }
+                }
+                .padding(.horizontal, 20)
+            }
         }
+        .frame(minHeight: 44)
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.top, 12)
+        .padding(.bottom, 24)
     }
 
     /// "…" button: sort field, direction, Edit, delete all.
