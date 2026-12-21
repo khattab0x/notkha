@@ -1356,8 +1356,9 @@ struct FavoritesView: View {
     @State private var confirmDeleteSelected = false
     @State private var isRefreshing = false
 
-    /// Soft purple used for the download button (matches the tab tint).
-    private let tint = Color(red: 0.72, green: 0.62, blue: 0.91)
+    /// Download button and checkmarks follow the Appearance color.
+    @AppStorage("app.accentHex") private var accentHex = "F7D54A"
+    private var tint: Color { Color(hex: accentHex) }
 
     private func tr(_ en: String, _ ar: String, _ ku: String? = nil) -> String {
         AppLanguage.pick(languageCode, en: en, ar: ar, ku: ku)
@@ -1429,7 +1430,7 @@ struct FavoritesView: View {
             .background { ForgeBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await refreshSources() }
-            .sheet(item: $selectedApp) { app in
+            .fullScreenCover(item: $selectedApp) { app in
                 RepoAppDetailSheet(app: app)
             }
             .confirmationDialog(
@@ -1490,18 +1491,6 @@ struct FavoritesView: View {
                 .font(T.sans(16.5, .bold))
                 .foregroundColor(T.ink)
             DirectionalGlassBackButton(action: { dismiss() })
-            // The "…" menu sits opposite the back button.
-            if hasItems {
-                HStack {
-                    if !isArabic { Spacer(minLength: 0) }
-                    Group {
-                        if isEditing { editControls } else { moreMenu }
-                    }
-                    .environment(\.layoutDirection, direction)
-                    if isArabic { Spacer(minLength: 0) }
-                }
-                .padding(.horizontal, 20)
-            }
         }
         .frame(minHeight: 44)
         .environment(\.layoutDirection, .leftToRight)
@@ -1612,36 +1601,40 @@ struct FavoritesView: View {
     }
 
     /// All favorites live in one rounded card, separated by hairlines.
+    /// Flat full-width list: hairlines above, between and below the rows.
     private func listCard(_ apps: [RepoApp]) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(apps.enumerated()), id: \.element.favoriteKey) { index, app in
-                favoriteRow(app, showsDivider: index < apps.count - 1)
+            listDivider
+            ForEach(apps, id: \.favoriteKey) { app in
+                favoriteRow(app)
+                listDivider
             }
         }
-        .background(cardFill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .padding(.horizontal, T.pad)
     }
 
+    /// Stops before the icon.
+    private var listDivider: some View {
+        Rectangle()
+            .fill(T.isDark ? Color.white.opacity(0.17) : Color.black.opacity(0.12))
+            .frame(height: 0.7)
+            .padding(.leading, 81)
+            .padding(.trailing, 18)
+    }
+
+    /// "Category • v1.0"
     private func subtitle(for app: RepoApp) -> String {
         var parts: [String] = []
-        if let v = app.version, !v.isEmpty { parts.append(v) }
-        if let d = app.localizedDescription?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty {
-            parts.append(d.replacingOccurrences(of: "\n", with: " "))
+        if let text = (app.category ?? app.developerName)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            parts.append(text)
         }
+        if let v = app.version, !v.isEmpty { parts.append("v\(v)") }
         return parts.joined(separator: " • ")
     }
 
-    private func detailLine(for app: RepoApp) -> String? {
-        let text = (app.category ?? app.developerName)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (text?.isEmpty == false) ? text : nil
-    }
-
-    private func favoriteRow(_ app: RepoApp, showsDivider: Bool) -> some View {
+    private func favoriteRow(_ app: RepoApp) -> some View {
         let isSelected = selection.contains(app.favoriteKey)
-        return HStack(spacing: 12) {
+        return HStack(spacing: 13) {
             if isEditing {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 26, weight: .regular))
@@ -1649,23 +1642,17 @@ struct FavoritesView: View {
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
 
-            CachedAppIcon(url: app.iconURL, size: 54, cornerRadius: 13)
+            CachedAppIcon(url: app.iconURL, size: 50, cornerRadius: 12)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.name)
-                    .font(T.sans(20, .bold))
+                    .font(T.sans(16.5, .bold))
                     .foregroundColor(T.ink)
                     .lineLimit(1)
                 let sub = subtitle(for: app)
                 if !sub.isEmpty {
                     Text(sub)
-                        .font(T.sans(15, .medium))
-                        .foregroundColor(T.ink3)
-                        .lineLimit(1)
-                }
-                if let line = detailLine(for: app) {
-                    Text(line)
-                        .font(T.sans(13, .medium))
+                        .font(T.sans(14, .medium))
                         .foregroundColor(T.ink3)
                         .lineLimit(1)
                 }
@@ -1674,8 +1661,8 @@ struct FavoritesView: View {
 
             installButton(app)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 18)
+        .frame(height: 83)
         .frame(maxWidth: .infinity)
         .background(isEditing && isSelected ? rowHighlight : Color.clear)
         .contentShape(Rectangle())
@@ -1685,25 +1672,6 @@ struct FavoritesView: View {
                 if isSelected { selection.remove(app.favoriteKey) } else { selection.insert(app.favoriteKey) }
             } else {
                 selectedApp = app
-            }
-        }
-        .contextMenu {
-            if !isEditing {
-                Button(role: .destructive) {
-                    favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
-                    TopBannerCenter.shared.show(tr("Removed from Favorites", "تمت الإزالة من المفضلة"))
-                } label: {
-                    Label(tr("Remove from Favorites", "إزالة من المفضلة", "لابردن لە دڵخواز"),
-                          systemImage: "heart.slash")
-                }
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if showsDivider {
-                Rectangle()
-                    .fill(T.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
-                    .frame(height: 1)
-                    .padding(.horizontal, 16)
             }
         }
     }
@@ -1728,11 +1696,11 @@ struct FavoritesView: View {
                     InstallLoadingAnimation(color: tint)
                 } else {
                     Text(tr("Download", "تنزيل", "داگرتن"))
-                        .font(T.sans(isArabic ? 18 : 16, .bold))
+                        .font(T.sans(15, .bold))
                         .foregroundColor(tint)
                 }
             }
-            .frame(width: 84, height: 34)
+            .frame(width: 64, height: 28)
             .background(buttonFill, in: Capsule())
             .contentShape(Capsule())
         }
