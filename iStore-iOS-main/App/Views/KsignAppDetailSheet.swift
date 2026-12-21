@@ -421,6 +421,7 @@ struct KsignAppDetailSheet: View {
                                     }
                             }
                         }
+                    moreButton
                     Spacer(minLength: 0)
                 }
             }
@@ -445,6 +446,53 @@ struct KsignAppDetailSheet: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .stroke(Color.white.opacity(0.18), lineWidth: 0.75)
         }
+    }
+
+    // MARK: More button (Repeat / Customize / Favorite)
+
+    private var isFavorite: Bool {
+        Favorites.ids(favoritesRaw).contains(app.favoriteKey)
+    }
+
+    /// Round button beside Install. A red heart marks a favorited app.
+    private var moreButton: some View {
+        Menu {
+            installMenu
+            Button {
+                toggleFavorite()
+            } label: {
+                NeutralMenuLabel(title: isFavorite ? localized("Remove from Favorites", "إزالة من المفضلة")
+                                                   : localized("Favorite", "المفضلة"),
+                                 icon: isFavorite ? "heart.slash" : "heart")
+            }
+        } label: {
+            Image(systemName: "square.on.square")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(primaryText)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(chipFill))
+                .contentShape(Circle())
+        }
+        .menuOrder(.fixed)
+        .overlay(alignment: baseDirection == .rightToLeft ? .topTrailing : .topLeading) {
+            if isFavorite {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 13))
+                    .foregroundColor(.red)
+                    .padding(-3)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityLabel(localized("More options", "خيارات إضافية"))
+    }
+
+    private func toggleFavorite() {
+        ForgeInteractionFeedback.playLightHaptic()
+        let wasFavorite = isFavorite
+        favoritesRaw = Favorites.toggled(app.favoriteKey, in: favoritesRaw)
+        TopBannerCenter.shared.show(wasFavorite
+            ? localized("Removed from Favorites", "تمت الإزالة من المفضلة")
+            : localized("Added to Favorites", "تمت الإضافة إلى المفضلة"))
     }
 
     // MARK: Install + Repeat
