@@ -580,8 +580,9 @@ struct KsignAppDetailSheet: View {
     @ViewBuilder
     private var installMenu: some View {
         let isBusy = isDownloading || store.activeInstallID != nil
-        // Repeat / Customize only in "Install from Server" mode.
-        if installMethod != "device" && app.downloadURL != nil && !isBusy {
+        // Shown in both install modes on the details page (the Apps list keeps
+        // its own rule).
+        if app.downloadURL != nil && !isBusy {
             Menu {
                 ForEach(1...5, id: \.self) { count in
                     Button {
