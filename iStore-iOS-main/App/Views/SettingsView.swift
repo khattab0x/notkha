@@ -1494,8 +1494,8 @@ struct FavoritesView: View {
         }
         .frame(minHeight: 44)
         .environment(\.layoutDirection, .leftToRight)
-        .padding(.top, 12)
-        .padding(.bottom, 24)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
     }
 
     /// "…" button: sort field, direction, Edit, delete all.
@@ -1617,24 +1617,31 @@ struct FavoritesView: View {
         Rectangle()
             .fill(T.isDark ? Color.white.opacity(0.17) : Color.black.opacity(0.12))
             .frame(height: 0.7)
-            .padding(.leading, 81)
-            .padding(.trailing, 18)
+            .padding(.leading, 90)
+            .padding(.trailing, 20)
     }
 
-    /// "Category • v1.0"
-    private func subtitle(for app: RepoApp) -> String {
-        var parts: [String] = []
-        if let text = (app.category ?? app.developerName)?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-            parts.append(text)
+    /// "• Category" then the version. No category: the version alone.
+    @ViewBuilder
+    private func subtitle(for app: RepoApp) -> some View {
+        let category = app.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        HStack(spacing: 4) {
+            if !category.isEmpty {
+                Text("•")
+                Text(category)
+            }
+            if let v = app.version, !v.isEmpty {
+                Text("v\(v)").layoutPriority(1)
+            }
         }
-        if let v = app.version, !v.isEmpty { parts.append("v\(v)") }
-        return parts.joined(separator: " • ")
+        .font(T.sans(15.5, .medium))
+        .foregroundColor(T.ink3)
+        .lineLimit(1)
     }
 
     private func favoriteRow(_ app: RepoApp) -> some View {
         let isSelected = selection.contains(app.favoriteKey)
-        return HStack(spacing: 13) {
+        return HStack(spacing: 14) {
             if isEditing {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 26, weight: .regular))
@@ -1642,27 +1649,21 @@ struct FavoritesView: View {
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
 
-            CachedAppIcon(url: app.iconURL, size: 50, cornerRadius: 12)
+            CachedAppIcon(url: app.iconURL, size: 56, cornerRadius: 14)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(app.name)
-                    .font(T.sans(16.5, .bold))
+                    .font(T.sans(18, .bold))
                     .foregroundColor(T.ink)
                     .lineLimit(1)
-                let sub = subtitle(for: app)
-                if !sub.isEmpty {
-                    Text(sub)
-                        .font(T.sans(14, .medium))
-                        .foregroundColor(T.ink3)
-                        .lineLimit(1)
-                }
+                subtitle(for: app)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             installButton(app)
         }
-        .padding(.horizontal, 18)
-        .frame(height: 83)
+        .padding(.horizontal, 20)
+        .frame(height: 94)
         .frame(maxWidth: .infinity)
         .background(isEditing && isSelected ? rowHighlight : Color.clear)
         .contentShape(Rectangle())
@@ -1700,7 +1701,7 @@ struct FavoritesView: View {
                         .foregroundColor(tint)
                 }
             }
-            .frame(width: 64, height: 28)
+            .frame(width: 72, height: 30)
             .background(buttonFill, in: Capsule())
             .contentShape(Capsule())
         }
