@@ -133,7 +133,6 @@ private struct ForgeRootView: View {
     @AppStorage("app.accentHex") private var accentHex = "FF3B30"
 
     /// The Favorites tab only exists while at least one app is favorited.
-    private var hasFavorites: Bool { !Favorites.ids(favoritesRaw).isEmpty }
 
     private var overlayShown: Bool { libraryRouter.isPresented || libraryRouter.isSettingsPresented }
 
@@ -188,14 +187,6 @@ private struct ForgeRootView: View {
             } else {
                 slidesPages = slidesFrom(tab)
                 withTransaction(noAnimation) { pagesHidden = false }
-            }
-        }
-        .onChange(of: favoritesRaw) { _ in
-            // Last favorite removed while on the Favorites tab → go back to Apps.
-            if !hasFavorites && tab == 2 {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
-                    tab = 0
-                }
             }
         }
     }
@@ -265,24 +256,6 @@ private struct ForgeRootView: View {
                     Text(AppLanguage.pick(languageCode, en: "Games", ar: "الألعاب", ku: "یاریەکان"))
                 } icon: {
                     Image(uiImage: ArcadeTabIcon.image)
-                }
-            }
-
-            if hasFavorites {
-                Tab(value: 2) {
-                    FavoritesView(isRootTab: true)
-                        .opacity(overlayShown ? 0 : 1)
-                        .allowsHitTesting(!overlayShown)
-                        // iOS 26 tabs push a filled symbol variant into their pages; keep icons outlined.
-                        .symbolVariant(.none)
-                        .modifier(SolidTabBarBackdrop(color: theme.bg))
-                        .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
-                } label: {
-                    Label {
-                        Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
-                    } icon: {
-                        Image(systemName: "heart.fill")
-                    }
                 }
             }
 
@@ -359,21 +332,6 @@ private struct ForgeRootView: View {
                     }
                 }
                 .tag(7)
-
-            if hasFavorites {
-                FavoritesView(isRootTab: true)
-                    .opacity(overlayShown ? 0 : 1)
-                    .allowsHitTesting(!overlayShown)
-                    .modifier(SettingsOverlayHost(slides: slidesPages, bg: theme.bg))
-                    .tabItem {
-                        Label {
-                            Text(AppLanguage.pick(languageCode, en: "Favorites", ar: "مفضلتي", ku: "دڵخوازەکانم"))
-                        } icon: {
-                            Image(systemName: "heart.fill")
-                        }
-                    }
-                    .tag(2)
-            }
         }
     }
 
