@@ -301,9 +301,9 @@ struct AppsView: View {
                 Image("KsignLogo")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 33, height: 33)
+                    .frame(width: 36, height: 36)
                     .clipShape(Circle())
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(GlassTactileButtonStyle())
@@ -313,32 +313,33 @@ struct AppsView: View {
             Spacer(minLength: 8)
 
             Text(isArabic ? "بحث" : "Search")
-                .font(T.sans(25, .heavy))
+                .font(T.sans(28, .heavy))
                 .foregroundColor(T.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(width: 62, height: 40)
+                .frame(width: 69, height: 44)
                 .contentShape(Capsule())
                 .fLiquidGlassPill(in: Capsule())
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, T.pad)
+        .padding(.horizontal, 20)
         .padding(.bottom, 12)
         // Logo left, title right in every language (same as Today).
         .environment(\.layoutDirection, .leftToRight)
     }
 
     private func searchPlaceholder(icon: String, text: String) -> some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 15) {
             Image(systemName: icon)
-                .font(.system(size: 40, weight: .regular))
-                .foregroundColor(T.ink3)
+                .font(.system(size: 40, weight: .light))
+                .foregroundColor(T.ink3.opacity(0.65))
             Text(text)
-                .font(T.sans(14, .medium))
-                .foregroundColor(T.ink3)
+                .font(T.sans(14.7, .medium))
+                .foregroundColor(Color(red: 0.557, green: 0.557, blue: 0.576))
                 .multilineTextAlignment(.center)
         }
         .padding(.horizontal, 32)
+        .offset(y: 27)
         .allowsHitTesting(false)
     }
 
