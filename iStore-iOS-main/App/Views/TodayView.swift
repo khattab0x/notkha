@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Today tab — top bar only for now:
 /// round Ksign logo on the left (opens Settings) and a small translucent
-/// glass "Ksign" title on the right, like the App Store "Today" page.
+/// glass "Dsign" title on the right, like the App Store "Today" page.
 ///
 /// A 44 pt round logo button and a 90 x 44 pt title capsule,
 /// both with clear Liquid Glass applied from outside the button.
@@ -90,7 +90,7 @@ struct TodayView: View {
     }
 
     private var titlePill: some View {
-        Text(verbatim: "Ksign")
+        Text(verbatim: "Dsign")
             .font(T.sans(28, .heavy))
             .foregroundColor(T.ink)
             .lineLimit(1)
