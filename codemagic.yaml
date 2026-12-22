@@ -1,0 +1,26 @@
+workflows:
+  ios-unsigned:
+    name: Ksign Unsigned IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    working_directory: iStore-iOS-main
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build IPA
+        script: |
+          set -e
+          brew install xcodegen
+          xcodegen generate
+          OUT="$CM_BUILD_DIR/build"
+          mkdir -p "$OUT/Payload"
+          xcodebuild -project Ksign.xcodeproj -scheme Ksign \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$OUT/Ksign.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO archive
+          cp -R "$OUT/Ksign.xcarchive/Products/Applications/Ksign.app" "$OUT/Payload/"
+          cd "$OUT"
+          zip -qry Ksign.ipa Payload
+    artifacts:
+      - $CM_BUILD_DIR/build/Ksign.ipa
